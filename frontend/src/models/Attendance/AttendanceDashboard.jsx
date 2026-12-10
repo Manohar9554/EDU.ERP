@@ -67,6 +67,13 @@ function statusMeta(s) {
   return { tone: "neutral", label: "Not applicable" };
 }
 
+function courseStatusLabel(t, p) {
+  if (!t) return "No classes";
+  if (p >= 75) return "Safe";
+  if (p >= 60) return "Watch";
+  return "Low";
+}
+
 export default function AttendanceDashboard({ records, today = new Date(), theme = "light" }) {
   const TODAY = useMemo(() => D(today.getFullYear(), today.getMonth(), today.getDate()), [today]);
 
@@ -179,7 +186,8 @@ export default function AttendanceDashboard({ records, today = new Date(), theme
   }
 
   // Display-sorted courses: below-75% courses surfaced first
-  const sortedCourses = [...courses].sort((c1, c2) => {
+  const displayedCourses = (course === "all" ? courses : courses.filter((c) => c === course));
+  const sortedCourses = [...displayedCourses].sort((c1, c2) => {
     const b1 = a.by[c1];
     const b2 = a.by[c2];
     const t1 = b1.p + b1.a;
@@ -227,6 +235,15 @@ export default function AttendanceDashboard({ records, today = new Date(), theme
           ? "Watch · Below 75%"
           : "At risk · Below 75%";
 
+  const periodTone = taken ? tone(periodPct) : "neutral";
+  const periodNeed = 3 * taken - 4 * a.p;
+  const periodSkip = Math.floor((4 * a.p) / 3 - taken);
+  const periodAllowance = !taken
+    ? "No classes in period"
+    : periodPct < 75
+      ? `Attend next ${periodNeed} in a row`
+      : `Can miss ${periodSkip} more`;
+
   const yearOptions = [1, 2, 3, 4].map((y) => ({ value: y, label: `Year ${y}` }));
   const semOptions = [2 * year - 1, 2 * year].map((s) => ({ value: s, label: `Semester ${s}` }));
   const courseOptions = [
@@ -236,363 +253,444 @@ export default function AttendanceDashboard({ records, today = new Date(), theme
 
   const selectedDayClasses = popoverKey ? aggregate(cur, cur, course).days[popoverKey]?.list || [] : [];
 
-  return (
-    <section className={`att erp-page att-${theme}`} aria-labelledby="att-heading">
-      {/* Header + Compact Summary Strip */}
-      <div className="att-head">
-        <h1 id="att-heading" className="att-title">Attendance</h1>
-        <span className="att-scope tabular-nums">
-          Sem {sem} · {course === "all" ? "All courses" : course} · {totalTaken} recorded
+  const subjectTableCard = (
+    <div className="att-table-card erp-card">
+      <div className="att-panel__head">
+        <div>
+          <h2 className="erp-section-title">Subject-wise attendance</h2>
+          <p className="att-note">
+            {view === "day" ? "Period summary" : `${label} · 75% threshold marked on each bar`}
+          </p>
+        </div>
+        <span className="att-thresh-caption tabular-nums">
+          {displayedCourses.length} course{displayedCourses.length === 1 ? "" : "s"}
         </span>
       </div>
 
-      <div className="att-summary">
-        <div className="att-hero-cell">
-          <div className="att-hero-cell__top">
-            <span className={`att-hero-pct tabular-nums is-${heroTone}`}>
-              {totalTaken ? `${totalPct}%` : "–"}
-            </span>
-            <span className={`att-status-pill is-${heroTone}`}>
-              {heroStatusLabel}
-            </span>
-          </div>
-          <p className="att-hero-advice">
-            {total
-              ? advice || "No classes recorded in this semester yet."
-              : "This semester hasn't started yet."}
-          </p>
-        </div>
+      <div className="att-course-table-wrap">
+        <table className="att-course-table">
+          <thead>
+            <tr>
+              <th scope="col">Course</th>
+              <th scope="col" className="num">Attended / Total</th>
+              <th scope="col">Attendance %</th>
+              <th scope="col" className="center">Status</th>
+              <th scope="col" className="num">Can miss / Need to attend</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sortedCourses.map((c) => {
+              const b = a.by[c];
+              const t = b.p + b.a;
+              const p = pct(b.p, b.a);
+              const cTone = t ? tone(p) : "neutral";
+              const atRisk = t > 0 && p < 75;
+              const needC = 3 * t - 4 * b.p;
+              const skipC = Math.floor((4 * b.p) / 3 - t);
+              const allowance = !t
+                ? "No classes"
+                : p < 75
+                  ? `Attend next ${needC}`
+                  : `Can miss ${skipC} more`;
+              const statusTxt = courseStatusLabel(t, p);
 
-        <dl className="att-strip">
-          <div className="att-strip__cell">
-            <dt>This {view}</dt>
-            <dd className="tabular-nums">{taken ? `${periodPct}%` : "–"}</dd>
-          </div>
-          <div className="att-strip__cell">
-            <dt>Classes taken</dt>
-            <dd className="tabular-nums">{taken}</dd>
-          </div>
-          <div className="att-strip__cell">
-            <dt>Present</dt>
-            <dd className="tabular-nums">{a.p}</dd>
-          </div>
-          <div className="att-strip__cell">
-            <dt>Absent</dt>
-            <dd className="tabular-nums">{a.a}</dd>
-          </div>
-        </dl>
-      </div>
-
-      {/* Single Compact Toolbar Row */}
-      <div className="att-toolbar">
-        <div className="att-filters">
-          <CustomSelect label="Year" inlineLabel value={year} options={yearOptions} onChange={onYear} />
-          <CustomSelect label="Semester" inlineLabel value={sem} options={semOptions} onChange={onSem} />
-          <CustomSelect label="Course" inlineLabel value={course} options={courseOptions} onChange={setCourse} />
-        </div>
-
-        <div className="att-view-controls">
-          <SegmentedControl
-            label="Attendance view"
-            value={view}
-            options={VIEW_OPTIONS}
-            onChange={(v) => {
-              setView(v);
-              setPopoverKey(null);
-            }}
-            className="w-full sm:w-[220px]"
-          />
-
-          <div className="att-nav">
-            <button type="button" onClick={() => shift(-1)} aria-label={`Previous ${view}`}>
-              <Icon name="chevLeft" size={16} />
-            </button>
-            <strong className="tabular-nums">{label}</strong>
-            <button type="button" onClick={() => shift(1)} aria-label={`Next ${view}`}>
-              <Icon name="chevRight" size={16} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {a.n > 0 && (
-        <p className="att-note">
-          {a.n} class{a.n === 1 ? "" : "es"} marked not applicable in this {view}.
-        </p>
-      )}
-
-      {/* Main Content */}
-      <div className="att-main">
-        <div className="att-panel">
-          {view === "month" && (
-            <>
-              <div className="att-panel__head">
-                <h2>Monthly calendar</h2>
-                <div className="att-legend" aria-label="Attendance status legend">
-                  <span><i className="dot good" aria-hidden="true" />75%+</span>
-                  <span><i className="dot warn" aria-hidden="true" />50–74%</span>
-                  <span><i className="dot bad" aria-hidden="true" />Under 50%</span>
-                  <span><i className="dot n" aria-hidden="true" />No class</span>
-                </div>
-              </div>
-
-              <div className="att-cal">
-                {DAYS.map((d) => (
-                  <div key={d} className="h">{d}</div>
-                ))}
-                {Array.from({ length: firstOfMonth.getDay() }).map((_, i) => (
-                  <div key={"e" + i} className="e" />
-                ))}
-                {Array.from({ length: daysInMonth }).map((_, i) => {
-                  const dt = D(cur.getFullYear(), cur.getMonth(), i + 1);
-                  const dtKey = key(dt);
-                  const inRange = dt >= rs && dt <= re;
-                  const x = inRange ? aggregate(dt, dt, course).days[dtKey] : null;
-                  let cls = "n";
-                  let summaryText = "No classes";
-                  if (x && x.p + x.a) {
-                    const p = pct(x.p, x.a);
-                    cls = p >= 75 ? "good" : p >= 50 ? "warn" : "bad";
-                    summaryText = `${p}% (${x.p}/${x.p + x.a} present)`;
-                  }
-                  const isToday = dtKey === key(TODAY);
-                  const isSelected = dtKey === key(cur);
-
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => {
-                        setCur(dt);
-                        setPopoverKey((prev) => (prev === dtKey ? null : dtKey));
-                      }}
-                      aria-label={`${fmt(dt)}: ${summaryText}`}
-                      aria-pressed={isSelected}
-                      className={`d ${cls}${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}`}
-                    >
-                      <span className="d__num tabular-nums">{i + 1}</span>
-                      <span className="d__mark" aria-hidden="true" />
-                    </button>
-                  );
-                })}
-              </div>
-
-              {popoverKey && (
-                <div className="att-popover" role="region" aria-label={`Classes on ${fmt(cur)}`}>
-                  <div className="att-popover__head">
-                    <div>
-                      <strong>{DAYS[cur.getDay()]}, {fmt(cur)}</strong>
-                      <span className="att-popover__sub">
-                        {selectedDayClasses.length
-                          ? `${selectedDayClasses.length} class${selectedDayClasses.length === 1 ? "" : "es"}`
-                          : "No classes recorded"}
-                      </span>
-                    </div>
-                    <div className="att-popover__actions">
-                      <button
-                        type="button"
-                        className="att-link-btn"
-                        onClick={() => openDay(cur)}
-                      >
-                        Day view
-                        <Icon name="arrowRight" size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="att-close-btn"
-                        onClick={() => setPopoverKey(null)}
-                        aria-label="Close day preview"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </div>
-
-                  {selectedDayClasses.length > 0 && (
-                    <ul className="att-popover__list">
-                      {selectedDayClasses.map(([c, s]) => {
-                        const meta = statusMeta(s);
-                        return (
-                          <li key={c}>
-                            <span className="font-medium">{c}</span>
-                            <span className={`att-chip is-${meta.tone}`}>{meta.label}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {view === "week" && (
-            <>
-              <div className="att-panel__head">
-                <h2>Week breakdown</h2>
-                <span className="att-thresh-caption">Line = 75% target</span>
-              </div>
-              <div className="att-table">
-                {Object.entries(a.days).map(([k, x]) => {
-                  const dt = new Date(k + "T00:00:00");
-                  const t = x.p + x.a;
-                  const p = pct(x.p, x.a);
-                  const rowTone = t ? tone(p) : "neutral";
-                  return (
-                    <button key={k} type="button" className="tr" onClick={() => openDay(dt)}>
-                      <span className="c1 tabular-nums">
-                        {DAYS[dt.getDay()]} {dt.getDate()}
-                      </span>
+              return (
+                <tr key={c} className={atRisk ? "is-risk" : ""}>
+                  <td data-label="Course" className="col-course">
+                    <span className="att-course-name">{c}</span>
+                  </td>
+                  <td data-label="Attended / Total" className="num tabular-nums col-ratio">
+                    {t ? `${b.p} / ${t}` : "0 / 0"}
+                  </td>
+                  <td data-label="Attendance %" className="col-pct">
+                    <div className="att-pct-cell">
                       <span className="bar-wrap">
-                        <span className="bar">
-                          <i className={rowTone} style={{ width: t ? `${p}%` : 0 }} />
-                        </span>
-                        <span className="bar-tick" aria-hidden="true" />
-                      </span>
-                      <span className="c3 tabular-nums">
-                        {t ? `${x.p}/${t} (${p}%)` : "No class"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
-          {view === "day" && (
-            <>
-              <div className="att-panel__head">
-                <h2>Classes on {fmt(cur)}</h2>
-                <span className="att-thresh-caption">{dayList.length} scheduled</span>
-              </div>
-
-              {dayList.length === 0 ? (
-                <div className="att-empty">
-                  <h3>No classes on {DAYS[cur.getDay()]}, {fmt(cur)}</h3>
-                  <p>
-                    {cur.getDay() === 0
-                      ? "Sundays don't have scheduled classes."
-                      : "No attendance entries were logged for this date."}
-                  </p>
-                  <div className="att-empty__actions">
-                    {nextClassDay && (
-                      <button
-                        type="button"
-                        className="att-btn-primary"
-                        onClick={() => openDay(nextClassDay)}
-                      >
-                        Jump to next day with classes ({fmt(nextClassDay)})
-                      </button>
-                    )}
-                    {!nextClassDay && prevClassDay && (
-                      <button
-                        type="button"
-                        className="att-btn-primary"
-                        onClick={() => openDay(prevClassDay)}
-                      >
-                        Jump to previous class day ({fmt(prevClassDay)})
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="att-btn-ghost"
-                      onClick={() => setView("month")}
-                    >
-                      Back to Month view
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="att-table">
-                  {dayList.map(([c, s]) => {
-                    const meta = statusMeta(s);
-                    return (
-                      <div key={c} className="tr static">
-                        <span className="c1">{c}</span>
-                        <span />
-                        <span className="chip-cell">
-                          <span className={`att-chip is-${meta.tone}`}>{meta.label}</span>
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* By-course list */}
-        <aside className="att-side">
-          {course === "all" && view !== "day" ? (
-            <div className="att-panel">
-              <div className="att-panel__head">
-                <h2>By course</h2>
-                <span className="att-thresh-caption">75% marker</span>
-              </div>
-
-              <div className="att-course-list">
-                {sortedCourses.map((c) => {
-                  const b = a.by[c];
-                  const t = b.p + b.a;
-                  const p = pct(b.p, b.a);
-                  const cTone = t ? tone(p) : "neutral";
-                  const atRisk = t > 0 && p < 75;
-                  const needC = 3 * t - 4 * b.p;
-                  const skipC = Math.floor((4 * b.p) / 3 - t);
-                  const allowance = !t
-                    ? "No classes in period"
-                    : p < 75
-                      ? `Attend next ${needC} in a row`
-                      : `Can miss ${skipC} more`;
-
-                  return (
-                    <div key={c} className="att-course">
-                      <div className="att-course__row">
-                        <span className="att-course__name">
-                          <span>{c}</span>
-                          {atRisk && <span className="att-risk-text">Below 75%</span>}
-                        </span>
-                        <span className={`att-course__stat tabular-nums ${t ? cTone : "muted"}`}>
-                          {t ? `${p}% (${b.p}/${t})` : "–"}
-                        </span>
-                      </div>
-
-                      <div className="bar-wrap">
                         <span className="bar">
                           <i className={cTone} style={{ width: t ? `${p}%` : 0 }} />
                         </span>
                         <span className="bar-tick" aria-hidden="true" />
-                      </div>
-
-                      <p className="att-course__hint">{allowance}</p>
+                      </span>
+                    <span className="att-pct-num tabular-nums">
+                      {t ? `${p}%` : "–"}
+                    </span>
                     </div>
-                  );
-                })}
+                  </td>
+                  <td data-label="Status" className="center col-status">
+                    <span className={`att-status-badge is-${cTone}`}>
+                      <span className="att-status-badge__dot" aria-hidden="true" />
+                      {statusTxt}
+                    </span>
+                  </td>
+                  <td data-label="Guidance" className={`num col-hint ${atRisk ? "bad" : ""}`}>
+                    {allowance}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td className="col-course">Overall ({view})</td>
+              <td className="num tabular-nums col-ratio">{a.p} / {taken}</td>
+              <td className="col-pct">
+                <div className="att-pct-cell">
+                  <span className="bar-wrap">
+                    <span className="bar">
+                      <i className={periodTone} style={{ width: taken ? `${periodPct}%` : 0 }} />
+                    </span>
+                    <span className="bar-tick" aria-hidden="true" />
+                  </span>
+                <span className="att-pct-num tabular-nums">
+                  {taken ? `${periodPct}%` : "–"}
+                </span>
+                </div>
+              </td>
+              <td className="center col-status">
+                <span className={`att-status-badge is-${periodTone}`}>
+                  <span className="att-status-badge__dot" aria-hidden="true" />
+                  {courseStatusLabel(taken, periodPct)}
+                </span>
+              </td>
+              <td className="num col-hint">{periodAllowance}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  );
+
+  return (
+    <section className={`att erp-page att-${theme}`} aria-labelledby="att-heading">
+      {/* Shared Page Header */}
+      <header className="erp-page-header">
+        <div className="erp-page-header__title-group">
+          <h1 id="att-heading" className="erp-page-title">
+            Attendance
+          </h1>
+          <p className="erp-page-meta">
+            Daily classes, course progress, and 75% target
+          </p>
+        </div>
+        {/* Reserved action slot for report export */}
+        <div className="att-actions" />
+      </header>
+
+      <div className="att-body">
+        {/* Summary Card */}
+        <div className="att-summary erp-card">
+          <div className="att-hero-cell">
+            <div className="att-hero-cell__top">
+              <span className={`att-hero-pct tabular-nums is-${heroTone}`}>
+                {totalTaken ? `${totalPct}%` : "–"}
+              </span>
+              <span className={`att-status-pill is-${heroTone}`}>
+                {heroStatusLabel}
+              </span>
+            </div>
+            <p className="att-hero-advice">
+              {total
+                ? advice || "No classes recorded in this semester yet."
+                : "This semester hasn't started yet."}
+            </p>
+            {totalTaken > 0 && (
+              <div className="bar-wrap att-hero-bar" aria-hidden="true">
+                <span className="bar bar--thin">
+                  <i className={heroTone} style={{ width: `${totalPct}%` }} />
+                </span>
+                <span className="bar-tick" />
+              </div>
+            )}
+          </div>
+
+          <dl className={`att-strip${taken > 0 && totalTaken > 0 && periodPct === totalPct ? " is-three" : ""}`}>
+            {!(taken > 0 && totalTaken > 0 && periodPct === totalPct) && (
+              <div className="att-strip__cell">
+                <dt>This {view}</dt>
+                <dd className="tabular-nums">{taken ? `${periodPct}%` : "–"}</dd>
+              </div>
+            )}
+            <div className="att-strip__cell">
+              <dt>Classes taken</dt>
+              <dd className="tabular-nums">{taken}</dd>
+            </div>
+            <div className="att-strip__cell">
+              <dt>Present</dt>
+              <dd className="tabular-nums">{a.p}</dd>
+            </div>
+            <div className="att-strip__cell">
+              <dt>Absent</dt>
+              <dd className="tabular-nums">{a.a}</dd>
+            </div>
+          </dl>
+        </div>
+
+        {/* Toolbar + Info Chip */}
+        <div className="att-toolbar-wrap">
+          <div className="att-toolbar">
+            <div className="att-filters">
+              <CustomSelect label="Year" inlineLabel value={year} options={yearOptions} onChange={onYear} />
+              <CustomSelect label="Semester" inlineLabel value={sem} options={semOptions} onChange={onSem} />
+              <CustomSelect label="Course" inlineLabel value={course} options={courseOptions} onChange={setCourse} />
+            </div>
+
+            <div className="att-view-controls">
+              <SegmentedControl
+                label="Attendance view"
+                value={view}
+                options={VIEW_OPTIONS}
+                onChange={(v) => {
+                  setView(v);
+                  setPopoverKey(null);
+                }}
+                className="w-full sm:w-[228px]"
+              />
+
+              <div className="att-nav">
+                <button type="button" onClick={() => shift(-1)} aria-label={`Previous ${view}`}>
+                  <Icon name="chevLeft" size={16} />
+                </button>
+                <strong className="tabular-nums">{label}</strong>
+                <button type="button" onClick={() => shift(1)} aria-label={`Next ${view}`}>
+                  <Icon name="chevRight" size={16} />
+                </button>
               </div>
             </div>
-          ) : (
-            <div className="att-panel">
-              <div className="att-panel__head">
-                <h2>Semester safety</h2>
-                <span className="att-thresh-caption">75% rule</span>
-              </div>
-              {total ? (
-                <div className="grid gap-1">
-                  <p className="att-side-big tabular-nums">
-                    <strong className={totalTaken ? heroTone : ""}>
-                      {totalTaken ? `${totalPct}%` : "–"}
-                    </strong>
-                    <span>{totalTaken} classes overall</span>
-                  </p>
-                  {advice && <p className="att-note">{advice}</p>}
-                </div>
-              ) : (
-                <p className="att-note">This semester hasn&apos;t started yet.</p>
-              )}
+          </div>
+
+          {a.n > 0 && (
+            <div className="att-note-chip" role="status">
+              <Icon name="minusCircle" size={14} />
+              <span>
+                {a.n} class{a.n === 1 ? "" : "es"} marked not applicable in this {view}.
+              </span>
             </div>
           )}
-        </aside>
+        </div>
+
+        {/* Main Layout: Left Sticky Compact Column (410px) + Right Primary Table (1fr) */}
+        <div className="att-main">
+          <div className="att-left">
+            {view === "month" && (
+              <>
+                <div className="att-cal-card erp-card">
+                  <div className="att-panel__head">
+                    <h2 className="erp-card-title">Monthly calendar</h2>
+                    <span className="att-thresh-caption tabular-nums">{label}</span>
+                  </div>
+
+                  <div className="att-cal">
+                    {DAYS.map((d) => (
+                      <div key={d} className="h">{d}</div>
+                    ))}
+                    {Array.from({ length: firstOfMonth.getDay() }).map((_, i) => (
+                      <div key={"e" + i} className="e" />
+                    ))}
+                    {Array.from({ length: daysInMonth }).map((_, i) => {
+                      const dt = D(cur.getFullYear(), cur.getMonth(), i + 1);
+                      const dtKey = key(dt);
+                      const inRange = dt >= rs && dt <= re;
+                      const x = inRange ? aggregate(dt, dt, course).days[dtKey] : null;
+                      let cls = "n";
+                      let summaryText = "No classes";
+                      if (x && x.p + x.a) {
+                        const p = pct(x.p, x.a);
+                        cls = p >= 75 ? "good" : p >= 50 ? "warn" : "bad";
+                        summaryText = `${p}% (${x.p}/${x.p + x.a} present)`;
+                      } else if (x && x.list.length > 0) {
+                        cls = "na";
+                        summaryText = "Not applicable";
+                      }
+                      const isToday = dtKey === key(TODAY);
+                      const isSelected = dtKey === key(cur);
+
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => {
+                            setCur(dt);
+                            setPopoverKey((prev) => (prev === dtKey ? null : dtKey));
+                          }}
+                          aria-label={`${fmt(dt)}: ${summaryText}`}
+                          aria-pressed={isSelected}
+                          className={`d ${cls}${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}`}
+                        >
+                          <span className="d__num tabular-nums">{i + 1}</span>
+                          <span className="d__mark" aria-hidden="true" />
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="att-legend" aria-label="Attendance status legend">
+                    <span><i className="dot good" aria-hidden="true" />75%+</span>
+                    <span><i className="dot warn" aria-hidden="true" />50–74%</span>
+                    <span><i className="dot bad" aria-hidden="true" />Under 50%</span>
+                    <span><i className="dot n" aria-hidden="true" />No class</span>
+                  </div>
+                </div>
+
+                {/* Inline Selected-Day Panel */}
+                <div className="att-day-panel erp-card" role="region" aria-label="Selected day details">
+                  {popoverKey ? (
+                    <>
+                      <div className="att-popover__head">
+                        <div>
+                          <strong>{DAYS[cur.getDay()]}, {fmt(cur)}</strong>
+                          <span className="att-popover__sub">
+                            {selectedDayClasses.length
+                              ? `${selectedDayClasses.length} class${selectedDayClasses.length === 1 ? "" : "es"}`
+                              : "No classes recorded"}
+                          </span>
+                        </div>
+                        <div className="att-popover__actions">
+                          <button
+                            type="button"
+                            className="att-link-btn"
+                            onClick={() => openDay(cur)}
+                          >
+                            Day view
+                            <Icon name="arrowRight" size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="att-close-btn"
+                            onClick={() => setPopoverKey(null)}
+                            aria-label="Clear selected day"
+                          >
+                            <Icon name="close" size={15} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {selectedDayClasses.length > 0 ? (
+                        <ul className="att-popover__list">
+                          {selectedDayClasses.map(([c, s]) => {
+                            const meta = statusMeta(s);
+                            return (
+                              <li key={c}>
+                                <span className="font-medium">{c}</span>
+                                <span className={`att-chip is-${meta.tone}`}>{meta.label}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : (
+                        <p className="att-note">No attendance entries logged for this date.</p>
+                      )}
+                    </>
+                  ) : (
+                    <div className="att-day-empty">
+                      <span className="att-day-empty__title">Selected day</span>
+                      <p className="att-note">
+                        Select any date on the calendar to inspect its classes.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {view === "week" && (
+              <div className="att-cal-card erp-card">
+                <div className="att-panel__head">
+                  <h2 className="erp-card-title">Week breakdown</h2>
+                  <span className="att-thresh-caption">75% target</span>
+                </div>
+                <div className="att-table">
+                  {Object.entries(a.days).map(([k, x]) => {
+                    const dt = new Date(k + "T00:00:00");
+                    const t = x.p + x.a;
+                    const p = pct(x.p, x.a);
+                    const rowTone = t ? tone(p) : "neutral";
+                    return (
+                      <button key={k} type="button" className="tr" onClick={() => openDay(dt)}>
+                        <span className="c1 tabular-nums">
+                          {DAYS[dt.getDay()]} {dt.getDate()}
+                        </span>
+                        <span className="bar-wrap">
+                          <span className="bar">
+                            <i className={rowTone} style={{ width: t ? `${p}%` : 0 }} />
+                          </span>
+                          <span className="bar-tick" aria-hidden="true" />
+                        </span>
+                        <span className="c3 tabular-nums">
+                          {t ? `${x.p}/${t} (${p}%)` : "No class"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {view === "day" && (
+              <div className="att-cal-card erp-card">
+                <div className="att-panel__head">
+                  <h2 className="erp-card-title">Classes on {fmt(cur)}</h2>
+                  <span className="att-thresh-caption">{dayList.length} scheduled</span>
+                </div>
+
+                {dayList.length === 0 ? (
+                  <div className="att-empty">
+                    <h3>No classes on {DAYS[cur.getDay()]}, {fmt(cur)}</h3>
+                    <p>
+                      {cur.getDay() === 0
+                        ? "Sundays don't have scheduled classes."
+                        : "No attendance entries were logged for this date."}
+                    </p>
+                    <div className="att-empty__actions">
+                      {nextClassDay && (
+                        <button
+                          type="button"
+                          className="att-btn-primary"
+                          onClick={() => openDay(nextClassDay)}
+                        >
+                          Jump to next day ({fmt(nextClassDay)})
+                        </button>
+                      )}
+                      {!nextClassDay && prevClassDay && (
+                        <button
+                          type="button"
+                          className="att-btn-primary"
+                          onClick={() => openDay(prevClassDay)}
+                        >
+                          Previous class day ({fmt(prevClassDay)})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="att-btn-ghost"
+                        onClick={() => setView("month")}
+                      >
+                        Month view
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="att-table">
+                    {dayList.map(([c, s]) => {
+                      const meta = statusMeta(s);
+                      return (
+                        <div key={c} className="tr static">
+                          <span className="c1">{c}</span>
+                          <span />
+                          <span className="chip-cell">
+                            <span className={`att-chip is-${meta.tone}`}>{meta.label}</span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="att-right">
+            {subjectTableCard}
+          </div>
+        </div>
       </div>
     </section>
   );

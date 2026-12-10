@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Icon from './icons';
 
 /**
- * Compact custom accessible listbox select (36px desktop, 44px mobile touch target).
+ * Accessible listbox select sharing unified 40px desktop / 44px mobile control styling & e3 menu elevation.
  */
 export default function CustomSelect({
   label,
@@ -110,7 +110,7 @@ export default function CustomSelect({
       {!inlineLabel && label && (
         <span
           id={labelId}
-          className="block text-[12px] font-medium text-[var(--ink-muted)] mb-1 leading-none"
+          className="block text-[12px] font-medium leading-[16px] text-[var(--ink-secondary)] mb-1"
         >
           {label}
         </span>
@@ -124,18 +124,18 @@ export default function CustomSelect({
         aria-labelledby={label && !inlineLabel ? labelId : undefined}
         aria-label={inlineLabel ? label : undefined}
         onClick={toggleOpen}
-        className="w-full min-h-[44px] sm:min-h-[36px] sm:h-9 px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] text-[13px] font-medium transition-colors duration-150 hover:border-[var(--border-strong)] cursor-pointer text-left"
+        className="w-full min-h-[44px] sm:min-h-[40px] sm:h-[40px] px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-e1)] text-[var(--ink-primary)] text-[14px] font-medium transition-transform duration-[160ms] ease-[var(--ease-out)] hover:border-[var(--border-strong)] active:bg-[var(--bg-subtle)] cursor-pointer text-left motion-reduce:transition-none"
       >
         <span className="flex items-center gap-2 min-w-0">
           {icon && (
             <span className="text-[var(--ink-muted)] shrink-0">
-              <Icon name={icon} size={14} />
+              <Icon name={icon} size={15} />
             </span>
           )}
           <span className="truncate">{current ? current.label : placeholder}</span>
         </span>
         <span
-          className={`text-[var(--ink-muted)] shrink-0 transition-transform duration-150 motion-reduce:transition-none ${
+          className={`text-[var(--ink-muted)] shrink-0 transition-transform duration-[180ms] ease-[var(--ease-out)] motion-reduce:transition-none ${
             open ? 'rotate-180' : ''
           }`}
         >
@@ -148,7 +148,7 @@ export default function CustomSelect({
           id={listId}
           role="listbox"
           aria-label={label}
-          className="absolute z-40 left-0 right-0 mt-1 p-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-menu)] max-h-60 overflow-auto list-none m-0"
+          className="absolute z-50 left-0 right-0 mt-1 p-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-e3)] max-h-60 overflow-auto list-none m-0"
         >
           {normalized.map((opt, idx) => {
             const isSelected = opt.value === value;
@@ -160,7 +160,7 @@ export default function CustomSelect({
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIdx(idx)}
                 onClick={() => selectIndex(idx)}
-                className={`min-h-[40px] sm:min-h-[34px] px-2.5 py-1.5 rounded-[var(--radius-control)] text-[13px] flex items-center justify-between gap-2 cursor-pointer transition-colors duration-100 ${
+                className={`min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-[var(--radius-chip)] text-[14px] flex items-center justify-between gap-2 cursor-pointer ${
                   isHighlighted
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--ink-primary)]'

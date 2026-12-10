@@ -17,6 +17,12 @@ export const MODELS = [
     icon: 'cal',
     tone: 'safe',
     liveSummary: 'Semester 5 · 6 courses · Above 75% target',
+    highlight: {
+      value: '80%',
+      label: 'Overall attendance',
+      status: 'Safe',
+      tone: 'safe',
+    },
     component: lazy(() => import('../models/Attendance/AttendanceDashboard')),
   },
   {
@@ -29,6 +35,13 @@ export const MODELS = [
     icon: 'trophy',
     tone: 'safe',
     liveSummary: 'Semester 3 · SGPA 8.73 · CGPA 8.94 · Pass',
+    highlight: {
+      value: '8.73',
+      label: 'SGPA',
+      secondary: 'CGPA 8.94',
+      status: 'Pass',
+      tone: 'safe',
+    },
     component: lazy(() => import('../models/ExamResult/ResultModule')),
   },
 ];

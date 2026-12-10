@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { STUDENT_PROFILE } from '../data/studentProfile';
 import { defaultLoadHub } from '../modules/registry';
 import CustomSelect from '../shared/CustomSelect';
 import Icon from '../shared/icons';
@@ -9,14 +10,41 @@ const STATUS_OPTIONS = [
   { value: 'ready', label: 'Active' },
 ];
 
+function getGreeting(hour = new Date().getHours()) {
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 function HubSkeleton() {
   return (
-    <div className="erp-page grid gap-4" aria-busy="true" aria-label="Loading student hub">
-      <div className="erp-skel h-8 w-52" />
-      <div className="erp-skel h-9 w-full max-w-md" />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="erp-skel h-36" />
-        <div className="erp-skel h-36" />
+    <div className="erp-page" aria-busy="true" aria-label="Loading student dashboard">
+      <div className="erp-page-header">
+        <div className="erp-page-header__title-group">
+          <div className="erp-skel h-[34px] w-64 rounded-[var(--radius-chip)]" />
+          <div className="erp-skel h-[20px] w-40 rounded-[var(--radius-chip)]" />
+        </div>
+      </div>
+
+      <div className="hub-launcher-grid">
+        {[0, 1].map((slot) => (
+          <div key={slot} className="hub-skel-card erp-card" aria-hidden="true">
+            <div className="hub-tile__top">
+              <div className="flex items-center gap-3">
+                <div className="erp-skel w-11 h-11 rounded-[var(--radius-control)]" />
+                <div className="erp-skel h-5 w-28 rounded-[var(--radius-chip)]" />
+              </div>
+              <div className="erp-skel w-4 h-4 rounded-[var(--radius-chip)]" />
+            </div>
+            <div className="hub-skel-card__metric">
+              <div className="erp-skel h-11 w-24 rounded-[var(--radius-chip)]" />
+              <div className="erp-skel h-4 w-36 rounded-[var(--radius-chip)]" />
+            </div>
+            <div className="hub-tile__footer">
+              <div className="erp-skel h-4 w-56 rounded-[var(--radius-chip)]" />
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -100,19 +128,19 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
 
   if (state.status === 'error') {
     return (
-      <div className="erp-page max-w-lg">
-        <div
-          role="alert"
-          className="p-6 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center grid justify-items-center gap-3"
-        >
-          <h2 className="text-[16px] font-semibold text-[var(--ink-primary)] m-0">
-            Couldn&apos;t load your portal
-          </h2>
-          <p className="text-[13px] text-[var(--ink-secondary)] m-0">{state.error}</p>
+      <div className="erp-page">
+        <div role="alert" className="erp-card hub-empty">
+          <span className="hub-empty__icon is-bad">
+            <Icon name="warn" size={20} />
+          </span>
+          <h2 className="erp-section-title">Couldn&apos;t load your portal</h2>
+          <p className="text-[14px] leading-[22px] text-[var(--ink-secondary)] m-0 max-w-md">
+            {state.error}
+          </p>
           <button
             type="button"
             onClick={fetchHub}
-            className="min-h-[44px] sm:min-h-[36px] sm:h-9 px-4 rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--accent-on)] text-[13px] font-semibold border-0 cursor-pointer hover:bg-[var(--accent-hover)] transition-colors"
+            className="hub-btn-primary"
           >
             Try again
           </button>
@@ -121,54 +149,61 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
     );
   }
 
-  const showCategoryTabs = categories.length > 2;
+  const showDiscoveryControls = models.length >= 6;
+  const showCategoryTabs = showDiscoveryControls && categories.length > 2;
+  const readyModels = filtered.filter((m) => m.status === 'ready');
+  const plannedModels = filtered.filter((m) => m.status !== 'ready');
+  const greeting = getGreeting();
 
   return (
-    <section className="erp-page grid gap-4" aria-labelledby="hub-heading">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1
-            id="hub-heading"
-            className="text-[24px] font-semibold tracking-tight leading-tight text-[var(--ink-primary)] m-0"
-          >
-            Student Workspace
+    <section className="erp-page" aria-labelledby="hub-heading">
+      <header className="erp-page-header">
+        <div className="erp-page-header__title-group">
+          <h1 id="hub-heading" className="erp-page-title">
+            {greeting}, {STUDENT_PROFILE.name}
           </h1>
-          <span className="text-[13px] text-[var(--ink-muted)]">
-            {state.payload?.context?.term || 'Academic Year 2025–26'}
-          </span>
+          <p className="erp-page-meta">
+            {STUDENT_PROFILE.program} · {STUDENT_PROFILE.semester}
+          </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-56">
-            <label htmlFor={searchId} className="visually-hidden">
-              Search modules
-            </label>
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none">
-              <Icon name="search" size={15} />
-            </span>
-            <input
-              id={searchId}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search modules…"
-              className="w-full min-h-[44px] sm:min-h-[36px] sm:h-9 pl-9 pr-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] text-[13px] placeholder:text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)]"
+        {showDiscoveryControls && (
+          <div className="hub-controls">
+            <div className="hub-search">
+              <label htmlFor={searchId} className="visually-hidden">
+                Search modules
+              </label>
+              <span className="hub-search__icon">
+                <Icon name="search" size={16} />
+              </span>
+              <input
+                id={searchId}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search modules…"
+                className="hub-search__input"
+              />
+            </div>
+
+            <CustomSelect
+              label="Filter by status"
+              inlineLabel
+              value={statusFilter}
+              options={STATUS_OPTIONS}
+              onChange={setStatusFilter}
+              className="hub-status-select"
             />
           </div>
-
-          <CustomSelect
-            label="Filter by status"
-            inlineLabel
-            value={statusFilter}
-            options={STATUS_OPTIONS}
-            onChange={setStatusFilter}
-            className="sm:w-36"
-          />
-        </div>
+        )}
       </header>
 
       {showCategoryTabs && (
-        <div className="flex items-center gap-1 border-b border-[var(--border-subtle)] overflow-x-auto" role="tablist" aria-label="Module categories">
+        <div
+          className="flex items-center gap-2 border-b border-[var(--border-subtle)] overflow-x-auto"
+          role="tablist"
+          aria-label="Module categories"
+        >
           {categories.map((cat, index) => (
             <button
               key={cat}
@@ -181,7 +216,7 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
               tabIndex={category === cat ? 0 : -1}
               onClick={() => setCategory(cat)}
               onKeyDown={(e) => onTabKeyDown(e, index)}
-              className={`min-h-[44px] sm:min-h-[36px] px-3 border-0 border-b-2 bg-transparent text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+              className={`min-h-[44px] sm:min-h-[40px] px-3 border-0 border-b-2 bg-transparent text-[13px] whitespace-nowrap cursor-pointer ${
                 category === cat
                   ? 'border-[var(--accent)] text-[var(--ink-primary)] font-semibold'
                   : 'border-transparent text-[var(--ink-secondary)] font-medium hover:text-[var(--ink-primary)]'
@@ -194,67 +229,103 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
       )}
 
       {filtered.length === 0 ? (
-        <div className="p-8 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center grid justify-items-center gap-2">
-          <h2 className="text-[15px] font-semibold text-[var(--ink-primary)] m-0">
-            No matching modules
-          </h2>
-          <p className="text-[13px] text-[var(--ink-secondary)] m-0">
-            Clear your search or reset filters to see all modules.
+        <div className="erp-card hub-empty">
+          <span className="hub-empty__icon">
+            <Icon name="layers" size={20} />
+          </span>
+          <h2 className="erp-section-title">No matching modules</h2>
+          <p className="text-[14px] leading-[22px] text-[var(--ink-secondary)] m-0">
+            {showDiscoveryControls
+              ? 'Clear your search or reset filters to see all modules.'
+              : 'Modules assigned to your program will appear here once active.'}
           </p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="min-h-[44px] sm:min-h-[36px] sm:h-9 px-4 mt-1 rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--accent-on)] text-[13px] font-semibold border-0 cursor-pointer hover:bg-[var(--accent-hover)] transition-colors"
-          >
-            Reset filters
-          </button>
+          {showDiscoveryControls && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="hub-btn-primary"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
       ) : (
-        <div className="hub-launcher-grid">
-          {filtered.map((mod) => {
-            const isReady = mod.status === 'ready';
-            return (
-              <button
-                key={mod.id}
-                type="button"
-                onClick={() => onOpenModel(mod.id)}
-                className="hub-tile group text-left"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-9 h-9 rounded-[var(--radius-control)] bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center shrink-0">
-                      <Icon name={mod.icon} size={17} />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-[16px] font-semibold text-[var(--ink-primary)] m-0 leading-snug truncate">
-                        {mod.title}
-                      </h2>
-                      <span className="text-[12px] text-[var(--ink-muted)]">
-                        {mod.category}
+        <>
+          {readyModels.length > 0 && (
+            <div className="hub-launcher-grid">
+              {readyModels.map((mod) => {
+                const hi = mod.highlight;
+                const tone = hi?.tone || mod.tone || 'safe';
+
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => onOpenModel(mod.id)}
+                    className="hub-tile text-left"
+                  >
+                    <div className="hub-tile__top">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="hub-tile__icon">
+                          <Icon name={mod.icon} size={20} />
+                        </span>
+                        <h2 className="hub-tile__title truncate">{mod.title}</h2>
+                      </div>
+                      <span className="hub-tile__arrow" aria-hidden="true">
+                        <Icon name="arrowRight" size={16} />
                       </span>
                     </div>
+
+                    {hi && (
+                      <div className="hub-tile__hero">
+                        <div className="hub-tile__metric-row">
+                          <span className="hub-tile__value tabular-nums">{hi.value}</span>
+                          {hi.status && (
+                            <span className={`hub-tile__status is-${tone}`}>
+                              <span className="hub-tile__status-dot" aria-hidden="true" />
+                              <span>{hi.status}</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="hub-tile__label-row tabular-nums">
+                          <span>{hi.label}</span>
+                          {hi.secondary && (
+                            <span className="hub-tile__secondary">{hi.secondary}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {mod.liveSummary && (
+                      <p className="hub-tile__footer tabular-nums">{mod.liveSummary}</p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {plannedModels.length > 0 && (
+            <section className="hub-soon" aria-labelledby="hub-soon-title">
+              <h2 id="hub-soon-title" className="hub-soon__heading">
+                Coming soon
+              </h2>
+              <div className="hub-soon__row">
+                {plannedModels.map((mod) => (
+                  <div key={mod.id} className="hub-soon__item">
+                    <span className="hub-soon__icon" aria-hidden="true">
+                      <Icon name={mod.icon} size={18} />
+                    </span>
+                    <div className="grid gap-1 min-w-0">
+                      <span className="hub-soon__title truncate">{mod.title}</span>
+                      <span className="hub-soon__desc truncate">{mod.description}</span>
+                    </div>
                   </div>
-                  <span className="text-[var(--ink-muted)] group-hover:text-[var(--accent)] transition-colors shrink-0 pt-1">
-                    <Icon name="arrowRight" size={16} />
-                  </span>
-                </div>
-
-                <p className="text-[13px] text-[var(--ink-secondary)] m-0 mt-3 leading-snug">
-                  {mod.description}
-                </p>
-
-                <div className="mt-4 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-medium text-[var(--ink-primary)] tabular-nums truncate">
-                    {mod.liveSummary || 'Ready'}
-                  </span>
-                  <span className={`text-[12px] font-semibold shrink-0 ${isReady ? 'text-[var(--safe-fg)]' : 'text-[var(--ink-muted)]'}`}>
-                    {isReady ? 'Active' : 'Planned'}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
       )}
     </section>
   );

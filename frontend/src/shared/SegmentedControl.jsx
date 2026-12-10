@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 
 /**
- * Compact accessible segmented tablist with smooth sliding active indicator.
+ * Accessible segmented tablist matching 40px desktop / 44px mobile control height & 10px radius.
  */
 export default function SegmentedControl({ label, value, options, onChange, className = '' }) {
   const btnRefs = useRef([]);
@@ -23,14 +23,14 @@ export default function SegmentedControl({ label, value, options, onChange, clas
     <div
       role="tablist"
       aria-label={label}
-      className={`relative grid p-0.5 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] ${className}`}
+      className={`relative grid p-1 min-h-[44px] sm:min-h-[40px] sm:h-[40px] rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] ${className}`}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       <span
         aria-hidden="true"
-        className="absolute top-0.5 bottom-0.5 left-0.5 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] transition-transform duration-150 ease-out motion-reduce:transition-none pointer-events-none"
+        className="absolute top-1 bottom-1 left-1 rounded-[var(--radius-chip)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-e1)] transition-transform duration-[180ms] ease-[var(--ease-out)] motion-reduce:transition-none pointer-events-none"
         style={{
-          width: `calc((100% - 4px) / ${options.length})`,
+          width: `calc((100% - 8px) / ${options.length})`,
           transform: `translateX(${activeIdx * 100}%)`,
         }}
       />
@@ -48,7 +48,7 @@ export default function SegmentedControl({ label, value, options, onChange, clas
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => onKeyDown(e, idx)}
-            className={`relative z-10 min-h-[40px] sm:min-h-[32px] px-2.5 rounded-[6px] text-[13px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer border-0 bg-transparent ${
+            className={`relative z-10 min-h-[36px] sm:min-h-[32px] py-1 px-2 sm:px-3 rounded-[var(--radius-chip)] text-[12px] sm:text-[13px] leading-[15px] font-medium whitespace-normal sm:whitespace-nowrap text-center cursor-pointer border-0 bg-transparent ${
               selected ? 'text-[var(--ink-primary)] font-semibold' : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
             }`}
           >

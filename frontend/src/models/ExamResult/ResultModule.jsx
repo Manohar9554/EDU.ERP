@@ -54,7 +54,8 @@ const fmt = (n, d = 2) => (n == null || Number.isNaN(Number(n)) ? '—' : Number
 function gradeTone(grade) {
   const g = String(grade).toUpperCase();
   if (FAIL_GRADES.has(g)) return 'bad';
-  if (g === 'O' || g === 'A+' || g === 'A' || g === 'B+') return 'safe';
+  if (g === 'O' || g === 'A+') return 'safe';
+  if (g === 'A' || g === 'B+') return 'accent';
   if (g === 'B' || g === 'C') return 'warn';
   return 'neutral';
 }
@@ -74,14 +75,15 @@ function SummaryStrip({ data, trend }) {
   const st = standing(progressive.cgpa);
   const subjectsCleared = data.courses.filter((c) => !isFail(c)).length;
   const passed = data.status.toUpperCase() === 'PASS';
+  const hasBacklog = progressive.backlog > 0 || current.backlog > 0;
 
   return (
-    <section className="result-strip-card" aria-label="Semester summary">
+    <section className="erp-card" aria-label="Semester summary">
       <dl className="result-strip">
-        <div className="result-strip__cell">
+        <div className="result-strip__cell is-primary">
           <dt>SGPA</dt>
           <dd className="tabular-nums">
-            <span className="result-strip__val">{fmt(current.sgpa)}</span>
+            <span className="result-strip__val is-hero">{fmt(current.sgpa)}</span>
             <span className={`result-strip__sub ${trend.delta != null && trend.delta >= 0 ? 'is-safe' : trend.delta != null ? 'is-bad' : ''}`}>
               {trend.delta == null
                 ? 'First sem'
@@ -90,22 +92,22 @@ function SummaryStrip({ data, trend }) {
           </dd>
         </div>
 
-        <div className="result-strip__cell">
+        <div className="result-strip__cell is-primary">
           <dt>CGPA</dt>
           <dd className="tabular-nums">
-            <span className="result-strip__val">{fmt(progressive.cgpa)}</span>
+            <span className="result-strip__val is-hero">{fmt(progressive.cgpa)}</span>
             <span className={`result-strip__sub is-${st.tone}`}>{st.label}</span>
           </dd>
         </div>
 
         <div className="result-strip__cell">
-          <dt>Result</dt>
+          <dt>Result &amp; Backlogs</dt>
           <dd>
-            <span className={`result-status-text is-${passed ? 'safe' : 'bad'}`}>
+            <span className={`result-strip__val is-${passed ? 'safe' : 'bad'}`}>
               {passed ? 'Pass' : 'Fail'}
             </span>
-            <span className="result-strip__sub tabular-nums">
-              {subjectsCleared}/{data.courses.length} cleared
+            <span className={`result-strip__sub tabular-nums ${hasBacklog ? 'is-bad' : ''}`}>
+              {subjectsCleared}/{data.courses.length} cleared · {current.backlog} backlog{current.backlog === 1 ? '' : 's'}
             </span>
           </dd>
         </div>
@@ -118,26 +120,6 @@ function SummaryStrip({ data, trend }) {
             </span>
             <span className="result-strip__sub">
               {progressive.creditsEarned}/{progressive.creditsOffered} overall
-            </span>
-          </dd>
-        </div>
-
-        <div className="result-strip__cell">
-          <dt>Points (Sem)</dt>
-          <dd className="tabular-nums">
-            <span className="result-strip__val">{fmt(current.creditPoints, 0)} CP</span>
-            <span className="result-strip__sub">{fmt(current.gradePoints, 0)} grade pts</span>
-          </dd>
-        </div>
-
-        <div className="result-strip__cell">
-          <dt>Backlogs</dt>
-          <dd className="tabular-nums">
-            <span className={`result-strip__val ${progressive.backlog > 0 || current.backlog > 0 ? 'is-bad' : ''}`}>
-              {current.backlog}
-            </span>
-            <span className="result-strip__sub">
-              {progressive.backlog} cumulative
             </span>
           </dd>
         </div>
@@ -157,13 +139,13 @@ function SubjectTable({ data }) {
   );
 
   return (
-    <section className="result-card" aria-labelledby="r-sub">
+    <section className="result-card erp-card" aria-labelledby="r-sub">
       <div className="result-card__head">
-        <h2 className="result-card__title" id="r-sub">
+        <h2 className="erp-card-title" id="r-sub">
           Subject-wise results
         </h2>
         <span className="result-card__meta tabular-nums">
-          {data.courses.length} courses · {totals.cr} credits
+          {data.courses.length} courses
         </span>
       </div>
 
@@ -179,7 +161,7 @@ function SubjectTable({ data }) {
               <th scope="col">Code</th>
               <th scope="col">Course Title</th>
               <th scope="col" className="num">Grade Pt</th>
-              <th scope="col" className="num">Grade</th>
+              <th scope="col" className="center">Grade</th>
               <th scope="col" className="num">Credits</th>
               <th scope="col" className="num">Credit Pts</th>
             </tr>
@@ -192,10 +174,10 @@ function SubjectTable({ data }) {
               return (
                 <tr key={c.code} data-fail={fail} data-top={best}>
                   <td className="code">{c.code}</td>
-                  <td>{c.title}</td>
+                  <td className="title-cell">{c.title}</td>
                   <td className="num tabular-nums">{fmt(c.gradePoint, 1)}</td>
-                  <td className="num">
-                    <span className={`result-grade is-${gTone} ${best ? 'is-bold' : ''}`}>
+                  <td className="center">
+                    <span className={`result-grade is-${gTone} ${best ? 'is-top' : ''}`}>
                       {c.grade}
                     </span>
                   </td>
@@ -223,20 +205,21 @@ function SubjectTable({ data }) {
 }
 
 function Progress({ semesters }) {
-  const rows = Array.from({ length: 8 }, (_, i) => semesters.find((s) => s.sem === i + 1) || { sem: i + 1 })
-    .map((s) => ({ name: `S${s.sem}`, SGPA: s.sgpa ?? null, CGPA: s.cgpa ?? null }));
   const done = semesters.filter((s) => s.sgpa != null);
-  const diffs = done.slice(1).map((s, i) => ({ sem: s.sem, d: s.sgpa - done[i].sgpa }));
+  const rows = (done.length ? done : semesters).map((s) => ({
+    name: `Sem ${s.sem}`,
+    SGPA: s.sgpa ?? null,
+    CGPA: s.cgpa ?? null,
+  }));
 
-  // Display-only tight Y domain around actual scores so trend variation is legible
   const allScores = done.flatMap((s) => [s.sgpa, s.cgpa]).filter((v) => v != null);
   const yMin = allScores.length ? Math.max(0, Math.floor((Math.min(...allScores) - 0.4) * 2) / 2) : 0;
   const yMax = allScores.length ? Math.min(10, Math.ceil((Math.max(...allScores) + 0.4) * 2) / 2) : 10;
 
   return (
-    <section className="result-card" aria-labelledby="r-prog">
+    <section className="result-card erp-card result-card--chart" aria-labelledby="r-prog">
       <div className="result-card__head">
-        <h2 className="result-card__title" id="r-prog">
+        <h2 className="erp-card-title" id="r-prog">
           Progressive performance
         </h2>
         <div className="result-legend" aria-label="Chart legend">
@@ -247,16 +230,20 @@ function Progress({ semesters }) {
 
       <div className="result-chart">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+          <LineChart data={rows} margin={{ top: 12, right: 16, left: 0, bottom: 4 }}>
             <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="name"
+              padding={{ left: 24, right: 24 }}
+              tickMargin={10}
               tick={{ fill: 'var(--ink-muted)', fontSize: 12 }}
               axisLine={{ stroke: 'var(--border-subtle)' }}
               tickLine={false}
             />
             <YAxis
+              width={36}
               domain={[yMin, yMax]}
+              tickMargin={8}
               tick={{ fill: 'var(--ink-muted)', fontSize: 12 }}
               axisLine={false}
               tickLine={false}
@@ -265,48 +252,36 @@ function Progress({ semesters }) {
               contentStyle={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-subtle)',
-                borderRadius: 8,
-                boxShadow: 'var(--shadow-menu)',
+                borderRadius: 12,
+                boxShadow: 'var(--shadow-e3)',
                 color: 'var(--ink-primary)',
                 fontSize: 12,
+                padding: '8px 12px',
               }}
             />
             <Line
               type="monotone"
               dataKey="SGPA"
               stroke="var(--accent)"
-              strokeWidth={2.25}
-              dot={{ r: 3.5, fill: 'var(--accent)', strokeWidth: 0 }}
-              activeDot={{ r: 5 }}
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              dot={{ r: 4, fill: 'var(--accent)', strokeWidth: 0 }}
+              activeDot={{ r: 6 }}
               connectNulls={false}
             />
             <Line
               type="monotone"
               dataKey="CGPA"
               stroke="var(--ink-muted)"
-              strokeWidth={1.75}
+              strokeWidth={2}
+              strokeLinecap="round"
               strokeDasharray="4 4"
-              dot={{ r: 2.5, fill: 'var(--ink-muted)', strokeWidth: 0 }}
+              dot={{ r: 4, fill: 'var(--ink-muted)', strokeWidth: 0 }}
               connectNulls={false}
             />
           </LineChart>
         </ResponsiveContainer>
       </div>
-
-      {diffs.length > 0 && (
-        <p className="result-deltas tabular-nums">
-          {diffs.map((x, idx) => (
-            <span key={x.sem}>
-              {idx > 0 && <span className="result-deltas__sep"> · </span>}
-              Sem {x.sem}:{' '}
-              <strong className={x.d >= 0 ? 'is-safe' : 'is-bad'}>
-                {x.d >= 0 ? '+' : ''}
-                {fmt(x.d)}
-              </strong>
-            </span>
-          ))}
-        </p>
-      )}
     </section>
   );
 }
@@ -324,11 +299,12 @@ function CompareCard({ semesters }) {
   const deltaNum = cur?.sgpa != null && cmp?.sgpa != null ? cur.sgpa - cmp.sgpa : null;
   const deltaText = deltaNum == null ? '—' : `${deltaNum >= 0 ? '+' : ''}${fmt(deltaNum)}`;
   const deltaTone = deltaNum == null ? 'neutral' : deltaNum > 0 ? 'safe' : deltaNum < 0 ? 'bad' : 'neutral';
+  const deltaLabel = deltaNum == null ? '' : deltaNum > 0 ? 'Higher' : deltaNum < 0 ? 'Lower' : 'Same';
 
   return (
-    <section className="result-card" aria-labelledby="r-cmp">
+    <section className="result-card erp-card" aria-labelledby="r-cmp">
       <div className="result-card__head">
-        <h2 className="result-card__title" id="r-cmp">
+        <h2 className="erp-card-title" id="r-cmp">
           Compare semesters
         </h2>
         {compareOptions.length > 0 && (
@@ -352,7 +328,12 @@ function CompareCard({ semesters }) {
           </div>
 
           <div className="result-compare-row__delta">
-            <span className={`tabular-nums is-${deltaTone}`}>{deltaText}</span>
+            <span className={`result-compare-row__num tabular-nums is-${deltaTone}`}>
+              {deltaText}
+            </span>
+            {deltaLabel && (
+              <span className={`result-compare-pill is-${deltaTone}`}>{deltaLabel}</span>
+            )}
           </div>
 
           <div className="result-compare-row__pt is-right">
@@ -379,8 +360,8 @@ function GradeDistCard({ courses }) {
   const max = Math.max(...dist.map(([, n]) => n), 1);
 
   return (
-    <section className="result-card" aria-labelledby="r-ana">
-      <h2 className="result-card__title" id="r-ana">
+    <section className="result-card erp-card" aria-labelledby="r-ana">
+      <h2 className="erp-card-title" id="r-ana">
         Grade distribution
       </h2>
       <div className="result-dist">
@@ -400,25 +381,25 @@ function GradeDistCard({ courses }) {
 
 /* ---------------- states ---------------- */
 const Skeleton = () => (
-  <div aria-busy="true" aria-label="Loading results" className="grid gap-4">
-    <div className="erp-skel h-20" />
-    <div className="erp-skel h-64" />
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div className="erp-skel h-60 lg:col-span-7" />
-      <div className="erp-skel h-60 lg:col-span-5" />
+  <div aria-busy="true" aria-label="Loading results" className="grid gap-6">
+    <div className="erp-skel h-28" />
+    <div className="erp-skel h-80" />
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="erp-skel h-72 lg:col-span-7" />
+      <div className="erp-skel h-72 lg:col-span-5" />
     </div>
   </div>
 );
 
 const Empty = ({ title = 'No results declared yet', body = 'Results for this semester and session are not available. Try another filter.' }) => (
-  <div className="result-card result-state">
+  <div className="result-card erp-card result-state">
     <h3>{title}</h3>
     <p>{body}</p>
   </div>
 );
 
 const ErrorState = ({ msg, onRetry }) => (
-  <div className="result-card result-state" role="alert">
+  <div className="result-card erp-card result-state" role="alert">
     <h3>Couldn&apos;t load your results</h3>
     <p>{msg}</p>
     <button type="button" className="result-btn result-btn--primary" onClick={onRetry}>
@@ -519,11 +500,11 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
 
   return (
     <div className="result erp-page">
-      {/* 1. Single-line header row */}
-      <header className="result-header">
-        <div className="result-header__text">
-          <h1 className="result-title">Exam Results</h1>
-          <p className="result-subtitle">Semester grades, credits, and progression</p>
+      {/* 1. Shared Page Header */}
+      <header className="erp-page-header">
+        <div className="erp-page-header__title-group">
+          <h1 className="erp-page-title">Exam Results</h1>
+          <p className="erp-page-meta">Semester grades, credits, and progression</p>
         </div>
         <div className="result-actions">
           <button
@@ -532,7 +513,7 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
             onClick={download}
             disabled={pdfBusy || state.status !== 'ready' || tab !== 2}
           >
-            <Icon name="download" size={14} />
+            <Icon name="download" size={15} />
             {pdfBusy ? 'Preparing…' : 'Download Marksheet'}
           </button>
           <button
@@ -540,89 +521,88 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
             className="result-btn result-btn--ghost"
             onClick={() => window.print()}
           >
-            <Icon name="print" size={14} />
+            <Icon name="print" size={15} />
             Print
           </button>
         </div>
       </header>
 
-      {/* 2. Single compact toolbar row: tabs + 3 inline filters */}
-      <div className="result-toolbar" ref={tabScrollRef}>
-        <SegmentedControl
-          label="Result sections"
-          value={tab}
-          options={TAB_OPTIONS}
-          onChange={setTab}
-          className="w-full xl:w-auto xl:min-w-[440px]"
-        />
+      <div className="result-body">
+        {/* 2. Control bar: tabs (left) and labeled 170px filters (right) aligned to baseline */}
+        <div className="result-toolbar" ref={tabScrollRef}>
+          <SegmentedControl
+            label="Result sections"
+            value={tab}
+            options={TAB_OPTIONS}
+            onChange={setTab}
+            className="w-full xl:w-auto xl:min-w-[440px]"
+          />
 
-        <div className="result-filters">
-          <CustomSelect
-            label="Academic Year"
-            value={filters.year}
-            options={filterOptions.years}
-            onChange={(v) => setFilters((f) => ({ ...f, year: v }))}
-          />
-          <CustomSelect
-            label="Semester"
-            value={filters.semester}
-            options={filterOptions.semesters}
-            onChange={(v) => setFilters((f) => ({ ...f, semester: v }))}
-          />
-          <CustomSelect
-            label="Session"
-            value={filters.session}
-            options={filterOptions.sessions}
-            onChange={(v) => setFilters((f) => ({ ...f, session: v }))}
-          />
+          <div className="result-filters">
+            <CustomSelect
+              label="Academic Year"
+              value={filters.year}
+              options={filterOptions.years}
+              onChange={(v) => setFilters((f) => ({ ...f, year: v }))}
+            />
+            <CustomSelect
+              label="Semester"
+              value={filters.semester}
+              options={filterOptions.semesters}
+              onChange={(v) => setFilters((f) => ({ ...f, semester: v }))}
+            />
+            <CustomSelect
+              label="Session"
+              value={filters.session}
+              options={filterOptions.sessions}
+              onChange={(v) => setFilters((f) => ({ ...f, session: v }))}
+            />
+          </div>
         </div>
-      </div>
 
-      {tab !== 2 ? (
-        renderOtherTab ? (
-          renderOtherTab(TABS[tab])
+        {tab !== 2 ? (
+          renderOtherTab ? (
+            renderOtherTab(TABS[tab])
+          ) : (
+            <Empty
+              title={`${TABS[tab]} records unavailable`}
+              body="Scores for this assessment section haven't been published yet for the selected semester."
+            />
+          )
         ) : (
-          <Empty
-            title={`${TABS[tab]} records unavailable`}
-            body="Scores for this assessment section haven't been published yet for the selected semester."
-          />
-        )
-      ) : (
-        <>
-          {state.status === 'loading' && <Skeleton />}
-          {state.status === 'error' && (
-            <ErrorState msg={state.error} onRetry={() => fetchIt(filters)} />
-          )}
-          {state.status === 'empty' && <Empty />}
-          {state.status === 'ready' && (
-            <>
-              {data.declaredOn && (
-                <p className="result-note">
-                  Declared on{' '}
-                  <strong>
-                    {new Date(data.declaredOn).toLocaleDateString('en-IN', { dateStyle: 'long' })}
-                  </strong>
-                </p>
-              )}
+          <>
+            {state.status === 'loading' && <Skeleton />}
+            {state.status === 'error' && (
+              <ErrorState msg={state.error} onRetry={() => fetchIt(filters)} />
+            )}
+            {state.status === 'empty' && <Empty />}
+            {state.status === 'ready' && (
+              <>
+                {data.declaredOn && (
+                  <p className="result-note">
+                    Declared on{' '}
+                    <strong>
+                      {new Date(data.declaredOn).toLocaleDateString('en-IN', { dateStyle: 'long' })}
+                    </strong>
+                  </p>
+                )}
 
-              {/* 3. Single summary strip */}
-              <SummaryStrip data={data} trend={trend} />
+                <SummaryStrip data={data} trend={trend} />
 
-              {/* 4 & 5. Compact subject table with pinned total + extra credits caption */}
-              <SubjectTable data={data} />
+                <SubjectTable data={data} />
 
-              {/* 6. Two-column analytics row */}
-              <div className="result-analytics">
-                <Progress semesters={data.semesters} />
-                <div className="result-analytics__side">
-                  <CompareCard semesters={data.semesters} />
-                  <GradeDistCard courses={data.courses} />
+                <div className="result-analytics">
+                  <Progress semesters={data.semesters} />
+                  <div className="result-analytics__side">
+                    <CompareCard semesters={data.semesters} />
+                    <GradeDistCard courses={data.courses} />
+                  </div>
                 </div>
-              </div>
-            </>
-          )}
-        </>
-      )}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
