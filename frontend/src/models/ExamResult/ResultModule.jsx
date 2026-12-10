@@ -101,7 +101,7 @@ function SummaryStrip({ data, trend }) {
         </div>
 
         <div className="result-strip__cell">
-          <dt>Result &amp; Backlogs</dt>
+          <dt>Result</dt>
           <dd>
             <span className={`result-strip__val is-${passed ? 'safe' : 'bad'}`}>
               {passed ? 'Pass' : 'Fail'}
@@ -129,10 +129,6 @@ function SummaryStrip({ data, trend }) {
 }
 
 function SubjectTable({ data }) {
-  const top = useMemo(
-    () => Math.max(...data.courses.map((c) => Number(c.gradePoint) || 0)),
-    [data.courses]
-  );
   const totals = data.courses.reduce(
     (a, c) => ({ cr: a.cr + c.credits, cp: a.cp + c.creditPoints }),
     { cr: 0, cp: 0 }
@@ -169,15 +165,15 @@ function SubjectTable({ data }) {
           <tbody>
             {data.courses.map((c) => {
               const fail = isFail(c);
-              const best = !fail && Number(c.gradePoint) === top;
+              const isAPlus = !fail && String(c.grade).toUpperCase() === 'A+';
               const gTone = gradeTone(c.grade);
               return (
-                <tr key={c.code} data-fail={fail} data-top={best}>
+                <tr key={c.code} data-fail={fail} data-top={isAPlus}>
                   <td className="code">{c.code}</td>
                   <td className="title-cell">{c.title}</td>
                   <td className="num tabular-nums">{fmt(c.gradePoint, 1)}</td>
                   <td className="center">
-                    <span className={`result-grade is-${gTone} ${best ? 'is-top' : ''}`}>
+                    <span className={`result-grade is-${gTone} ${isAPlus ? 'is-top' : ''}`}>
                       {c.grade}
                     </span>
                   </td>
@@ -230,7 +226,7 @@ function Progress({ semesters }) {
 
       <div className="result-chart">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 12, right: 16, left: 0, bottom: 4 }}>
+          <LineChart data={rows} margin={{ top: 12, right: 16, left: 4, bottom: 4 }}>
             <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="name"
@@ -241,7 +237,7 @@ function Progress({ semesters }) {
               tickLine={false}
             />
             <YAxis
-              width={36}
+              width={40}
               domain={[yMin, yMax]}
               tickMargin={8}
               tick={{ fill: 'var(--ink-muted)', fontSize: 12 }}
@@ -357,23 +353,41 @@ function GradeDistCard({ courses }) {
     return Object.entries(m).sort((a, b) => b[0].localeCompare(a[0]));
   }, [courses]);
 
-  const max = Math.max(...dist.map(([, n]) => n), 1);
+  const total = courses.length || 1;
 
   return (
     <section className="result-card erp-card" aria-labelledby="r-ana">
-      <h2 className="erp-card-title" id="r-ana">
-        Grade distribution
-      </h2>
-      <div className="result-dist">
+      <div className="result-card__head">
+        <h2 className="erp-card-title" id="r-ana">
+          Grade distribution
+        </h2>
+        <span className="result-card__meta tabular-nums">
+          {courses.length} subjects
+        </span>
+      </div>
+
+      <div className="result-dist-stack" role="img" aria-label={dist.map(([g, n]) => `${g}: ${n}`).join(', ')}>
         {dist.map(([g, n]) => (
-          <div className="result-dist__row" key={g}>
-            <span className={`result-grade is-${gradeTone(g)}`}>{g}</span>
-            <div className="result-dist__bar">
-              <div className="result-dist__fill" style={{ width: `${(n / max) * 100}%` }} />
-            </div>
-            <span className="result-dist__count tabular-nums">{n}</span>
-          </div>
+          <div
+            key={g}
+            className={`result-dist-seg is-${gradeTone(g)}`}
+            style={{ width: `${(n / total) * 100}%` }}
+            title={`${g}: ${n}`}
+          />
         ))}
+      </div>
+
+      <div className="result-dist-legend">
+        {dist.map(([g, n]) => {
+          const t = gradeTone(g);
+          return (
+            <span className="result-dist-legend__item tabular-nums" key={g}>
+              <span className={`result-dist-legend__dot is-${t}`} aria-hidden="true" />
+              <span className="result-dist-legend__grade">{g}</span>
+              <span className="result-dist-legend__count">{n}</span>
+            </span>
+          );
+        })}
       </div>
     </section>
   );
@@ -538,25 +552,34 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
             className="w-full xl:w-auto xl:min-w-[440px]"
           />
 
-          <div className="result-filters">
-            <CustomSelect
-              label="Academic Year"
-              value={filters.year}
-              options={filterOptions.years}
-              onChange={(v) => setFilters((f) => ({ ...f, year: v }))}
-            />
-            <CustomSelect
-              label="Semester"
-              value={filters.semester}
-              options={filterOptions.semesters}
-              onChange={(v) => setFilters((f) => ({ ...f, semester: v }))}
-            />
-            <CustomSelect
-              label="Session"
-              value={filters.session}
-              options={filterOptions.sessions}
-              onChange={(v) => setFilters((f) => ({ ...f, session: v }))}
-            />
+          <div className="result-filter-group" role="group" aria-label="Result filters">
+            <div className="result-filter-cell">
+              <CustomSelect
+                label="Academic Year"
+                inlineLabel
+                value={filters.year}
+                options={filterOptions.years}
+                onChange={(v) => setFilters((f) => ({ ...f, year: v }))}
+              />
+            </div>
+            <div className="result-filter-cell">
+              <CustomSelect
+                label="Semester"
+                inlineLabel
+                value={filters.semester}
+                options={filterOptions.semesters}
+                onChange={(v) => setFilters((f) => ({ ...f, semester: v }))}
+              />
+            </div>
+            <div className="result-filter-cell">
+              <CustomSelect
+                label="Session"
+                inlineLabel
+                value={filters.session}
+                options={filterOptions.sessions}
+                onChange={(v) => setFilters((f) => ({ ...f, session: v }))}
+              />
+            </div>
           </div>
         </div>
 

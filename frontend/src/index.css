@@ -90,43 +90,43 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-canvas: #0b0e14;
-  --bg-wash: radial-gradient(ellipse 75% 380px at 50% 0%, rgb(96 165 250 / 0.055), transparent 70%);
+  --bg-canvas: #09090b;
+  --bg-wash: none;
 
-  --bg-sidebar: #0f131c;
-  --bg-surface: #151b26;
-  --bg-subtle: #1d2433;
-  --bg-elevated: #1a2130;
+  --bg-sidebar: #0f0f12;
+  --bg-surface: #141417;
+  --bg-subtle: #1f1f24;
+  --bg-elevated: #18181b;
 
-  --ink-primary: #f8fafc;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
+  --ink-primary: #fafafa;
+  --ink-secondary: #d4d4d8;
+  --ink-muted: #a1a1aa;
 
-  --border-subtle: #2a3447;
-  --border-strong: #3c4a65;
+  --border-subtle: #27272a;
+  --border-strong: #3f3f46;
 
   --accent: #60a5fa;
   --accent-hover: #93c5fd;
-  --accent-soft: #172540;
-  --accent-on: #091326;
-  --shadow-accent: inset 0 1px 0 rgb(255 255 255 / 0.24), 0 2px 6px rgb(0 0 0 / 0.45);
+  --accent-soft: rgb(96 165 250 / 0.14);
+  --accent-on: #09090b;
+  --shadow-accent: inset 0 1px 0 rgb(255 255 255 / 0.24), 0 2px 6px rgb(0 0 0 / 0.5);
 
   --safe-fg: #34d399;
-  --safe-bg: #0e2923;
+  --safe-bg: #0d261f;
   --safe-bar: #10b981;
 
   --warn-fg: #fbbf24;
-  --warn-bg: #2e210a;
+  --warn-bg: #291e09;
   --warn-bar: #f59e0b;
 
   --bad-fg: #fb7185;
-  --bad-bg: #33121c;
+  --bad-bg: #2d1119;
   --bad-bar: #f43f5e;
 
-  /* Dark mode: lighter top highlight + deeper soft shadows, no glow */
-  --shadow-e1: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.36);
-  --shadow-e2: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 12px 28px rgb(0 0 0 / 0.52);
-  --shadow-e3: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 18px 40px rgb(0 0 0 / 0.62);
+  /* Dark mode: subtle top highlight + neutral deep shadows, no blue glow */
+  --shadow-e1: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.45);
+  --shadow-e2: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 12px 28px rgb(0 0 0 / 0.6);
+  --shadow-e3: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 18px 40px rgb(0 0 0 / 0.7);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]),

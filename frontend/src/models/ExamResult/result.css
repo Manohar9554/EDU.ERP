@@ -75,20 +75,58 @@
   cursor: not-allowed;
 }
 
-/* ---------- 2. Control Bar ---------- */
+/* ---------- 2. Control Bar (grouped selects in ONE bordered bar) ---------- */
 .result-toolbar {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 
-.result-filters {
+.result-filter-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-e1);
 }
 
-/* ---------- 3. Summary Strip ---------- */
+.result-filter-cell {
+  min-width: 0;
+}
+
+.result-filter-cell + .result-filter-cell {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Strip inner button border/shadow so all three selects share one unified container */
+.result-filter-cell > div {
+  min-width: 0;
+  width: 100%;
+}
+
+.result-filter-cell > div > button {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.result-filter-cell:first-child > div > button {
+  border-top-left-radius: var(--radius-control);
+  border-top-right-radius: var(--radius-control);
+}
+
+.result-filter-cell:last-child > div > button {
+  border-bottom-left-radius: var(--radius-control);
+  border-bottom-right-radius: var(--radius-control);
+}
+
+.result-filter-cell > div > button:hover {
+  background-color: var(--bg-subtle);
+}
+
+/* ---------- 3. Summary Strip (4 tiles: SGPA, CGPA, Result, Credits) ---------- */
 .result-strip {
   margin: 0;
   display: grid;
@@ -290,7 +328,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   align-items: stretch;
-  margin-top: var(--space-2);
 }
 
 .result-card--chart {
@@ -378,7 +415,7 @@
 }
 
 .result-compare-row__delta {
-  padding-inline: var(--space-4);
+  padding-inline: var(--space-3);
   border-inline: 1px solid var(--border-subtle);
   display: grid;
   justify-items: center;
@@ -386,10 +423,10 @@
 }
 
 .result-compare-row__num {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 700;
-  line-height: 32px;
-  letter-spacing: -0.02em;
+  line-height: 36px;
+  letter-spacing: -0.025em;
 }
 
 .result-compare-row__num.is-safe { color: var(--safe-fg); }
@@ -408,36 +445,63 @@
 .result-compare-pill.is-bad  { background-color: var(--bad-bg); color: var(--bad-fg); }
 .result-compare-pill.is-neutral { background-color: var(--bg-surface); color: var(--ink-muted); }
 
-/* ---------- Grade Distribution ---------- */
-.result-dist {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.result-dist__row {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 32px;
-  gap: var(--space-3);
-  align-items: center;
-  font-size: 13px;
-}
-
-.result-dist__bar {
-  height: 10px;
+/* ---------- Compact Stacked Grade Distribution ---------- */
+.result-dist-stack {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  width: 100%;
   border-radius: var(--radius-pill);
   background-color: var(--bg-subtle);
   overflow: hidden;
 }
 
-.result-dist__fill {
+.result-dist-seg {
   height: 100%;
-  background-color: var(--accent);
-  border-radius: var(--radius-pill);
+  min-width: 8px;
 }
 
-.result-dist__count {
-  text-align: right;
+.result-dist-seg.is-safe    { background-color: var(--safe-bar); }
+.result-dist-seg.is-accent  { background-color: var(--accent); }
+.result-dist-seg.is-warn    { background-color: var(--warn-bar); }
+.result-dist-seg.is-bad     { background-color: var(--bad-bar); }
+.result-dist-seg.is-neutral { background-color: var(--border-strong); }
+
+.result-dist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.result-dist-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.result-dist-legend__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.result-dist-legend__dot.is-safe    { background-color: var(--safe-bar); }
+.result-dist-legend__dot.is-accent  { background-color: var(--accent); }
+.result-dist-legend__dot.is-warn    { background-color: var(--warn-bar); }
+.result-dist-legend__dot.is-bad     { background-color: var(--bad-bar); }
+.result-dist-legend__dot.is-neutral { background-color: var(--border-strong); }
+
+.result-dist-legend__grade {
   font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.result-dist-legend__count {
+  font-weight: 500;
   color: var(--ink-secondary);
 }
 
@@ -471,8 +535,23 @@
     height: 40px;
   }
 
-  .result-filters {
+  .result-filter-group {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .result-filter-cell + .result-filter-cell {
+    border-top: 0;
+    border-inline-start: 1px solid var(--border-subtle);
+  }
+
+  .result-filter-cell:first-child > div > button {
+    border-top-right-radius: 0;
+    border-bottom-left-radius: var(--radius-control);
+  }
+
+  .result-filter-cell:last-child > div > button {
+    border-bottom-left-radius: 0;
+    border-top-right-radius: var(--radius-control);
   }
 
   .result-strip {
@@ -484,14 +563,17 @@
   .result-toolbar {
     flex-direction: row;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-3) var(--space-4);
   }
 
-  .result-filters {
-    grid-template-columns: repeat(3, minmax(140px, 160px));
-    gap: var(--space-3);
+  .result-filter-group {
+    grid-template-columns: minmax(112px, auto) minmax(132px, auto) minmax(156px, auto);
+  }
+
+  .result-table {
+    min-width: 0;
   }
 
   .result-strip {
@@ -507,11 +589,15 @@
     padding-inline-start: 0;
     border-inline-start: 0;
   }
-}
 
-@media (min-width: 1120px) {
   .result-analytics {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1200px) {
+  .result-compare-row__delta {
+    padding-inline: var(--space-4);
   }
 }
 
