@@ -31,6 +31,7 @@ EDU.ERP/
 │       └── models/                   # Individual ERP modules
 │           ├── Attendance/           # AttendanceDashboard + attendance.css
 │           └── ExamResult/           # ResultModule + result.css
+├── backend/                          # Backend workspace (upcoming)
 ├── .gitignore
 └── README.md
 ```
