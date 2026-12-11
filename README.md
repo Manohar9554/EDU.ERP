@@ -1,58 +1,156 @@
 # EDU.ERP
 
-College ERP application organized into separate `frontend/` (and upcoming `backend/`) workspaces.
+College ERP for MPICS College: a React single-page app backed by a PostgreSQL + Express API with role-based access control (RBAC), user provisioning, academic structure management, and class allocations.
+
+## Workspaces
+
+| Workspace | Stack | Status |
+| --- | --- | --- |
+| `frontend/` | React 19, Vite, Tailwind CSS v4, React Router, Recharts, jsPDF | Working SPA |
+| `backend/` | Node.js, Express, PostgreSQL, JWT, RBAC | Working REST API |
+
+## Feature Status
+
+| Area | Status |
+| --- | --- |
+| Authentication (JWT access token + rotating HttpOnly refresh cookie) | Done |
+| RBAC: 5 roles, ~40 permissions, admin matrix editor | Done |
+| Admin overview, academics, users, allocations, audit trail | Done |
+| Student portal: hub, attendance, exam results, PDF exports | Done (attendance/results use local demo data) |
+| Principal / HOD / Faculty portals | Placeholder (permissions listed only) |
+| Attendance marking, scores entry, study materials, notices APIs | Not implemented yet |
+
+## Tech Stack
+
+- **Frontend:** React 19, Vite 8, Tailwind CSS v4, React Router 7, Recharts, jsPDF
+- **Backend:** Express 4, PostgreSQL (via `pg`), `bcryptjs`, `jsonwebtoken`
+- **Security:** in-memory access tokens, HttpOnly refresh cookies with rotation, permission middleware, audit logs, login rate limiting
 
 ## Repository Structure
 
 ```text
 EDU.ERP/
-├── frontend/                         # React + Vite + Tailwind CSS v4 frontend
-│   ├── index.html                    # Entry HTML
-│   ├── package.json                  # Frontend dependencies & scripts
-│   ├── vite.config.js                # Vite + Tailwind config
-│   ├── eslint.config.js              # ESLint configuration
+├── frontend/
+│   ├── .env.example                 # VITE_API_URL template
+│   ├── index.html
+│   ├── vite.config.js
 │   └── src/
-│       ├── main.jsx                  # React entry point
-│       ├── App.jsx                   # Persistent sidebar, mobile drawer, hash routing
-│       ├── App.css                   # Shell & sidebar styles
-│       ├── index.css                 # 60/30/10 flat color tokens & utilities
-│       ├── modules/
-│       │   └── registry.js           # Central registry for ERP models
+│       ├── main.jsx                 # BrowserRouter + AuthProvider
+│       ├── App.jsx                  # Role-based route tree
+│       ├── components/              # ProtectedRoute
+│       ├── context/                 # AuthContext + role helpers
+│       ├── data/                    # Mock student profile (portal chrome)
+│       ├── lib/api.js               # Fetch wrapper, token refresh, session expiry
+│       ├── models/
+│       │   ├── Attendance/          # Attendance dashboard (demo data)
+│       │   └── ExamResult/          # Results + PDF marksheet (demo data)
 │       ├── pages/
-│       │   ├── HomeHub.jsx           # Main workspace hub
-│       │   └── HomeHub.css
-│       ├── shared/
-│       │   ├── CustomSelect.jsx      # Accessible listbox dropdown
-│       │   ├── SegmentedControl.jsx  # Accessible segmented tablist
-│       │   ├── ErrorBoundary.jsx     # Per-module error isolation
-│       │   ├── ModulePlaceholder.jsx # Placeholder view for future models
-│       │   ├── icons.jsx             # Stroke SVG icon set
-│       │   └── theme.js              # Light/dark scheme manager
-│       └── models/                   # Individual ERP modules
-│           ├── Attendance/           # AttendanceDashboard + attendance.css
-│           └── ExamResult/           # ResultModule + result.css
-├── backend/                          # Backend workspace (upcoming)
+│       │   ├── LoginPage.jsx
+│       │   ├── RolePortalLanding.jsx
+│       │   ├── HomeHub.jsx
+│       │   ├── admin/               # Admin console pages
+│       │   └── student/             # Student portal shell
+│       ├── shared/                  # Icons, theme, select, error boundary
+│       └── modules/registry.js      # Student model registry
+├── backend/
+│   ├── config/                      # DB pool + runtime env validation
+│   ├── controllers/
+│   ├── db/
+│   │   ├── migrations/              # 001 RBAC/auth, 002 academic structure
+│   │   └── seeds/                   # Baseline roles, permissions, demo data
+│   ├── middleware/                  # Auth, RBAC, errors, rate limit, headers
+│   ├── routes/
+│   ├── services/
+│   ├── tests/                       # Node test runner unit tests
+│   ├── utils/                       # Audit + validation helpers
+│   ├── .env.example
+│   └── server.js
 ├── .gitignore
 └── README.md
 ```
 
-## Adding a New Frontend Model
+## Getting Started
 
-1. Create the model folder under `frontend/src/models/<ModelName>/`.
-2. Register it in `frontend/src/modules/registry.js` with `status: 'ready'` and `component: lazy(() => import('../models/...'))`.
-3. The sidebar and `HomeHub.jsx` automatically display and route to it.
+### 1. Backend
 
-## Local Setup (Frontend)
+Prerequisites: Node.js 18+ and PostgreSQL 15/16+.
+
+```bash
+cd backend
+cp .env.example .env
+# Set DATABASE_URL, JWT_SECRET, and JWT_REFRESH_SECRET in .env
+npm install
+createdb mpics_erp        # or create the database in pgAdmin/psql
+npm run migrate
+npm run seed
+npm run dev               # http://localhost:5000
+```
+
+Health check: `GET http://localhost:5000/api/health`
+
+The API validates required environment variables on startup. In production it refuses weak/default JWT secrets.
+
+### 2. Frontend
 
 ```bash
 cd frontend
+cp .env.example .env      # optional; defaults to http://localhost:5000
 npm install
-npm run dev
+npm run dev               # http://localhost:5173
 ```
 
-## Scripts (inside `frontend/`)
+The backend `CLIENT_URL` must match the frontend origin for credentialed CORS requests.
 
-- `npm run dev` — Start the Vite development server
-- `npm run build` — Build for production (`dist/`)
-- `npm run lint` — Run ESLint
-- `npm run preview` — Preview the production build
+## Default Seed Accounts
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Super Admin | `admin@mpics.edu.in` | `Admin@123` (or `SEED_ADMIN_*` from `.env`) |
+| HOD | `skp@mpics.edu.in` | `Hod@1234` |
+| Student | `student@mpics.edu.in` | `Student@123` |
+
+Re-running `npm run seed` restores these demo passwords and the baseline RBAC matrix. The seed refuses to run with `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
+
+## Scripts
+
+### Frontend (`frontend/`)
+
+- `npm run dev` — start the Vite dev server
+- `npm run build` — production build in `dist/`
+- `npm run preview` — preview the production build
+- `npm run lint` — run ESLint
+
+### Backend (`backend/`)
+
+- `npm run dev` — start with nodemon on port 5000
+- `npm start` — start the API
+- `npm run migrate` — apply SQL migrations
+- `npm run seed` — seed roles, permissions, and demo data
+- `npm test` — run unit tests with the Node test runner
+
+## Security Model
+
+- **Access token:** short-lived JWT (default 15 min), kept in memory only — never `localStorage`.
+- **Refresh token:** `HttpOnly` cookie scoped to `/api/auth`, rotated on every refresh and revoked on logout.
+- **RBAC:** every admin route requires a valid token plus an explicit permission flag resolved from PostgreSQL.
+- **Audit trail:** every create/update/delete and auth event is written to `audit_logs` inside the same transaction.
+- **Rate limiting:** login attempts are limited per IP and per account (in-memory, configurable via `LOGIN_RATE_LIMIT_*`).
+- **Headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS in production.
+- **Session expiry:** if token refresh fails with 401/403, the frontend clears stale auth state and redirects to login.
+
+Never commit `backend/.env` or `frontend/.env`. Both are ignored; use the provided `.env.example` files.
+
+## Adding a Frontend Model
+
+1. Create `frontend/src/models/<ModelName>/`.
+2. Register it in `frontend/src/modules/registry.js` with `status: 'ready'` and a lazy-loaded component.
+3. The student hub and sidebar render the model automatically.
+
+## Production Checklist
+
+- Set `NODE_ENV=production`, strong `JWT_SECRET` / `JWT_REFRESH_SECRET`, and the real `DATABASE_URL`.
+- Put the API behind HTTPS; refresh cookies become `Secure` in production.
+- Set `TRUST_PROXY` to the number of reverse proxies so rate limiting sees client IPs.
+- Configure the web server to rewrite SPA routes to `frontend/dist/index.html`.
+- Add a shared rate limit at the proxy/gateway if running multiple API instances.
+- Run `npm run migrate` and `npm test` in CI before deploying.

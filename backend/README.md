@@ -1,0 +1,139 @@
+# EDU.ERP Backend (MPICS College ERP API)
+
+Node.js + Express + PostgreSQL REST API for authentication, RBAC, academic structure, class allocations, and Admin provisioning workflows.
+
+## Prerequisites
+
+- Node.js LTS (v18+)
+- PostgreSQL 15 or 16+ running locally (or a managed PostgreSQL URL)
+
+## Setup & Start
+
+1. Copy environment variables:
+   ```bash
+   cp .env.example .env
+   ```
+   Set `DATABASE_URL`, `JWT_SECRET`, and `JWT_REFRESH_SECRET` inside `.env`.
+   Generate secrets with:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+2. Install dependencies and create the database:
+   ```bash
+   npm install
+   createdb mpics_erp   # or create mpics_erp in pgAdmin / psql
+   ```
+
+3. Run database migrations and seed data:
+   ```bash
+   npm run migrate
+   npm run seed
+   ```
+
+4. Start the API server:
+   ```bash
+   npm run dev          # development (port 5000, nodemon)
+   npm start            # production
+   ```
+
+Health check: `GET /api/health` — reports API and database status.
+
+## Scripts
+
+- `npm run dev` — nodemon development server
+- `npm start` — production server
+- `npm run migrate` — apply SQL migrations from `db/migrations`
+- `npm run seed` — upsert baseline roles, permissions, department, programs, and demo users
+- `npm test` — run unit tests with the Node test runner
+
+## Default Seed Accounts
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Super Admin | `admin@mpics.edu.in` | `Admin@123` (or `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`) |
+| HOD (SKP) | `skp@mpics.edu.in` | `Hod@1234` |
+| Demo Student | `student@mpics.edu.in` | `Student@123` |
+
+The seed is authoritative for demo credentials: re-running it resets these passwords, restores the role/permission matrix, and keeps the seeded academic structure. It refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is explicitly set.
+
+## Security Model
+
+- **Access token:** JWT (default 15 min) sent as `Authorization: Bearer`. The frontend keeps it in memory only.
+- **Refresh token:** `HttpOnly` cookie `mpics_refresh_token` scoped to `/api/auth`, rotated on every refresh, hashed in `refresh_tokens`, and revoked on logout.
+- **Passwords:** bcrypt hashes; unknown-email responses use a dummy compare to reduce timing-based account enumeration.
+- **RBAC:** every `/api/admin` route requires a valid token plus an explicit permission flag. Permission lists are resolved fresh from PostgreSQL on each request.
+- **Audit trail:** every create, update, delete, login, and logout writes to `audit_logs`, inside the same transaction as the change.
+- **Rate limiting:** `POST /api/auth/login` is limited per IP and per IP+email. Defaults: 10 attempts per account and 100 per IP per 15 minutes. Configure with `LOGIN_RATE_LIMIT_WINDOW_MINUTES`, `LOGIN_RATE_LIMIT_MAX`, and `LOGIN_RATE_LIMIT_IP_MAX`.
+- **Security headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; HSTS in production.
+- **Config validation:** required environment variables are checked at startup. Production refuses weak or placeholder JWT secrets.
+
+Rate-limit buckets are in-memory and per process. When running multiple API instances, also enforce a shared limit at the reverse proxy or gateway.
+
+## Environment Variables
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | API port (default `5000`) |
+| `NODE_ENV` | `development` / `production` |
+| `CLIENT_URL` | Allowed CORS origin (default `http://localhost:5173`) |
+| `TRUST_PROXY` | Number of reverse proxies in front of Express (default `0`) |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `JWT_SECRET` | Access-token signing secret |
+| `JWT_REFRESH_SECRET` | Refresh-token signing secret |
+| `ACCESS_TOKEN_TTL` | Access-token lifetime (default `15m`) |
+| `REFRESH_TOKEN_TTL_DAYS` | Refresh-token lifetime (default `7`) |
+| `LOGIN_RATE_LIMIT_*` | Login brute-force limits |
+| `SEED_ADMIN_*` | Initial Super Admin credentials for seeding |
+
+## Consistent Error Shape
+
+All `4xx`/`5xx` errors return:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Human readable explanation"
+  }
+}
+```
+
+`429` responses also include a `Retry-After` header and `details.retryAfterSeconds`.
+
+## API Reference
+
+### Auth (`/api/auth`)
+
+- `POST /api/auth/login` — Body: `{ email, password }`. Returns `{ accessToken, user }` and sets the `HttpOnly` refresh cookie.
+- `POST /api/auth/refresh` — Reads the refresh cookie, rotates the DB token, and returns `{ accessToken, user }`.
+- `POST /api/auth/logout` — Revokes the refresh token and clears the cookie.
+- `GET /api/auth/me` — Bearer token required. Returns `{ user }` with resolved `permissions[]`.
+
+### Admin (`/api/admin`, Bearer access token + permission flag required)
+
+- `GET /api/admin/overview` (`admin:overview:read`) — Entity counts, active academic year, recent `audit_logs`.
+- `GET /api/admin/roles` (`rbac:read`), `GET /api/admin/permissions` (`rbac:read`), `PUT /api/admin/roles/:id/permissions` (`rbac:manage`)
+- `GET/POST/PUT/DELETE /api/admin/departments` (`department:*`)
+- `GET/POST/PUT/DELETE /api/admin/academic-years` (`academic_year:*`)
+- `GET/POST/PUT/DELETE /api/admin/programs` (`program:*`)
+- `GET/POST/DELETE /api/admin/divisions` (`division:read/create/delete`), `POST/DELETE /api/admin/teaching-groups` (`division:create/delete`)
+- `GET/POST/PUT/DELETE /api/admin/subjects` (`subject:*`)
+- `GET/POST/PUT/DELETE /api/admin/users` (`user:*`)
+- `GET/POST/PUT/DELETE /api/admin/allocations` (`allocation:*`)
+- `GET /api/admin/audit-logs` (`audit:read`)
+
+## Database
+
+- `db/migrations/001_rbac_and_auth.sql` — roles, permissions, role_permissions, users, refresh_tokens, audit_logs.
+- `db/migrations/002_academic_structure.sql` — departments, academic_years, programs, divisions, teaching_groups, subjects, faculty_profiles, student_profiles, class_allocations.
+- `db/seeds/seed.js` — baseline RBAC matrix, MPICS department, academic years, BCA programs/divisions/subjects, HOD and demo student.
+
+## Production Checklist
+
+- Set `NODE_ENV=production` and strong JWT secrets (startup rejects weak values).
+- Serve the API behind HTTPS so `Secure` refresh cookies work.
+- Set `TRUST_PROXY` correctly for accurate client IPs.
+- Use a managed PostgreSQL instance with backups.
+- Add a shared rate limit at the proxy if running more than one API process.
+- Run `npm run migrate` and `npm test` in CI before deploying.

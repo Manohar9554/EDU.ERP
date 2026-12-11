@@ -1,0 +1,286 @@
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/authUtils';
+import { STUDENT_PROFILE } from '../../data/studentProfile';
+import { MODELS, getModelById } from '../../modules/registry';
+import HomeHub from '../HomeHub';
+import ErrorBoundary from '../../shared/ErrorBoundary';
+import Icon from '../../shared/icons';
+import ModulePlaceholder from '../../shared/ModulePlaceholder';
+import { useColorScheme } from '../../shared/theme';
+import '../../App.css';
+
+function readHashModelId() {
+  if (typeof window === 'undefined') return null;
+  const match = window.location.hash.match(/^#model=([a-z0-9-]+)$/i);
+  return match ? match[1] : null;
+}
+
+function ModelFallback() {
+  return (
+    <div className="erp-page" aria-busy="true" aria-label="Loading module">
+      <div className="erp-skel h-10 max-w-xs" />
+      <div className="erp-skel h-24" />
+      <div className="erp-skel h-72" />
+    </div>
+  );
+}
+
+export default function StudentPortalShell() {
+  const [activeId, setActiveId] = useState(readHashModelId);
+  const { user, logout } = useAuth();
+  const { resolved: theme, toggle: toggleTheme } = useColorScheme();
+  const navigate = useNavigate();
+
+  const handleLogout = useCallback(async () => {
+    await logout();
+    navigate('/login', { replace: true, state: null });
+  }, [logout, navigate]);
+
+  const activeModel = activeId ? getModelById(activeId) : null;
+  const displayName = user?.name || STUDENT_PROFILE.name;
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
+  useEffect(() => {
+    const syncFromLocation = () => setActiveId(readHashModelId());
+    window.addEventListener('hashchange', syncFromLocation);
+    window.addEventListener('popstate', syncFromLocation);
+    return () => {
+      window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener('popstate', syncFromLocation);
+    };
+  }, []);
+
+  useEffect(() => {
+    document.title = activeModel ? `${activeModel.title} · EDU.ERP` : 'EDU.ERP — Student Portal';
+  }, [activeModel]);
+
+  const openModel = useCallback((id) => {
+    setActiveId(id);
+    if (window.location.hash !== `#model=${id}`) {
+      window.location.hash = `model=${id}`;
+    }
+  }, []);
+
+  const goHome = useCallback(() => {
+    setActiveId(null);
+    if (window.location.hash) {
+      window.history.pushState(null, '', window.location.pathname + window.location.search);
+    }
+  }, []);
+
+  const ActiveComponent = activeModel?.component || null;
+  const nextThemeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+
+  return (
+    <div className="erp-shell" data-theme={theme}>
+      <a href="#main-content" className="skip-link visually-hidden">
+        Skip to main content
+      </a>
+
+      {/* Mobile Top Bar (< 960px, 56px) */}
+      <header className="erp-mobile-bar">
+        <button
+          type="button"
+          onClick={goHome}
+          className="erp-mobile-brand"
+          aria-label="Go to Student Workspace Hub"
+        >
+          <span className="erp-brand-mark" aria-hidden="true">
+            E
+          </span>
+          <span className="flex items-baseline gap-2 min-w-0">
+            <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
+              EDU.ERP
+            </span>
+            <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
+              {STUDENT_PROFILE.program}
+            </span>
+          </span>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-pressed={theme === 'dark'}
+            aria-label={nextThemeLabel}
+            className="erp-mobile-theme"
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            className="erp-mobile-theme"
+          >
+            <Icon name="logOut" size={16} />
+          </button>
+        </div>
+      </header>
+
+      <div className="erp-layout">
+        {/* Desktop Persistent Sidebar (248px at >= 960px) */}
+        <aside className="erp-sidebar-desktop" aria-label="Sidebar">
+          <div className="erp-sidebar__inner">
+            <div className="erp-sidebar__brand">
+              <button
+                type="button"
+                onClick={goHome}
+                className="flex items-center gap-3 border-0 bg-transparent p-0 text-left cursor-pointer min-h-[40px]"
+              >
+                <span className="erp-brand-mark" aria-hidden="true">
+                  E
+                </span>
+                <span className="grid">
+                  <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
+                    EDU.ERP
+                  </span>
+                  <span className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                    {STUDENT_PROFILE.program}
+                  </span>
+                </span>
+              </button>
+            </div>
+
+            <nav className="erp-sidebar__nav" aria-label="Portal modules">
+              <div className="erp-sidebar__group">
+                <p className="erp-sidebar__label">Workspace</p>
+                <button
+                  type="button"
+                  onClick={goHome}
+                  aria-current={!activeModel ? 'page' : undefined}
+                  className={`erp-side-item ${!activeModel ? 'is-active' : ''}`}
+                >
+                  <span className="erp-side-item__icon">
+                    <Icon name="grid" size={18} />
+                  </span>
+                  <span>Hub</span>
+                </button>
+              </div>
+
+              <div className="erp-sidebar__group">
+                <p className="erp-sidebar__label">Modules</p>
+                <ul className="erp-sidebar__list">
+                  {MODELS.map((mod) => {
+                    const isCurrent = activeModel?.id === mod.id;
+                    return (
+                      <li key={mod.id}>
+                        <button
+                          type="button"
+                          onClick={() => openModel(mod.id)}
+                          aria-current={isCurrent ? 'page' : undefined}
+                          className={`erp-side-item ${isCurrent ? 'is-active' : ''}`}
+                        >
+                          <span className="erp-side-item__icon">
+                            <Icon name={mod.icon} size={18} />
+                          </span>
+                          <span className="truncate">{mod.title}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </nav>
+
+            <div className="erp-sidebar__footer">
+              <div className="erp-side-profile">
+                <span className="erp-side-avatar" aria-hidden="true">
+                  {initials || STUDENT_PROFILE.initials}
+                </span>
+                <div className="grid min-w-0">
+                  <span className="text-[13px] font-medium leading-[18px] text-[var(--ink-primary)] truncate">
+                    {displayName}
+                  </span>
+                  <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
+                    {STUDENT_PROFILE.academicYear}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-pressed={theme === 'dark'}
+                aria-label={nextThemeLabel}
+                className="erp-side-theme"
+              >
+                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+                <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="erp-side-theme"
+              >
+                <Icon name="logOut" size={16} />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <main id="main-content" className="erp-workspace" tabIndex={-1}>
+          {!activeModel ? (
+            <HomeHub onOpenModel={openModel} />
+          ) : (
+            <ErrorBoundary key={activeModel.id} onBack={goHome}>
+              <Suspense fallback={<ModelFallback />}>
+                {ActiveComponent ? (
+                  <ActiveComponent theme={theme} />
+                ) : (
+                  <ModulePlaceholder module={activeModel} onBack={goHome} />
+                )}
+              </Suspense>
+            </ErrorBoundary>
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Tab Bar (< 960px, 64px + safe-area) */}
+      <nav className="erp-bottom-nav" aria-label="Portal navigation">
+        <ul className="erp-bottom-nav__list">
+          <li>
+            <button
+              type="button"
+              onClick={goHome}
+              aria-current={!activeModel ? 'page' : undefined}
+              className={`erp-bottom-tab ${!activeModel ? 'is-active' : ''}`}
+            >
+              <span className="erp-bottom-tab__icon">
+                <Icon name="grid" size={18} />
+              </span>
+              <span className="erp-bottom-tab__label">Hub</span>
+            </button>
+          </li>
+
+          {MODELS.map((mod) => {
+            const isCurrent = activeModel?.id === mod.id;
+            return (
+              <li key={mod.id}>
+                <button
+                  type="button"
+                  onClick={() => openModel(mod.id)}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className={`erp-bottom-tab ${isCurrent ? 'is-active' : ''}`}
+                >
+                  <span className="erp-bottom-tab__icon">
+                    <Icon name={mod.icon} size={18} />
+                  </span>
+                  <span className="erp-bottom-tab__label">{mod.title}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
+  );
+}
