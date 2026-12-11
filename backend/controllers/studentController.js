@@ -1,4 +1,5 @@
 const { asyncHandler } = require('../middleware/errorHandler');
+const attendanceSessionService = require('../services/attendanceSessionService');
 const studentService = require('../services/studentService');
 
 const getOverview = asyncHandler(async (req, res) => {
@@ -11,6 +12,15 @@ const getProfile = asyncHandler(async (req, res) => {
 
 const getAttendance = asyncHandler(async (req, res) => {
   res.json(await studentService.getAttendance(req.user.id));
+});
+
+const scanQrAttendance = asyncHandler(async (req, res) => {
+  const result = await attendanceSessionService.submitStudentQrScan(
+    req.user.id,
+    req.body || {},
+    req.ipAddress || req.ip || null
+  );
+  res.json(result);
 });
 
 const getResults = asyncHandler(async (req, res) => {
@@ -28,5 +38,6 @@ module.exports = {
   getOverview,
   getProfile,
   getAttendance,
+  scanQrAttendance,
   getResults,
 };

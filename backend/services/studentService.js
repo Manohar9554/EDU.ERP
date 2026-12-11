@@ -344,6 +344,17 @@ async function getOverview(userId) {
 
   const resultsPayload = await getResultsForProfile(profile, {});
 
+  const materialsRes = await db.query(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE semester = $2)::int AS current_sem_count,
+       COUNT(*) FILTER (WHERE semester < $2)::int AS prev_sem_count
+     FROM study_materials
+     WHERE program_id = $1 AND semester <= $2`,
+    [profile.program_id, profile.semester]
+  );
+  const materialsCounts = materialsRes.rows[0] || { total: 0, current_sem_count: 0, prev_sem_count: 0 };
+
   return {
     student: serializeProfile(profile),
     attendance: {
@@ -363,6 +374,12 @@ async function getOverview(userId) {
           declaredOn: resultsPayload.result.declaredOn,
         }
       : null,
+    materials: {
+      currentSemester: Number(profile.semester),
+      total: Number(materialsCounts.total || 0),
+      currentSemesterCount: Number(materialsCounts.current_sem_count || 0),
+      previousSemestersCount: Number(materialsCounts.prev_sem_count || 0),
+    },
   };
 }
 

@@ -9,9 +9,11 @@ export function defaultRouteForRole(role) {
     case 'STUDENT':
       return '/student';
     case 'PRINCIPAL':
-    case 'HOD':
-    case 'FACULTY':
       return '/portal';
+    case 'FACULTY':
+      return '/faculty/attendance';
+    case 'HOD':
+      return '/hod';
     default:
       return '/login';
   }

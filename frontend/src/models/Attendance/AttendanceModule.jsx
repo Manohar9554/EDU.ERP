@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadStudentAttendance } from '../../lib/studentApi';
+import Icon from '../../shared/icons';
 import AttendanceDashboard from './AttendanceDashboard';
+import QrCheckInModal from './QrCheckInModal';
 
 function AttendanceSkeleton() {
   return (
@@ -42,6 +44,7 @@ function AttendanceState({ title, body, action, role }) {
 
 export default function AttendanceModule({ theme = 'light', loadAttendance = loadStudentAttendance }) {
   const [state, setState] = useState({ status: 'loading', payload: null, error: '' });
+  const [qrOpen, setQrOpen] = useState(false);
 
   const fetchIt = useCallback(async () => {
     setState((s) => ({ ...s, status: 'loading', error: '' }));
@@ -90,24 +93,42 @@ export default function AttendanceModule({ theme = 'light', loadAttendance = loa
 
   if (state.status === 'empty') {
     return (
-      <AttendanceState
-        title="No attendance recorded yet"
-        body="Your teachers haven't marked attendance for this semester. Check back after your first class."
-        action={
-          <button type="button" className="att-btn-ghost" onClick={fetchIt}>
-            Refresh
-          </button>
-        }
-      />
+      <>
+        <AttendanceState
+          title="No attendance recorded yet"
+          body="Your teachers haven't marked attendance for this semester. Check back after your first class."
+          action={
+            <>
+              <button type="button" className="att-btn-primary" onClick={() => setQrOpen(true)}>
+                <Icon name="qr" size={16} />
+                <span>Scan QR Attendance</span>
+              </button>
+              <button type="button" className="att-btn-ghost" onClick={fetchIt}>
+                Refresh
+              </button>
+            </>
+          }
+        />
+        <QrCheckInModal open={qrOpen} onClose={() => setQrOpen(false)} onSuccess={fetchIt} />
+      </>
     );
   }
 
   return (
-    <AttendanceDashboard
-      records={state.payload.records}
-      semester={state.payload.semester}
-      startYear={state.payload.startYear}
-      theme={theme}
-    />
+    <>
+      <AttendanceDashboard
+        records={state.payload.records}
+        semester={state.payload.semester}
+        startYear={state.payload.startYear}
+        theme={theme}
+        headerAction={
+          <button type="button" className="att-btn-primary" onClick={() => setQrOpen(true)}>
+            <Icon name="qr" size={16} />
+            <span>Scan QR Attendance</span>
+          </button>
+        }
+      />
+      <QrCheckInModal open={qrOpen} onClose={() => setQrOpen(false)} onSuccess={fetchIt} />
+    </>
   );
 }

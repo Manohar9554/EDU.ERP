@@ -9,6 +9,8 @@ const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const { securityHeaders } = require('./middleware/securityHeaders');
 const adminRoutes = require('./routes/admin.routes');
 const authRoutes = require('./routes/auth.routes');
+const facultyRoutes = require('./routes/faculty.routes');
+const hodRoutes = require('./routes/hod.routes');
 const studentRoutes = require('./routes/student.routes');
 
 const app = express();
@@ -56,6 +58,8 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/faculty', facultyRoutes);
+app.use('/api/hod', hodRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/student', studentRoutes);
 

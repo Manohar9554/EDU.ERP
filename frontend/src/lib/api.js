@@ -79,15 +79,8 @@ export async function refreshSessionToken() {
   }
 }
 
-export async function apiFetch(path, { method = 'GET', body, headers = {}, skipRefresh = false } = {}) {
-  const reqHeaders = {
-    Accept: 'application/json',
-    ...headers,
-  };
-
-  if (body !== undefined && !(body instanceof FormData)) {
-    reqHeaders['Content-Type'] = 'application/json';
-  }
+async function fetchWithAuth(path, { method = 'GET', body, headers = {}, skipRefresh = false } = {}) {
+  const reqHeaders = { ...headers };
   if (accessToken) {
     reqHeaders.Authorization = `Bearer ${accessToken}`;
   }
@@ -96,7 +89,7 @@ export async function apiFetch(path, { method = 'GET', body, headers = {}, skipR
     method,
     credentials: 'include',
     headers: reqHeaders,
-    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+    body,
   });
 
   if (res.status === 401 && !skipRefresh && path !== '/api/auth/login' && path !== '/api/auth/refresh') {
@@ -109,11 +102,9 @@ export async function apiFetch(path, { method = 'GET', body, headers = {}, skipR
         method,
         credentials: 'include',
         headers: reqHeaders,
-        body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+        body,
       });
 
-      // Refresh succeeded but the resource still rejects the session
-      // (e.g. account deactivated or permissions revoked).
       if (res.status === 401) {
         clearAccessToken();
         notifySessionExpired();
@@ -123,6 +114,26 @@ export async function apiFetch(path, { method = 'GET', body, headers = {}, skipR
       throw refreshErr;
     }
   }
+
+  return res;
+}
+
+export async function apiFetch(path, { method = 'GET', body, headers = {}, skipRefresh = false } = {}) {
+  const reqHeaders = {
+    Accept: 'application/json',
+    ...headers,
+  };
+
+  if (body !== undefined && !(body instanceof FormData)) {
+    reqHeaders['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetchWithAuth(path, {
+    method,
+    headers: reqHeaders,
+    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+    skipRefresh,
+  });
 
   const data = await parseResponse(res);
   if (!res.ok) {
@@ -136,4 +147,32 @@ export async function apiFetch(path, { method = 'GET', body, headers = {}, skipR
   }
 
   return data;
+}
+
+/** Downloads a protected binary file using the in-memory Bearer token and triggers browser save. */
+export async function apiDownload(path, fallbackFilename = 'download') {
+  const res = await fetchWithAuth(path, { method: 'GET' });
+  if (!res.ok) {
+    const data = await parseResponse(res);
+    const err = data?.error;
+    throw new ApiError(
+      res.status,
+      err?.code || 'DOWNLOAD_FAILED',
+      err?.message || `Download failed with status ${res.status}`
+    );
+  }
+
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  const filename = match ? decodeURIComponent(match[1]) : fallbackFilename;
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }

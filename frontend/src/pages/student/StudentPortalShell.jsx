@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
 import { STUDENT_PROFILE } from '../../data/studentProfile';
 import { MODELS, getModelById } from '../../modules/registry';
@@ -11,10 +11,14 @@ import ModulePlaceholder from '../../shared/ModulePlaceholder';
 import { useColorScheme } from '../../shared/theme';
 import '../../App.css';
 
-function readHashModelId() {
-  if (typeof window === 'undefined') return null;
-  const match = window.location.hash.match(/^#model=([a-z0-9-]+)$/i);
-  return match ? match[1] : null;
+function readActiveModelId(pathname = '') {
+  if (typeof window !== 'undefined') {
+    const match = window.location.hash.match(/^#model=([a-z0-9-]+)$/i);
+    if (match) return match[1];
+  }
+  const pathMatch = String(pathname || '').match(/^\/student\/([a-z0-9-]+)$/i);
+  if (pathMatch && getModelById(pathMatch[1])) return pathMatch[1];
+  return null;
 }
 
 function ModelFallback() {
@@ -28,7 +32,8 @@ function ModelFallback() {
 }
 
 export default function StudentPortalShell() {
-  const [activeId, setActiveId] = useState(readHashModelId);
+  const location = useLocation();
+  const [activeId, setActiveId] = useState(() => readActiveModelId(location.pathname));
   const [profile, setProfile] = useState(null);
   const { user, logout } = useAuth();
   const { resolved: theme, toggle: toggleTheme } = useColorScheme();
@@ -67,14 +72,17 @@ export default function StudentPortalShell() {
   }, []);
 
   useEffect(() => {
-    const syncFromLocation = () => setActiveId(readHashModelId());
+    const syncFromLocation = () => setActiveId(readActiveModelId(window.location.pathname));
+    Promise.resolve().then(() => {
+      syncFromLocation();
+    });
     window.addEventListener('hashchange', syncFromLocation);
     window.addEventListener('popstate', syncFromLocation);
     return () => {
       window.removeEventListener('hashchange', syncFromLocation);
       window.removeEventListener('popstate', syncFromLocation);
     };
-  }, []);
+  }, [location.pathname]);
 
   useEffect(() => {
     document.title = activeModel ? `${activeModel.title} · EDU.ERP` : 'EDU.ERP — Student Portal';
@@ -82,17 +90,21 @@ export default function StudentPortalShell() {
 
   const openModel = useCallback((id) => {
     setActiveId(id);
+    if (window.location.pathname !== '/student') {
+      navigate(`/student#model=${id}`);
+      return;
+    }
     if (window.location.hash !== `#model=${id}`) {
       window.location.hash = `model=${id}`;
     }
-  }, []);
+  }, [navigate]);
 
   const goHome = useCallback(() => {
     setActiveId(null);
-    if (window.location.hash) {
-      window.history.pushState(null, '', window.location.pathname + window.location.search);
+    if (window.location.pathname !== '/student' || window.location.hash) {
+      navigate('/student');
     }
-  }, []);
+  }, [navigate]);
 
   const ActiveComponent = activeModel?.component || null;
   const nextThemeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';

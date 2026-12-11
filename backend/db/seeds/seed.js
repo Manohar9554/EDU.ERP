@@ -92,6 +92,21 @@ const PERMISSIONS = [
   { code: 'drive:read', resource: 'drive', action: 'read', description: 'Browse and download study materials' },
   { code: 'notice:create', resource: 'notice', action: 'create', description: 'Publish notices' },
   { code: 'notice:read', resource: 'notice', action: 'read', description: 'Read notices' },
+  { code: 'notice:update', resource: 'notice', action: 'update', description: 'Edit department notices' },
+  { code: 'notice:delete', resource: 'notice', action: 'delete', description: 'Remove department notices' },
+  { code: 'approval:request', resource: 'approval', action: 'request', description: 'Submit department requests for Principal approval' },
+
+  // HOD workspace execution
+  { code: 'timetable:read', resource: 'timetable', action: 'read', description: 'View department timetable slots' },
+  { code: 'timetable:create', resource: 'timetable', action: 'create', description: 'Create timetable slots' },
+  { code: 'timetable:update', resource: 'timetable', action: 'update', description: 'Update timetable slots' },
+  { code: 'timetable:delete', resource: 'timetable', action: 'delete', description: 'Remove draft timetable slots' },
+  { code: 'timetable:publish', resource: 'timetable', action: 'publish', description: 'Publish the department timetable' },
+  { code: 'attendance:read', resource: 'attendance', action: 'read', description: 'Monitor department attendance records' },
+  { code: 'attendance:approve', resource: 'attendance', action: 'approve', description: 'Approve or reject attendance corrections' },
+  { code: 'leave:read', resource: 'leave', action: 'read', description: 'View faculty leave requests' },
+  { code: 'leave:approve', resource: 'leave', action: 'approve', description: 'Approve or reject faculty leave requests' },
+  { code: 'scores:import', resource: 'scores', action: 'import', description: 'Import internal marks from CSV/XLSX' },
 ];
 
 // SUPER_ADMIN intentionally has NO attendance:mark, scores:manage, or scores:verify.
@@ -126,13 +141,17 @@ const ROLE_PERMISSION_MAP = {
     'department:read',
     'academic_year:read',
     'program:read',
-    'division:read', 'division:update',
-    'subject:read', 'subject:create', 'subject:update',
-    'user:read',
+    'division:read', 'division:update', 'division:create', 'division:delete',
+    'subject:read', 'subject:create', 'subject:update', 'subject:delete',
+    'user:read', 'user:create', 'user:update',
     'allocation:read', 'allocation:create', 'allocation:update', 'allocation:delete',
     'analytics:hod:read',
-    'scores:verify',
-    'notice:create', 'notice:read',
+    'scores:verify', 'scores:import',
+    'notice:create', 'notice:read', 'notice:update', 'notice:delete',
+    'approval:request',
+    'timetable:read', 'timetable:create', 'timetable:update', 'timetable:delete', 'timetable:publish',
+    'attendance:read', 'attendance:mark', 'attendance:approve',
+    'leave:read', 'leave:approve',
   ],
   FACULTY: [
     'academic_year:read',
@@ -188,6 +207,7 @@ async function seed() {
   const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@mpics.edu.in').toLowerCase();
   const adminPassword = requireEnv('SEED_ADMIN_PASSWORD');
   const hodPassword = requireEnv('SEED_HOD_PASSWORD');
+  const facultyPassword = process.env.SEED_FACULTY_PASSWORD || 'Faculty@123';
   const studentPassword = requireEnv('SEED_STUDENT_PASSWORD');
 
   const result = await withTransaction(async (client) => {
@@ -377,6 +397,30 @@ async function seed() {
       [hodUserId, deptId]
     );
 
+    const facultyHash = await bcrypt.hash(facultyPassword, 10);
+    const facRes = await client.query(
+      `INSERT INTO users (name, email, password_hash, role_id, is_active)
+       VALUES ('Neha B Patel', 'nbp@mpics.edu.in', $1, $2, TRUE)
+       ON CONFLICT (email) DO UPDATE
+         SET name = EXCLUDED.name,
+             password_hash = EXCLUDED.password_hash,
+             role_id = EXCLUDED.role_id,
+             is_active = TRUE
+       RETURNING id`,
+      [facultyHash, roleIds.FACULTY]
+    );
+    const facultyUserId = facRes.rows[0].id;
+
+    await client.query(
+      `INSERT INTO faculty_profiles (user_id, short_code, department_id, designation, max_weekly_hours, phone)
+       VALUES ($1, 'NBP', $2, 'Assistant Professor', 18, '9876543211')
+       ON CONFLICT (user_id) DO UPDATE
+         SET short_code = EXCLUDED.short_code,
+             department_id = EXCLUDED.department_id,
+             designation = EXCLUDED.designation`,
+      [facultyUserId, deptId]
+    );
+
     const stuHash = await bcrypt.hash(studentPassword, 10);
     const stuRes = await client.query(
       `INSERT INTO users (name, email, password_hash, role_id, is_active)
@@ -421,6 +465,51 @@ async function seed() {
       `SELECT id, code FROM subjects WHERE program_id = $1 AND semester = 3 ORDER BY code`,
       [bcaId]
     );
+    const subjByCode = new Map(sem3SubjectsRes.rows.map((s) => [s.code, s.id]));
+
+    // Ensure NBP faculty owns U33A1OOP (Div III-A theory) & U33E6SM (Div III-A B1 lab) + published timetable slots.
+    const facPlans = [
+      { code: 'U33A1OOP', groupId: null, room: 'L1', hours: 4, days: [1, 5], start: '09:00', end: '10:00', type: 'LECTURE' },
+      { code: 'U33E6SM', groupId: tgB1Id, room: 'C2', hours: 2, days: [3, 5], start: '11:00', end: '12:00', type: 'LAB' },
+    ];
+    for (const fp of facPlans) {
+      const sId = subjByCode.get(fp.code);
+      if (!sId) continue;
+      const allocCheck = await client.query(
+        `SELECT id FROM class_allocations WHERE subject_id = $1 AND division_id = $2 AND COALESCE(teaching_group_id, 0) = $3`,
+        [sId, divIIIAId, fp.groupId || 0]
+      );
+      let allocId = allocCheck.rows[0]?.id;
+      if (!allocId) {
+        const insAlloc = await client.query(
+          `INSERT INTO class_allocations (academic_year_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING id`,
+          [ayId, facultyUserId, sId, divIIIAId, fp.groupId, fp.room, fp.hours, adminRes.rows[0].id]
+        );
+        allocId = insAlloc.rows[0].id;
+      }
+
+      for (const dow of fp.days) {
+        const slotCheck = await client.query(
+          `SELECT 1 FROM timetable_slots WHERE department_id = $1 AND division_id = $2 AND day_of_week = $3 AND start_time = $4`,
+          [deptId, divIIIAId, dow, fp.start]
+        );
+        if (slotCheck.rowCount === 0) {
+          await client.query(
+            `INSERT INTO timetable_slots
+               (department_id, academic_year_id, allocation_id, program_id, semester, division_id,
+                teaching_group_id, subject_id, faculty_id, day_of_week, start_time, end_time,
+                room_code, slot_type, status, published_at, published_by, created_by)
+             VALUES ($1, $2, $3, $4, 3, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'PUBLISHED', NOW(), $14, $14)`,
+            [
+              deptId, ayId, allocId, bcaId, divIIIAId, fp.groupId, sId, facultyUserId,
+              dow, fp.start, fp.end, fp.room, fp.type, hodUserId,
+            ]
+          );
+        }
+      }
+    }
 
     const attendancePlan = {
       U33A1OOP: { days: [2, 4], rate: 0.84 },

@@ -124,7 +124,7 @@ export default function CustomSelect({
         aria-labelledby={label && !inlineLabel ? labelId : undefined}
         aria-label={inlineLabel ? label : undefined}
         onClick={toggleOpen}
-        className="w-full min-h-[44px] sm:min-h-[40px] sm:h-[40px] px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-e1)] text-[var(--ink-primary)] text-[14px] font-medium transition-transform duration-[160ms] ease-[var(--ease-out)] hover:border-[var(--border-strong)] active:bg-[var(--bg-subtle)] cursor-pointer text-left motion-reduce:transition-none"
+        className="w-full min-w-0 min-h-[44px] sm:min-h-[40px] sm:h-[40px] px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-e1)] text-[var(--ink-primary)] text-[14px] font-medium transition-transform duration-[160ms] ease-[var(--ease-out)] hover:border-[var(--border-strong)] active:bg-[var(--bg-subtle)] cursor-pointer text-left motion-reduce:transition-none"
       >
         <span className="flex items-center gap-2 min-w-0">
           {icon && (

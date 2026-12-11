@@ -1,4 +1,4 @@
-import { apiFetch } from './api';
+import { apiDownload, apiFetch } from './api';
 
 function buildQuery(filters = {}) {
   const params = new URLSearchParams();
@@ -24,4 +24,25 @@ export function loadStudentAttendance() {
 
 export function loadStudentResults(filters = {}) {
   return apiFetch(`/api/student/results${buildQuery(filters)}`);
+}
+
+export function submitStudentQrAttendance(data) {
+  return apiFetch('/api/student/attendance/qr-scan', { method: 'POST', body: data });
+}
+
+export function loadStudentMaterials(filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.scope) params.set('scope', filters.scope);
+  if (filters.academicYearId) params.set('academicYearId', String(filters.academicYearId));
+  if (filters.semester) params.set('semester', String(filters.semester));
+  if (filters.subjectId) params.set('subjectId', String(filters.subjectId));
+  if (filters.unitFolder && filters.unitFolder.trim()) params.set('unitFolder', filters.unitFolder.trim());
+  if (filters.materialType) params.set('materialType', filters.materialType);
+  if (filters.query && filters.query.trim()) params.set('q', filters.query.trim());
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return apiFetch(`/api/student/materials${suffix}`);
+}
+
+export function downloadStudentMaterial(id, fileName) {
+  return apiDownload(`/api/student/materials/${id}/download`, fileName);
 }

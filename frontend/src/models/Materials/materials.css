@@ -1,0 +1,223 @@
+/* Student Study Materials module layered on EDU.ERP tokens */
+.mat-body {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.mat-toolbar {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.mat-toolbar__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mat-filters {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 768px) {
+  .mat-filters {
+    grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(140px, 1fr));
+    align-items: center;
+  }
+}
+
+.mat-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mat-search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.mat-search-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-3) 0 36px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+@media (min-width: 640px) {
+  .mat-search-input {
+    height: 40px;
+  }
+}
+
+.mat-search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.mat-groups {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.mat-group-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.mat-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mat-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mat-group-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.mat-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.mat-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+}
+
+.mat-item__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.mat-item__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mat-item__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.mat-item__desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.mat-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.mat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+}
+
+.mat-badge.is-current {
+  background-color: var(--safe-bg);
+  border-color: transparent;
+  color: var(--safe-fg);
+}
+
+.mat-badge.is-prev {
+  background-color: var(--warn-bg);
+  border-color: transparent;
+  color: var(--warn-fg);
+}
+
+.mat-dl-btn {
+  height: 40px;
+  padding: 0 var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mat-dl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mat-dl-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mat-state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-6);
+}
+
+.mat-state h3,
+.mat-state p {
+  margin: 0;
+}
+
+.mat-state p {
+  color: var(--ink-secondary);
+  font-size: 14px;
+}

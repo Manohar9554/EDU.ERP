@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
 import Icon from '../shared/icons';
 import { useColorScheme } from '../shared/theme';
@@ -15,7 +15,13 @@ function resolvePostLoginTarget(user, fromPath) {
   if (fromPath.startsWith('/student') && user.role !== 'STUDENT') {
     return defaultRouteForRole(user.role);
   }
-  if (fromPath.startsWith('/portal') && !['PRINCIPAL', 'HOD', 'FACULTY'].includes(user.role)) {
+  if (fromPath.startsWith('/hod') && user.role !== 'HOD') {
+    return defaultRouteForRole(user.role);
+  }
+  if (fromPath.startsWith('/faculty') && user.role !== 'FACULTY') {
+    return defaultRouteForRole(user.role);
+  }
+  if (fromPath.startsWith('/portal') && user.role !== 'PRINCIPAL') {
     return defaultRouteForRole(user.role);
   }
   return fromPath;
@@ -66,7 +72,7 @@ export default function LoginPage() {
   return (
     <div className="login-page" data-theme={theme}>
       <header className="login-topbar">
-        <div className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-3 no-underline">
           <span className="erp-brand-mark" aria-hidden="true">
             E
           </span>
@@ -78,17 +84,23 @@ export default function LoginPage() {
               MPICS College Portal
             </span>
           </div>
-        </div>
+        </Link>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-pressed={theme === 'dark'}
-          aria-label={nextThemeLabel}
-          className="erp-mobile-theme"
-        >
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-        </button>
+        <div className="login-topbar__actions">
+          <Link to="/" className="login-back-btn">
+            <Icon name="arrowLeft" size={15} />
+            <span>Back to home</span>
+          </Link>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-pressed={theme === 'dark'}
+            aria-label={nextThemeLabel}
+            className="erp-mobile-theme"
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+          </button>
+        </div>
       </header>
 
       <main className="login-center">

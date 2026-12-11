@@ -45,6 +45,24 @@ export const MODELS = [
     },
     component: lazy(() => import('../models/ExamResult/ResultModule')),
   },
+  {
+    id: 'materials',
+    title: 'Study Materials',
+    category: 'Academics',
+    description:
+      'Lecture notes, lab manuals, and question papers for your current and previous semesters.',
+    status: 'ready',
+    icon: 'book',
+    tone: 'safe',
+    liveSummary: 'Current & previous semester resources',
+    highlight: {
+      value: '—',
+      label: 'Study materials',
+      status: 'Loading',
+      tone: 'neutral',
+    },
+    component: lazy(() => import('../models/Materials/MaterialsModule')),
+  },
 ];
 
 export function getModelById(id) {
@@ -56,7 +74,7 @@ function formatNumber(value) {
 }
 
 function withStudentData(models, overview) {
-  const { student, attendance, results } = overview || {};
+  const { student, attendance, results, materials } = overview || {};
   if (!student) return models;
 
   return models.map((model) => {
@@ -98,6 +116,21 @@ function withStudentData(models, overview) {
           tone: passed ? 'safe' : 'bad',
         },
         liveSummary: `Semester ${results.semester} · SGPA ${formatNumber(results.sgpa)} · CGPA ${formatNumber(results.cgpa)} · ${passed ? 'Pass' : results.status}`,
+      };
+    }
+
+    if (model.id === 'materials' && materials) {
+      return {
+        ...model,
+        tone: 'safe',
+        highlight: {
+          value: String(materials.total ?? 0),
+          label: `Resources · Sem 1–${materials.currentSemester}`,
+          secondary: `${materials.previousSemestersCount} prior sem`,
+          status: materials.total > 0 ? 'Available' : 'Empty',
+          tone: materials.total > 0 ? 'safe' : 'neutral',
+        },
+        liveSummary: `${materials.currentSemesterCount} in Sem ${materials.currentSemester} · ${materials.previousSemestersCount} in previous semesters`,
       };
     }
 

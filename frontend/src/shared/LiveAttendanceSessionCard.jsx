@@ -1,0 +1,223 @@
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import Icon from './icons';
+
+const STATUS_CHOICES = ['P', 'A', 'NA'];
+const DAY_SHORT = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat' };
+
+/** Shared live QR display + manual roll-call card used by Faculty and HOD attendance consoles. */
+export default function LiveAttendanceSessionCard({
+  detail,
+  detailBusy,
+  canMark,
+  draftMarks,
+  onChangeMark,
+  onMarkAll,
+  onSaveManual,
+  manualSaving,
+  onCloseSession,
+  closing,
+  onBanner,
+}) {
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [copiedToken, setCopiedToken] = useState(false);
+
+  const token = detail?.qr?.token || '';
+  const activeSession = detail?.session || null;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!token) {
+      Promise.resolve().then(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    QRCode.toDataURL(token, { width: 240, margin: 2, errorCorrectionLevel: 'M' })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  if (!activeSession) return null;
+
+  const copyToken = async () => {
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopiedToken(true);
+      setTimeout(() => setCopiedToken(false), 1800);
+    } catch {
+      if (onBanner) onBanner({ tone: 'bad', text: 'Clipboard copy not allowed.' });
+    }
+  };
+
+  const slotLabel = activeSession.slotStartTime
+    ? ` · ${DAY_SHORT[activeSession.slotDayOfWeek] || ''} ${activeSession.slotStartTime}–${activeSession.slotEndTime}${activeSession.slotRoomCode ? ` (${activeSession.slotRoomCode})` : ''}`
+    : '';
+
+  return (
+    <section className="erp-card hod-section" aria-labelledby="active-session-heading">
+      <div className="hod-section__head">
+        <div>
+          <h2 className="erp-card-title" id="active-session-heading">
+            {activeSession.subjectCode} · {activeSession.subjectName}
+          </h2>
+          <p className="hod-subtext">
+            {activeSession.programCode} Sem {activeSession.semester} · Div {activeSession.divisionName}
+            {activeSession.teachingGroupCode ? ` (${activeSession.teachingGroupCode})` : ''}
+            {slotLabel} · <span className="hod-mono">{activeSession.sessionDate}</span> ·{' '}
+            {activeSession.requireLocation
+              ? `GPS ${activeSession.radiusMeters}m (${activeSession.centerLat}, ${activeSession.centerLng})`
+              : 'GPS check off'}
+          </p>
+        </div>
+
+        <div className="hod-row-actions">
+          <span className={`hod-status ${activeSession.status === 'ACTIVE' ? 'is-safe' : 'is-warn'}`}>
+            {activeSession.status === 'ACTIVE' ? 'Live' : 'Closed'} · {activeSession.mode}
+          </span>
+          <span className="hod-pill tabular-nums">
+            {activeSession.presentCount}/{detail?.roster?.length || 0} Present
+          </span>
+          {canMark && activeSession.status === 'ACTIVE' && (
+            <>
+              <button
+                type="button"
+                className="hod-btn hod-btn--ghost"
+                disabled={closing}
+                onClick={() => onCloseSession(false)}
+              >
+                Close QR
+              </button>
+              <button
+                type="button"
+                className="hod-btn hod-btn--danger"
+                disabled={closing}
+                onClick={() => onCloseSession(true)}
+              >
+                Close &amp; Mark Absent
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className={activeSession.mode === 'QR' && activeSession.status === 'ACTIVE' ? 'hod-session-split' : ''}>
+        {activeSession.mode === 'QR' && activeSession.status === 'ACTIVE' && (
+          <div className="hod-qr-stage">
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt="Rotating classroom QR attendance code" className="hod-qr-img" />
+            ) : (
+              <div className="erp-skel h-60 w-60" />
+            )}
+            <p className="hod-qr-privacy">
+              Rotates every {detail?.qr?.rotationSeconds || activeSession.qrRotationSeconds}s · Opaque token only (no student PII) · One device per student
+            </p>
+            {token && (
+              <div className="hod-qr-token-row">
+                <code className="hod-mono hod-qr-code">{token}</code>
+                <button type="button" className="hod-btn hod-btn--ghost" onClick={copyToken}>
+                  <Icon name="qr" size={14} />
+                  <span>{copiedToken ? 'Copied' : 'Copy code'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="hod-roster-panel">
+          <div className="hod-roster-bar">
+            <span className="hod-subtext">
+              {detailBusy ? 'Refreshing roster…' : 'Student roster (live QR scans + manual override)'}
+            </span>
+            {canMark && detail?.roster?.length > 0 && (
+              <div className="hod-row-actions">
+                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => onMarkAll('P')}>
+                  All Present
+                </button>
+                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => onMarkAll('A')}>
+                  All Absent
+                </button>
+                <button
+                  type="button"
+                  className="hod-btn hod-btn--primary"
+                  disabled={manualSaving}
+                  onClick={onSaveManual}
+                >
+                  {manualSaving ? 'Saving…' : 'Save Manual Attendance'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {detail?.roster?.length ? (
+            <div className="hod-table-wrap">
+              <table className="hod-table">
+                <thead>
+                  <tr>
+                    <th>Roll No</th>
+                    <th>Student</th>
+                    <th>Method</th>
+                    <th>Distance</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.roster.map((st) => {
+                    const chosen = draftMarks[st.studentProfileId] || st.status || 'P';
+                    return (
+                      <tr key={st.studentProfileId}>
+                        <td className="hod-mono">{st.rollNumber}</td>
+                        <td>
+                          <strong>{st.studentName}</strong>
+                        </td>
+                        <td>
+                          {st.markedVia ? (
+                            <span className={`hod-status ${st.markedVia === 'QR' ? 'is-safe' : ''}`}>
+                              {st.markedVia}
+                            </span>
+                          ) : (
+                            <span className="hod-subtext">Unmarked</span>
+                          )}
+                        </td>
+                        <td className="tabular-nums hod-mono">
+                          {st.distanceMeters != null ? `${Math.round(st.distanceMeters)} m` : '—'}
+                        </td>
+                        <td>
+                          <div className="hod-mark-group" role="group" aria-label={`Status for ${st.studentName}`}>
+                            {STATUS_CHOICES.map((code) => (
+                              <button
+                                key={code}
+                                type="button"
+                                disabled={!canMark}
+                                className={`hod-mark-btn ${chosen === code ? `is-${code}` : ''}`}
+                                onClick={() => onChangeMark(st.studentProfileId, code)}
+                              >
+                                {code}
+                              </button>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="hod-subtext">No active students found in this division/batch.</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

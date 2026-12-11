@@ -136,6 +136,16 @@ All `4xx`/`5xx` errors return:
 - `POST /api/auth/logout` — Revokes the refresh token and clears the cookie.
 - `GET /api/auth/me` — Bearer token required. Returns `{ user }` with resolved `permissions[]`.
 
+### HOD (`/api/hod`, Bearer token required)
+
+All HOD routes require the `HOD` role. They resolve the signed-in HOD's department and scope queries to it.
+
+- `GET /api/hod/dashboard` (`analytics:hod:read`) — Department KPIs, needs-attention items, and recent audit activity.
+- `GET /api/hod/faculty` (`user:read`) — Searchable Faculty/HOD directory scoped to the signed-in HOD's department. Optional query: `q`. Includes profile fields and allocation workload.
+- `POST /api/hod/faculty` (`user:create`) — Create an active/inactive **FACULTY** account in the HOD's department. Required: `name`, `email`, `password`, `shortCode`. Optional: `designation`, `maxWeeklyHours`, `phone`, `isActive`. Passwords are bcrypt-hashed.
+- `PUT /api/hod/faculty/:id` (`user:update`) — Update name, email, short code, designation, weekly capacity, phone, active status, and optionally reset password. Optional password reset requires at least 6 characters. Scope is restricted to faculty in the HOD's department. **Role changes are not permitted.**
+- All Faculty Accounts create/update actions write `audit_logs`. No delete endpoint is added in this module.
+
 ### Student (`/api/student`, Bearer token required)
 
 - `GET /api/student/profile` (`STUDENT` role) — Roll number, program, department, semester, division, teaching group, and academic year.

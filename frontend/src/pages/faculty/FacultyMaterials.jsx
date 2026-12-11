@@ -1,0 +1,541 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  deleteFacultyMaterial,
+  downloadFacultyMaterial,
+  loadFacultyMaterials,
+  updateFacultyMaterial,
+  uploadFacultyMaterial,
+} from '../../lib/facultyApi';
+import CustomSelect from '../../shared/CustomSelect';
+import Icon from '../../shared/icons';
+import '../hod/hod.css';
+
+const TYPE_OPTIONS = [
+  { value: 'NOTES', label: 'Lecture Notes' },
+  { value: 'LAB', label: 'Lab Manual' },
+  { value: 'SYLLABUS', label: 'Syllabus' },
+  { value: 'PAPER', label: 'Question Paper' },
+  { value: 'ASSIGNMENT', label: 'Assignment' },
+  { value: 'REFERENCE', label: 'Reference' },
+];
+
+const TYPE_LABELS = Object.fromEntries(TYPE_OPTIONS.map((t) => [t.value, t.label]));
+
+function formatBytes(bytes) {
+  const b = Number(bytes || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${Math.round(b / 102.4) / 10} KB`;
+  return `${Math.round((b / (1024 * 1024)) * 10) / 10} MB`;
+}
+
+export default function FacultyMaterials() {
+  const [state, setState] = useState({ status: 'loading', data: null, error: '' });
+  const [banner, setBanner] = useState(null);
+
+  // Filters
+  const [yearFilter, setYearFilter] = useState('');
+  const [semFilter, setSemFilter] = useState('');
+  const [subjFilter, setSubjFilter] = useState('');
+  const [folderFilter, setFolderFilter] = useState('');
+  const [query, setQuery] = useState('');
+
+  // Upload / Edit modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [downloadingId, setDownloadingId] = useState(null);
+
+  const [form, setForm] = useState({
+    academicYearId: '',
+    semester: '',
+    subjectId: '',
+    unitFolder: 'Unit 1',
+    materialType: 'NOTES',
+    title: '',
+    description: '',
+    file: null,
+  });
+
+  const fetchMaterials = useCallback(async () => {
+    setState((s) => ({ ...s, status: s.data ? s.status : 'loading', error: '' }));
+    try {
+      const data = await loadFacultyMaterials({
+        academicYearId: yearFilter || undefined,
+        semester: semFilter || undefined,
+        subjectId: subjFilter || undefined,
+        unitFolder: folderFilter || undefined,
+        query: query || undefined,
+      });
+      setState({ status: 'ready', data, error: '' });
+    } catch (err) {
+      setState({ status: 'error', data: null, error: err.message || 'Unable to load study materials.' });
+    }
+  }, [yearFilter, semFilter, subjFilter, folderFilter, query]);
+
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      fetchMaterials();
+    });
+  }, [fetchMaterials]);
+
+  const meta = useMemo(
+    () => state.data?.meta || { academicYears: [], subjects: [], folders: [] },
+    [state.data]
+  );
+  const materials = state.data?.materials || [];
+
+  const yearOptions = useMemo(
+    () => [
+      { value: '', label: 'All academic years' },
+      ...meta.academicYears.map((y) => ({ value: String(y.id), label: y.label })),
+    ],
+    [meta.academicYears]
+  );
+
+  const semesterOptions = useMemo(() => {
+    const sems = [...new Set(meta.subjects.map((s) => s.semester))].sort((a, b) => a - b);
+    return [{ value: '', label: 'All semesters' }, ...sems.map((s) => ({ value: String(s), label: `Semester ${s}` }))];
+  }, [meta.subjects]);
+
+  const subjectFilterOptions = useMemo(
+    () => [
+      { value: '', label: 'All subjects' },
+      ...meta.subjects
+        .filter((s) => !semFilter || String(s.semester) === semFilter)
+        .map((s) => ({ value: String(s.id), label: `${s.code} · ${s.name}` })),
+    ],
+    [meta.subjects, semFilter]
+  );
+
+  const folderOptions = useMemo(
+    () => [
+      { value: '', label: 'All units / folders' },
+      ...meta.folders.map((f) => ({ value: f, label: f })),
+    ],
+    [meta.folders]
+  );
+
+  const formSubjects = useMemo(() => {
+    return meta.subjects
+      .filter((s) => !form.semester || String(s.semester) === form.semester)
+      .map((s) => ({
+        value: String(s.id),
+        label: `${s.code} · ${s.name}${s.isAssigned ? ' (Assigned)' : ''}`,
+      }));
+  }, [meta.subjects, form.semester]);
+
+  const formSemesters = useMemo(() => {
+    const sems = [...new Set(meta.subjects.map((s) => s.semester))].sort((a, b) => a - b);
+    return sems.map((s) => ({ value: String(s), label: `Semester ${s}` }));
+  }, [meta.subjects]);
+
+  const openUploadModal = () => {
+    const activeYear = meta.academicYears.find((y) => y.isActive) || meta.academicYears[0];
+    const preferredSubject = meta.subjects.find((s) => s.isAssigned) || meta.subjects[0];
+    setEditingItem(null);
+    setFormError('');
+    setForm({
+      academicYearId: activeYear ? String(activeYear.id) : '',
+      semester: preferredSubject ? String(preferredSubject.semester) : '',
+      subjectId: preferredSubject ? String(preferredSubject.id) : '',
+      unitFolder: 'Unit 1',
+      materialType: 'NOTES',
+      title: '',
+      description: '',
+      file: null,
+    });
+    setModalOpen(true);
+  };
+
+  const openEditModal = (item) => {
+    setEditingItem(item);
+    setFormError('');
+    setForm({
+      academicYearId: item.academicYearId ? String(item.academicYearId) : '',
+      semester: String(item.semester),
+      subjectId: String(item.subjectId),
+      unitFolder: item.unitFolder || 'General',
+      materialType: item.materialType || 'NOTES',
+      title: item.title,
+      description: item.description || '',
+      file: null,
+    });
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!editingItem && !form.file) {
+      setFormError('Choose a file to upload.');
+      return;
+    }
+    if (!form.subjectId) {
+      setFormError('Select a subject.');
+      return;
+    }
+
+    setSaving(true);
+    setFormError('');
+    try {
+      const fd = new FormData();
+      if (form.academicYearId) fd.append('academicYearId', form.academicYearId);
+      fd.append('subjectId', form.subjectId);
+      fd.append('unitFolder', form.unitFolder.trim() || 'General');
+      fd.append('materialType', form.materialType);
+      fd.append('title', form.title.trim());
+      fd.append('description', form.description.trim());
+      if (form.file) fd.append('file', form.file);
+
+      if (editingItem) {
+        await updateFacultyMaterial(editingItem.id, fd);
+        setBanner({ tone: 'safe', text: `Updated "${form.title.trim()}".` });
+      } else {
+        await uploadFacultyMaterial(fd);
+        setBanner({ tone: 'safe', text: `Uploaded "${form.title.trim()}" to ${form.unitFolder || 'General'}.` });
+      }
+      setModalOpen(false);
+      await fetchMaterials();
+    } catch (err) {
+      setFormError(err.message || 'Unable to save study material.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteFacultyMaterial(deleteTarget.id);
+      setDeleteTarget(null);
+      setBanner({ tone: 'safe', text: `Removed "${deleteTarget.title}".` });
+      await fetchMaterials();
+    } catch (err) {
+      setBanner({ tone: 'bad', text: err.message || 'Unable to delete material.' });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDownload = async (item) => {
+    setDownloadingId(item.id);
+    try {
+      await downloadFacultyMaterial(item.id, item.fileName);
+    } catch (err) {
+      setBanner({ tone: 'bad', text: err.message || 'Unable to download file.' });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  if (state.status === 'loading') {
+    return (
+      <div className="erp-page">
+        <div className="erp-skel h-12 w-60" />
+        <div className="erp-skel h-72 mt-6" />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="erp-page">
+        <div className="erp-card hod-state" role="alert">
+          <h2 className="erp-card-title">Unable to load Study Materials</h2>
+          <p>{state.error}</p>
+          <button type="button" className="hod-btn hod-btn--primary" onClick={fetchMaterials}>
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="erp-page hod-page">
+      <header className="erp-page-header">
+        <div className="erp-page-header__title-group">
+          <h1 className="erp-page-title">Study Materials</h1>
+          <p className="erp-page-meta">
+            Upload, organize by Academic Year, Semester, Subject, and unit folder
+          </p>
+        </div>
+        <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
+          <Icon name="upload" size={16} />
+          <span>Upload Material</span>
+        </button>
+      </header>
+
+      {banner && (
+        <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
+          <span>{banner.text}</span>
+          <button type="button" className="hod-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Filter Bar */}
+      <section className="erp-card hod-section">
+        <div className="hod-tt-filters">
+          <div className="hod-search-wrap">
+            <Icon name="search" size={16} className="hod-search-icon" />
+            <input
+              type="search"
+              className="hod-search-input"
+              placeholder="Search title, unit, or file..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <CustomSelect label="Academic Year" value={yearFilter} options={yearOptions} onChange={setYearFilter} />
+          <CustomSelect
+            label="Semester"
+            value={semFilter}
+            options={semesterOptions}
+            onChange={(v) => {
+              setSemFilter(v);
+              setSubjFilter('');
+            }}
+          />
+          <CustomSelect label="Subject" value={subjFilter} options={subjectFilterOptions} onChange={setSubjFilter} />
+          <CustomSelect label="Unit / Folder" value={folderFilter} options={folderOptions} onChange={setFolderFilter} />
+        </div>
+      </section>
+
+      {/* Materials Table */}
+      <section className="erp-card hod-section">
+        {materials.length === 0 ? (
+          <div className="hod-state">
+            <h2 className="erp-card-title">No study materials found</h2>
+            <p>
+              Upload notes, lab manuals, or previous papers so students can access them across current and past semesters.
+            </p>
+            <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
+              <Icon name="upload" size={16} />
+              <span>Upload first material</span>
+            </button>
+          </div>
+        ) : (
+          <div className="hod-table-wrap">
+            <table className="hod-table">
+              <thead>
+                <tr>
+                  <th>Title &amp; File</th>
+                  <th>Subject &amp; Sem</th>
+                  <th>Unit / Folder</th>
+                  <th>Type</th>
+                  <th>Size</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {materials.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <strong>{item.title}</strong>
+                      <div className="hod-cell-sub hod-mono">{item.fileName}</div>
+                    </td>
+                    <td>
+                      <strong>{item.subjectCode}</strong> · Sem {item.semester}
+                      <div className="hod-cell-sub">
+                        {item.programCode}
+                        {item.academicYearLabel ? ` · ${item.academicYearLabel}` : ''}
+                      </div>
+                    </td>
+                    <td>
+                      <span className="hod-pill">{item.unitFolder}</span>
+                    </td>
+                    <td>{TYPE_LABELS[item.materialType] || item.materialType}</td>
+                    <td className="hod-mono tabular-nums">{formatBytes(item.fileSizeBytes)}</td>
+                    <td>
+                      <div className="hod-row-actions">
+                        <button
+                          type="button"
+                          className="hod-btn hod-btn--sm"
+                          disabled={downloadingId === item.id}
+                          onClick={() => handleDownload(item)}
+                        >
+                          <Icon name="download" size={14} />
+                          <span>{downloadingId === item.id ? 'Saving…' : 'Download'}</span>
+                        </button>
+                        {item.canEdit && (
+                          <>
+                            <button
+                              type="button"
+                              className="hod-btn hod-btn--sm"
+                              onClick={() => openEditModal(item)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="hod-btn hod-btn--sm hod-btn--danger"
+                              onClick={() => setDeleteTarget(item)}
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Upload / Edit Material Modal */}
+      {modalOpen && (
+        <div className="hod-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mat-modal-title">
+          <div className="hod-modal">
+            <div className="hod-modal__head">
+              <h2 className="erp-card-title" id="mat-modal-title">
+                {editingItem ? 'Edit Study Material' : 'Upload Study Material'}
+              </h2>
+              <button type="button" className="hod-icon-btn" onClick={() => setModalOpen(false)} aria-label="Close">
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+
+            <form className="hod-form" onSubmit={handleSave}>
+              <div className="hod-grid-2">
+                <CustomSelect
+                  label="Academic Year"
+                  value={form.academicYearId}
+                  options={meta.academicYears.map((y) => ({ value: String(y.id), label: y.label }))}
+                  placeholder="Select academic year"
+                  onChange={(v) => setForm((f) => ({ ...f, academicYearId: v }))}
+                />
+                <CustomSelect
+                  label="Semester"
+                  value={form.semester}
+                  options={formSemesters}
+                  placeholder="Select semester"
+                  onChange={(v) => setForm((f) => ({ ...f, semester: v, subjectId: '' }))}
+                />
+              </div>
+
+              <CustomSelect
+                label="Subject"
+                value={form.subjectId}
+                options={formSubjects}
+                placeholder="Select subject"
+                onChange={(v) => setForm((f) => ({ ...f, subjectId: v }))}
+              />
+
+              <div className="hod-grid-2">
+                <label className="hod-field">
+                  <span>Unit / Folder</span>
+                  <input
+                    type="text"
+                    list="faculty-unit-folders"
+                    className="hod-input"
+                    placeholder="e.g. Unit 1 - Normalization"
+                    value={form.unitFolder}
+                    onChange={(e) => setForm((f) => ({ ...f, unitFolder: e.target.value }))}
+                    required
+                  />
+                  <datalist id="faculty-unit-folders">
+                    {meta.folders.map((folder) => (
+                      <option key={folder} value={folder} />
+                    ))}
+                    <option value="Unit 1" />
+                    <option value="Unit 2" />
+                    <option value="Lab Manual" />
+                    <option value="Question Papers" />
+                    <option value="Syllabus" />
+                  </datalist>
+                </label>
+
+                <CustomSelect
+                  label="Material Type"
+                  value={form.materialType}
+                  options={TYPE_OPTIONS}
+                  onChange={(v) => setForm((f) => ({ ...f, materialType: v }))}
+                />
+              </div>
+
+              <label className="hod-field">
+                <span>Title</span>
+                <input
+                  type="text"
+                  className="hod-input"
+                  placeholder="e.g. Unit 1 Complete Notes & ER Diagrams"
+                  value={form.title}
+                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                  required
+                />
+              </label>
+
+              <label className="hod-field">
+                <span>Description (optional)</span>
+                <input
+                  type="text"
+                  className="hod-input"
+                  placeholder="Topics covered or exam preparation note"
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                />
+              </label>
+
+              <label className="hod-field">
+                <span>{editingItem ? `Replace File (current: ${editingItem.fileName})` : 'Attachment File (PDF, Doc, PPT, Zip, Image — max 20 MB)'}</span>
+                <input
+                  type="file"
+                  className="hod-input"
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.zip,.png,.jpg,.jpeg,.webp"
+                  onChange={(e) => setForm((f) => ({ ...f, file: e.target.files?.[0] || null }))}
+                  required={!editingItem}
+                />
+              </label>
+
+              {formError && <p className="hod-form-error" role="alert">{formError}</p>}
+
+              <div className="hod-form-actions">
+                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="hod-btn hod-btn--primary" disabled={saving}>
+                  {saving ? 'Saving…' : editingItem ? 'Save Changes' : 'Upload Material'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="hod-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mat-del-title">
+          <div className="hod-modal">
+            <div className="hod-modal__head">
+              <h2 className="erp-card-title" id="mat-del-title">
+                Delete study material?
+              </h2>
+              <button type="button" className="hod-icon-btn" onClick={() => setDeleteTarget(null)} aria-label="Close">
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            <p className="hod-subtext">
+              Permanently remove <strong>{deleteTarget.title}</strong> ({deleteTarget.fileName}) from {deleteTarget.subjectCode}?
+            </p>
+            <div className="hod-form-actions">
+              <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </button>
+              <button type="button" className="hod-btn hod-btn--danger" disabled={deleting} onClick={handleDelete}>
+                {deleting ? 'Deleting…' : 'Delete Material'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

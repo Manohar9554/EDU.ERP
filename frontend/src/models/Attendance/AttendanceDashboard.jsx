@@ -80,6 +80,7 @@ export default function AttendanceDashboard({
   theme = "light",
   semester = 5,
   startYear = START_YEAR,
+  headerAction = null,
 }) {
   const TODAY = useMemo(() => D(today.getFullYear(), today.getMonth(), today.getDate()), [today]);
 
@@ -377,8 +378,7 @@ export default function AttendanceDashboard({
             Daily classes, course progress, and 75% target
           </p>
         </div>
-        {/* Reserved action slot for report export */}
-        <div className="att-actions" />
+        <div className="att-actions">{headerAction}</div>
       </header>
 
       <div className="att-body">

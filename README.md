@@ -17,7 +17,8 @@ College ERP for MPICS College: a React single-page app backed by a PostgreSQL + 
 | RBAC: 5 roles, ~40 permissions, admin matrix editor | Done |
 | Admin overview, academics, users, allocations, audit trail | Done |
 | Student portal: hub, attendance, exam results, PDF exports | Done (attendance/results API-backed) |
-| Principal / HOD / Faculty portals | Placeholder (permissions listed only) |
+| HOD portal | In progress: Dashboard + Faculty Accounts done; other modules being added from the reference guide |
+| Principal / Faculty portals | Placeholder (permissions listed only) |
 | Faculty attendance marking, scores entry, study materials, notices APIs | Not implemented yet |
 
 ## Tech Stack
@@ -49,6 +50,7 @@ EDU.ERP/
 │       │   ├── LoginPage.jsx
 │       │   ├── RolePortalLanding.jsx
 │       │   ├── HomeHub.jsx
+│       │   ├── hod/                   # HOD dashboard and module shells
 │       │   ├── admin/               # Admin console pages
 │       │   └── student/             # Student portal shell
 │       ├── shared/                  # Icons, theme, select, error boundary
@@ -57,7 +59,7 @@ EDU.ERP/
 │   ├── config/                      # DB pool + runtime env validation
 │   ├── controllers/
 │   ├── db/
-│   │   ├── migrations/              # 001 RBAC/auth, 002 academic structure, 003 attendance/results
+│   │   ├── migrations/              # 001 RBAC/auth, 002 academic structure, 003 attendance/results, 004 HOD
 │   │   └── seeds/                   # Baseline roles, permissions, demo data
 │   ├── middleware/                  # Auth, RBAC, errors, rate limit, headers
 │   ├── routes/
