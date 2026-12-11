@@ -5,39 +5,63 @@ Node.js + Express + PostgreSQL REST API for authentication, RBAC, academic struc
 ## Prerequisites
 
 - Node.js LTS (v18+)
-- PostgreSQL 15 or 16+ running locally (or a managed PostgreSQL URL)
+- PostgreSQL 15+ installed and running natively on this PC (tested with PostgreSQL 19 on port `5434`)
+- `psql` on `PATH`. If it is not, use the full path to your PostgreSQL `bin` directory (on this PC: `C:\Program Files\PostgreSQL\19\bin\psql.exe`) or add it to `PATH`.
 
 ## Setup & Start
 
-1. Copy environment variables:
+Native PostgreSQL is the primary setup for this project. Docker is optional.
+
+1. Create the database (skip this if it already exists):
+   ```bash
+   psql -h localhost -p 5434 -U postgres -c "CREATE DATABASE edu_erp;"
+   ```
+   You will be prompted for the native `postgres` password. Do not commit it.
+
+2. Copy the environment template and set the native connection string:
    ```bash
    cp .env.example .env
    ```
-   Set `DATABASE_URL`, `JWT_SECRET`, and `JWT_REFRESH_SECRET` inside `.env`.
+   Edit `.env` and set your real password:
+   ```env
+   DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5434/edu_erp
+   ```
+   Set `PORT`, `CLIENT_URL`, `JWT_SECRET`, and `JWT_REFRESH_SECRET` in the same file. The API has no hardcoded port, database, or password fallbacks; all runtime values come from `.env`.
    Generate secrets with:
    ```bash
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
 
-2. Install dependencies and create the database:
+3. Install dependencies:
    ```bash
    npm install
-   createdb mpics_erp   # or create mpics_erp in pgAdmin / psql
    ```
 
-3. Run database migrations and seed data:
+4. Apply migrations and seed the database:
    ```bash
    npm run migrate
    npm run seed
    ```
 
-4. Start the API server:
+5. Start the API server:
    ```bash
-   npm run dev          # development (port 5000, nodemon)
+   npm run dev          # development (port from PORT in .env, nodemon)
    npm start            # production
    ```
 
 Health check: `GET /api/health` — reports API and database status.
+
+The API reads the entire database connection from `DATABASE_URL`; no host, port, database name, or password is hardcoded in the application code.
+
+### Optional: Docker PostgreSQL
+
+If you prefer Docker, publish the container's PostgreSQL port and point `DATABASE_URL` at it. For example, a container publishing `5433`:
+
+```env
+DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5433/edu_erp
+```
+
+Use only a container you own. This project does not create, remove, or prune Docker resources, and you should never run destructive Docker commands against shared containers.
 
 ## Scripts
 
@@ -51,11 +75,11 @@ Health check: `GET /api/health` — reports API and database status.
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Super Admin | `admin@mpics.edu.in` | `Admin@123` (or `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`) |
-| HOD (SKP) | `skp@mpics.edu.in` | `Hod@1234` |
-| Demo Student | `student@mpics.edu.in` | `Student@123` |
+| Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` from `.env` (example: `Admin@123`) |
+| HOD (SKP) | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` from `.env` (example: `Hod@1234`) |
+| Demo Student | `student@mpics.edu.in` | `SEED_STUDENT_PASSWORD` from `.env` (example: `Student@123`) |
 
-The seed is authoritative for demo credentials: re-running it resets these passwords, restores the role/permission matrix, and keeps the seeded academic structure, attendance records, and exam results. It refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is explicitly set.
+The seed is authoritative for demo credentials: re-running it resets these passwords, restores the role/permission matrix, and keeps the seeded academic structure, attendance records, and exam results. The three seed passwords and the database connection are read from `.env`; there are no password or connection fallbacks in code. It refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is explicitly set.
 
 ## Security Model
 
@@ -66,7 +90,7 @@ The seed is authoritative for demo credentials: re-running it resets these passw
 - **Audit trail:** every create, update, delete, login, and logout writes to `audit_logs`, inside the same transaction as the change.
 - **Rate limiting:** `POST /api/auth/login` is limited per IP and per IP+email. Defaults: 10 attempts per account and 100 per IP per 15 minutes. Configure with `LOGIN_RATE_LIMIT_WINDOW_MINUTES`, `LOGIN_RATE_LIMIT_MAX`, and `LOGIN_RATE_LIMIT_IP_MAX`.
 - **Security headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; HSTS in production.
-- **Config validation:** required environment variables are checked at startup. Production refuses weak or placeholder JWT secrets.
+- **Config validation:** required environment variables (including `PORT`, `CLIENT_URL`, and `DATABASE_URL`) are checked at startup. Production refuses weak or placeholder JWT secrets.
 
 Rate-limit buckets are in-memory and per process. When running multiple API instances, also enforce a shared limit at the reverse proxy or gateway.
 
@@ -74,17 +98,19 @@ Rate-limit buckets are in-memory and per process. When running multiple API inst
 
 | Variable | Purpose |
 | --- | --- |
-| `PORT` | API port (default `5000`) |
+| `PORT` | API port (required; set in `.env`) |
 | `NODE_ENV` | `development` / `production` |
-| `CLIENT_URL` | Allowed CORS origin (default `http://localhost:5173`) |
+| `CLIENT_URL` | Allowed CORS origin (required; set in `.env`) |
 | `TRUST_PROXY` | Number of reverse proxies in front of Express (default `0`) |
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | Full PostgreSQL connection string, e.g. `postgresql://postgres:YOUR_PASSWORD@localhost:5434/edu_erp` |
 | `JWT_SECRET` | Access-token signing secret |
 | `JWT_REFRESH_SECRET` | Refresh-token signing secret |
 | `ACCESS_TOKEN_TTL` | Access-token lifetime (default `15m`) |
 | `REFRESH_TOKEN_TTL_DAYS` | Refresh-token lifetime (default `7`) |
 | `LOGIN_RATE_LIMIT_*` | Login brute-force limits |
 | `SEED_ADMIN_*` | Initial Super Admin credentials for seeding |
+| `SEED_HOD_PASSWORD` | HOD demo password written by `npm run seed` |
+| `SEED_STUDENT_PASSWORD` | Student demo password written by `npm run seed` |
 
 ## Consistent Error Shape
 

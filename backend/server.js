@@ -12,8 +12,8 @@ const authRoutes = require('./routes/auth.routes');
 const studentRoutes = require('./routes/student.routes');
 
 const app = express();
-const PORT = Number(process.env.PORT || 5000);
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+const PORT = Number(process.env.PORT);
+const CLIENT_URL = process.env.CLIENT_URL;
 
 app.disable('x-powered-by');
 

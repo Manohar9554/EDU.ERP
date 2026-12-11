@@ -74,18 +74,21 @@ EDU.ERP/
 
 ### 1. Backend
 
-Prerequisites: Node.js 18+ and PostgreSQL 15/16+.
+Prerequisites: Node.js 18+ and PostgreSQL 15+ running natively. This project is configured for the native server on port `5434`; Docker is optional.
 
 ```bash
 cd backend
 cp .env.example .env
-# Set DATABASE_URL, JWT_SECRET, and JWT_REFRESH_SECRET in .env
+# Set DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5434/edu_erp,
+# PORT, CLIENT_URL, JWT_SECRET, JWT_REFRESH_SECRET, and the SEED_* passwords in .env
 npm install
-createdb mpics_erp        # or create the database in pgAdmin/psql
+psql -h localhost -p 5434 -U postgres -c "CREATE DATABASE edu_erp;"
 npm run migrate
 npm run seed
-npm run dev               # http://localhost:5000
+npm run dev               # uses PORT from .env (5000 in .env.example)
 ```
+
+If `psql` is not on `PATH`, use your PostgreSQL install's `bin` directory (for example `C:\Program Files\PostgreSQL\19\bin\psql.exe`). The API has no hardcoded port, database, or password fallbacks.
 
 Health check: `GET http://localhost:5000/api/health`
 
@@ -95,7 +98,7 @@ The API validates required environment variables on startup. In production it re
 
 ```bash
 cd frontend
-cp .env.example .env      # optional; defaults to http://localhost:5000
+cp .env.example .env      # required; set VITE_API_URL to the backend URL
 npm install
 npm run dev               # http://localhost:5173
 ```
@@ -106,11 +109,11 @@ The backend `CLIENT_URL` must match the frontend origin for credentialed CORS re
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Super Admin | `admin@mpics.edu.in` | `Admin@123` (or `SEED_ADMIN_*` from `.env`) |
-| HOD | `skp@mpics.edu.in` | `Hod@1234` |
-| Student | `student@mpics.edu.in` | `Student@123` |
+| Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` from `.env` (example: `Admin@123`) |
+| HOD | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` from `.env` (example: `Hod@1234`) |
+| Student | `student@mpics.edu.in` | `SEED_STUDENT_PASSWORD` from `.env` (example: `Student@123`) |
 
-Re-running `npm run seed` restores these demo passwords and the baseline RBAC matrix. The seed refuses to run with `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
+Re-running `npm run seed` restores these demo passwords and the baseline RBAC matrix. The seed reads all three passwords and the database connection from `.env`; there are no hardcoded password fallbacks. The seed refuses to run with `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
 
 ## Scripts
 
@@ -123,7 +126,7 @@ Re-running `npm run seed` restores these demo passwords and the baseline RBAC ma
 
 ### Backend (`backend/`)
 
-- `npm run dev` — start with nodemon on port 5000
+- `npm run dev` — start with nodemon on the port from `backend/.env`
 - `npm start` — start the API
 - `npm run migrate` — apply SQL migrations
 - `npm run seed` — seed roles, permissions, and demo data

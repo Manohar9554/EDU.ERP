@@ -4,7 +4,9 @@ const { validateRuntimeConfig } = require('../config/env');
 
 const VALID_ENV = {
   NODE_ENV: 'development',
-  DATABASE_URL: 'postgresql://user:pass@localhost:5432/erp',
+  PORT: '5000',
+  CLIENT_URL: 'http://localhost:5173',
+  DATABASE_URL: 'postgresql://user:pass@db.example.test/erp',
   JWT_SECRET: 'a'.repeat(64),
   JWT_REFRESH_SECRET: 'b'.repeat(64),
 };
@@ -16,7 +18,22 @@ test('validateRuntimeConfig accepts a complete configuration', () => {
 test('validateRuntimeConfig reports every missing required key', () => {
   assert.throws(
     () => validateRuntimeConfig({ NODE_ENV: 'development' }),
-    /DATABASE_URL, JWT_SECRET, JWT_REFRESH_SECRET/
+    /PORT, CLIENT_URL, DATABASE_URL, JWT_SECRET, JWT_REFRESH_SECRET/
+  );
+});
+
+test('validateRuntimeConfig rejects an invalid port and client URL', () => {
+  assert.throws(
+    () => validateRuntimeConfig({ ...VALID_ENV, PORT: 'not-a-port' }),
+    /PORT must be an integer/
+  );
+  assert.throws(
+    () => validateRuntimeConfig({ ...VALID_ENV, PORT: '70000' }),
+    /PORT must be an integer/
+  );
+  assert.throws(
+    () => validateRuntimeConfig({ ...VALID_ENV, CLIENT_URL: 'not-a-url' }),
+    /CLIENT_URL must be an absolute URL/
   );
 });
 

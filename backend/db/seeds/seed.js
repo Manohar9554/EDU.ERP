@@ -165,6 +165,16 @@ function seededUnit(seed) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
+function requireEnv(name) {
+  const value = String(process.env[name] || '').trim();
+  if (!value) {
+    throw new Error(
+      `Missing required environment variable: ${name}. Copy backend/.env.example to backend/.env and fill in the seed credentials.`
+    );
+  }
+  return value;
+}
+
 async function seed() {
   if (process.env.NODE_ENV === 'production' && process.env.SEED_ALLOW_PRODUCTION !== 'true') {
     throw new Error(
@@ -176,7 +186,9 @@ async function seed() {
 
   const adminName = process.env.SEED_ADMIN_NAME || 'System Super Admin';
   const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@mpics.edu.in').toLowerCase();
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@123';
+  const adminPassword = requireEnv('SEED_ADMIN_PASSWORD');
+  const hodPassword = requireEnv('SEED_HOD_PASSWORD');
+  const studentPassword = requireEnv('SEED_STUDENT_PASSWORD');
 
   const result = await withTransaction(async (client) => {
     const roleIds = {};
@@ -339,7 +351,7 @@ async function seed() {
     );
 
     // Seed HOD (Savan K Patel - SKP) and demo Student account for RBAC verification.
-    const hodHash = await bcrypt.hash('Hod@1234', 10);
+    const hodHash = await bcrypt.hash(hodPassword, 10);
     const hodRes = await client.query(
       `INSERT INTO users (name, email, password_hash, role_id, is_active)
        VALUES ('Savan K Patel', 'skp@mpics.edu.in', $1, $2, TRUE)
@@ -365,7 +377,7 @@ async function seed() {
       [hodUserId, deptId]
     );
 
-    const stuHash = await bcrypt.hash('Student@123', 10);
+    const stuHash = await bcrypt.hash(studentPassword, 10);
     const stuRes = await client.query(
       `INSERT INTO users (name, email, password_hash, role_id, is_active)
        VALUES ('Student Name', 'student@mpics.edu.in', $1, $2, TRUE)

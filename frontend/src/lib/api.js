@@ -1,4 +1,10 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_BASE = String(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+if (!API_BASE) {
+  throw new Error(
+    'VITE_API_URL is not set. Copy frontend/.env.example to frontend/.env and restart the dev server.'
+  );
+}
 
 export const SESSION_EXPIRED_EVENT = 'erp:session-expired';
 
