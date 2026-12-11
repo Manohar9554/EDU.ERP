@@ -1,6 +1,6 @@
 # EDU.ERP Backend (MPICS College ERP API)
 
-Node.js + Express + PostgreSQL REST API for authentication, RBAC, academic structure, class allocations, and Admin provisioning workflows.
+Node.js + Express + PostgreSQL REST API for authentication, RBAC, academic structure, class allocations, Admin provisioning workflows, and the student attendance/results portal.
 
 ## Prerequisites
 
@@ -44,7 +44,7 @@ Health check: `GET /api/health` — reports API and database status.
 - `npm run dev` — nodemon development server
 - `npm start` — production server
 - `npm run migrate` — apply SQL migrations from `db/migrations`
-- `npm run seed` — upsert baseline roles, permissions, department, programs, and demo users
+- `npm run seed` — upsert baseline roles, permissions, department, programs, demo users, attendance, and exam results
 - `npm test` — run unit tests with the Node test runner
 
 ## Default Seed Accounts
@@ -55,14 +55,14 @@ Health check: `GET /api/health` — reports API and database status.
 | HOD (SKP) | `skp@mpics.edu.in` | `Hod@1234` |
 | Demo Student | `student@mpics.edu.in` | `Student@123` |
 
-The seed is authoritative for demo credentials: re-running it resets these passwords, restores the role/permission matrix, and keeps the seeded academic structure. It refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is explicitly set.
+The seed is authoritative for demo credentials: re-running it resets these passwords, restores the role/permission matrix, and keeps the seeded academic structure, attendance records, and exam results. It refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is explicitly set.
 
 ## Security Model
 
 - **Access token:** JWT (default 15 min) sent as `Authorization: Bearer`. The frontend keeps it in memory only.
 - **Refresh token:** `HttpOnly` cookie `mpics_refresh_token` scoped to `/api/auth`, rotated on every refresh, hashed in `refresh_tokens`, and revoked on logout.
 - **Passwords:** bcrypt hashes; unknown-email responses use a dummy compare to reduce timing-based account enumeration.
-- **RBAC:** every `/api/admin` route requires a valid token plus an explicit permission flag. Permission lists are resolved fresh from PostgreSQL on each request.
+- **RBAC:** every `/api/admin` route requires a valid token plus an explicit permission flag. Student routes require a valid token, the `STUDENT` role for profile/overview, and `attendance:read_own` / `scores:read_own` for personal data. Permission lists are resolved fresh from PostgreSQL on each request.
 - **Audit trail:** every create, update, delete, login, and logout writes to `audit_logs`, inside the same transaction as the change.
 - **Rate limiting:** `POST /api/auth/login` is limited per IP and per IP+email. Defaults: 10 attempts per account and 100 per IP per 15 minutes. Configure with `LOGIN_RATE_LIMIT_WINDOW_MINUTES`, `LOGIN_RATE_LIMIT_MAX`, and `LOGIN_RATE_LIMIT_IP_MAX`.
 - **Security headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; HSTS in production.
@@ -110,6 +110,13 @@ All `4xx`/`5xx` errors return:
 - `POST /api/auth/logout` — Revokes the refresh token and clears the cookie.
 - `GET /api/auth/me` — Bearer token required. Returns `{ user }` with resolved `permissions[]`.
 
+### Student (`/api/student`, Bearer token required)
+
+- `GET /api/student/profile` (`STUDENT` role) — Roll number, program, department, semester, division, teaching group, and academic year.
+- `GET /api/student/overview` (`STUDENT` role) — Hub summary: current-semester attendance percentage and latest declared result.
+- `GET /api/student/attendance` (`attendance:read_own`) — Day-wise attendance records plus semester start year and term.
+- `GET /api/student/results` (`scores:read_own`) — Filter options, subject-wise grades, SGPA/CGPA, and semester progression. Optional query: `year`, `semester`, `session`.
+
 ### Admin (`/api/admin`, Bearer access token + permission flag required)
 
 - `GET /api/admin/overview` (`admin:overview:read`) — Entity counts, active academic year, recent `audit_logs`.
@@ -127,7 +134,8 @@ All `4xx`/`5xx` errors return:
 
 - `db/migrations/001_rbac_and_auth.sql` — roles, permissions, role_permissions, users, refresh_tokens, audit_logs.
 - `db/migrations/002_academic_structure.sql` — departments, academic_years, programs, divisions, teaching_groups, subjects, faculty_profiles, student_profiles, class_allocations.
-- `db/seeds/seed.js` — baseline RBAC matrix, MPICS department, academic years, BCA programs/divisions/subjects, HOD and demo student.
+- `db/migrations/003_attendance_and_results.sql` — attendance_records, exam_results, exam_result_courses.
+- `db/seeds/seed.js` — baseline RBAC matrix, MPICS department, academic years, BCA programs/divisions/subjects, HOD and demo student, plus Semester 1–3 results and Semester 3 attendance.
 
 ## Production Checklist
 

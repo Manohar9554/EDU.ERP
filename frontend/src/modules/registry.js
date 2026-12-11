@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { loadStudentOverview } from '../lib/studentApi';
 
 /**
  * Central model registry for EDU.ERP.
@@ -16,14 +17,14 @@ export const MODELS = [
     status: 'ready',
     icon: 'cal',
     tone: 'safe',
-    liveSummary: 'Semester 5 · 6 courses · Above 75% target',
+    liveSummary: 'Semester attendance across your courses',
     highlight: {
-      value: '80%',
+      value: '—',
       label: 'Overall attendance',
-      status: 'Safe',
-      tone: 'safe',
+      status: 'Loading',
+      tone: 'neutral',
     },
-    component: lazy(() => import('../models/Attendance/AttendanceDashboard')),
+    component: lazy(() => import('../models/Attendance/AttendanceModule')),
   },
   {
     id: 'exam-results',
@@ -34,13 +35,13 @@ export const MODELS = [
     status: 'ready',
     icon: 'trophy',
     tone: 'safe',
-    liveSummary: 'Semester 3 · SGPA 8.73 · CGPA 8.94 · Pass',
+    liveSummary: 'Semester SGPA and overall CGPA',
     highlight: {
-      value: '8.73',
+      value: '—',
       label: 'SGPA',
-      secondary: 'CGPA 8.94',
-      status: 'Pass',
-      tone: 'safe',
+      secondary: 'CGPA —',
+      status: 'Loading',
+      tone: 'neutral',
     },
     component: lazy(() => import('../models/ExamResult/ResultModule')),
   },
@@ -50,12 +51,73 @@ export function getModelById(id) {
   return MODELS.find((m) => m.id === id) || null;
 }
 
-/**
- * Async hub data adapter (mirrors the reference module's loadResult pattern).
- */
-export function defaultLoadHub() {
-  return Promise.resolve({
-    context: { term: 'Academic Year 2025–26' },
-    models: MODELS,
+function formatNumber(value) {
+  return value == null || Number.isNaN(Number(value)) ? '—' : Number(value).toFixed(2);
+}
+
+function withStudentData(models, overview) {
+  const { student, attendance, results } = overview || {};
+  if (!student) return models;
+
+  return models.map((model) => {
+    if (model.id === 'attendance' && attendance) {
+      const pct = attendance.overallPct;
+      const tone = pct == null ? 'neutral' : attendance.aboveThreshold ? 'safe' : pct >= 60 ? 'warn' : 'bad';
+      const status =
+        pct == null
+          ? 'Not marked'
+          : attendance.aboveThreshold
+            ? 'Safe'
+            : pct >= 60
+              ? 'Watch'
+              : 'At risk';
+
+      return {
+        ...model,
+        tone,
+        highlight: {
+          value: pct == null ? '—' : `${pct}%`,
+          label: `Overall attendance · Semester ${attendance.semester}`,
+          status,
+          tone,
+        },
+        liveSummary: `${attendance.courses} course${attendance.courses === 1 ? '' : 's'} · ${attendance.attended}/${attendance.total} classes attended`,
+      };
+    }
+
+    if (model.id === 'exam-results' && results) {
+      const passed = String(results.status).toUpperCase() === 'PASS';
+      return {
+        ...model,
+        tone: passed ? 'safe' : 'bad',
+        highlight: {
+          value: formatNumber(results.sgpa),
+          label: 'SGPA',
+          secondary: `CGPA ${formatNumber(results.cgpa)}`,
+          status: passed ? 'Pass' : results.status,
+          tone: passed ? 'safe' : 'bad',
+        },
+        liveSummary: `Semester ${results.semester} · SGPA ${formatNumber(results.sgpa)} · CGPA ${formatNumber(results.cgpa)} · ${passed ? 'Pass' : results.status}`,
+      };
+    }
+
+    return model;
   });
+}
+
+/**
+ * Async hub data adapter. Loads the authenticated student's live overview and
+ * decorates the static module registry with their attendance and result data.
+ */
+export async function defaultLoadHub() {
+  const overview = await loadStudentOverview();
+  const { student } = overview;
+
+  return {
+    context: {
+      term: student?.academicYear ? `Academic Year ${student.academicYear}` : 'Current academic year',
+    },
+    student,
+    models: withStudentData(MODELS, overview),
+  };
 }

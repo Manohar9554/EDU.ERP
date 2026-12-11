@@ -1,10 +1,10 @@
 /**
  * Ganpat University – Result Module (University Exam section)
  *
- * Wire-up: pass `loadResult(filters)` – it must resolve to the shape in
- * DEMO below. Keep your existing backend field names in an adapter inside
- * loadResult so nothing in the API or the calculations changes.
- * Grades / grade points / credit points are displayed exactly as received.
+ * Wire-up: pass `loadResult(filters)` – it must resolve to `{ filters, result }`
+ * as documented below. The default loader calls `/api/student/results`, which
+ * already returns this contract. Grades / grade points / credit points are
+ * displayed exactly as received.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -13,38 +13,8 @@ import {
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import SegmentedControl from '../../shared/SegmentedControl';
+import { loadStudentResults } from '../../lib/studentApi';
 import './result.css';
-
-/* ---------------- demo data (replace with API) ---------------- */
-const DEMO = {
-  filters: {
-    years: ['2025-26', '2024-25'],
-    semesters: ['Semester 1', 'Semester 2', 'Semester 3'],
-    sessions: ['Nov - Dec 2025', 'Apr - May 2025'],
-  },
-  result: {
-    declaredOn: null,
-    status: 'PASS',
-    extraCredits: 0,
-    courses: [
-      { code: 'U33A1OOP', title: 'Object Oriented Concepts and Programming', gradePoint: 9, grade: 'A+', credits: 4, creditPoints: 36 },
-      { code: 'U33A2DFS', title: 'Data and File Structure', gradePoint: 8, grade: 'A', credits: 4, creditPoints: 32 },
-      { code: 'U33A3DBM', title: 'Database Management System', gradePoint: 9, grade: 'A+', credits: 4, creditPoints: 36 },
-      { code: 'U33C4DMS', title: 'Discrete Mathematics and Statistical Computation', gradePoint: 9, grade: 'A+', credits: 4, creditPoints: 36 },
-      { code: 'U33D5EES', title: 'Employability Enhancement Skills', gradePoint: 8, grade: 'A', credits: 2, creditPoints: 16 },
-      { code: 'U33E6SM', title: 'System Maintenance', gradePoint: 9, grade: 'A+', credits: 2, creditPoints: 18 },
-      { code: 'U33F7BLG', title: 'Management Lessons from Bhagavadgita', gradePoint: 9, grade: 'A+', credits: 2, creditPoints: 18 },
-    ],
-    current: { creditsOffered: 22, creditsEarned: 22, gradePoints: 61, creditPoints: 192, sgpa: 8.73, backlog: 0 },
-    progressive: { creditsOffered: 66, creditsEarned: 66, gradePoints: 188, creditPoints: 590, cgpa: 8.94, backlog: 0 },
-    semesters: [
-      { sem: 1, sgpa: 8.21, cgpa: 8.21 },
-      { sem: 2, sgpa: 8.48, cgpa: 8.35 },
-      { sem: 3, sgpa: 8.73, cgpa: 8.94 },
-    ],
-  },
-};
-const demoLoad = () => new Promise((r) => setTimeout(() => r(DEMO), 600));
 
 /* ---------------- helpers ---------------- */
 const FAIL_GRADES = new Set(['F', 'FF', 'AB', 'ABSENT', 'I', 'W']);
@@ -451,28 +421,47 @@ async function buildPdf(data, filters) {
 /* ---------------- main ---------------- */
 const TABS = ['Internal Assessment', 'Other Assessment', 'University Examination'];
 const TAB_OPTIONS = TABS.map((t, i) => ({ value: i, label: t }));
+const EMPTY_FILTERS = { year: null, semester: null, session: null };
+const EMPTY_FILTER_OPTIONS = { years: [], semesters: [], sessions: [] };
 
-export default function ResultModule({ loadResult = demoLoad, renderOtherTab, initialTab = 2 }) {
+export default function ResultModule({
+  loadResult = loadStudentResults,
+  renderOtherTab,
+  initialTab = 2,
+}) {
   const [tab, setTab] = useState(initialTab);
   const [state, setState] = useState({ status: 'loading', payload: null, error: '' });
-  const [filters, setFilters] = useState({
-    year: '2025-26',
-    semester: 'Semester 3',
-    session: 'Nov - Dec 2025',
-  });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [query, setQuery] = useState(EMPTY_FILTERS);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const filterOptions = state.payload?.filters || DEMO.filters;
+  const requestIdRef = useRef(0);
+  const filterOptions = state.payload?.filters || EMPTY_FILTER_OPTIONS;
 
   const fetchIt = useCallback(async (f) => {
-    setState((s) => ({ ...s, status: 'loading' }));
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+    setState((s) => ({ ...s, status: 'loading', error: '' }));
     try {
       const payload = await loadResult(f);
+      if (requestId !== requestIdRef.current) return;
+
       setState({
         status: payload?.result?.courses?.length ? 'ready' : 'empty',
         payload,
         error: '',
       });
+
+      // Keep the filter controls in sync with the selection the API resolved.
+      const selected = payload?.filters?.selected;
+      if (selected) {
+        setFilters({
+          year: selected.year ?? null,
+          semester: selected.semester ?? null,
+          session: selected.session ?? null,
+        });
+      }
     } catch (e) {
+      if (requestId !== requestIdRef.current) return;
       setState({
         status: 'error',
         payload: null,
@@ -484,12 +473,17 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(() => {
-      if (!cancelled) fetchIt(filters);
+      if (!cancelled) fetchIt(query);
     });
     return () => {
       cancelled = true;
     };
-  }, [filters, fetchIt]);
+  }, [query, fetchIt]);
+
+  const applyFilters = (next) => {
+    setFilters(next);
+    setQuery(next);
+  };
 
   const data = state.payload?.result;
   const trend = useMemo(() => {
@@ -559,7 +553,7 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
                 inlineLabel
                 value={filters.year}
                 options={filterOptions.years}
-                onChange={(v) => setFilters((f) => ({ ...f, year: v }))}
+                onChange={(v) => applyFilters({ year: v, semester: null, session: null })}
               />
             </div>
             <div className="result-filter-cell">
@@ -568,7 +562,7 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
                 inlineLabel
                 value={filters.semester}
                 options={filterOptions.semesters}
-                onChange={(v) => setFilters((f) => ({ ...f, semester: v }))}
+                onChange={(v) => applyFilters({ ...filters, semester: v, session: null })}
               />
             </div>
             <div className="result-filter-cell">
@@ -577,7 +571,7 @@ export default function ResultModule({ loadResult = demoLoad, renderOtherTab, in
                 inlineLabel
                 value={filters.session}
                 options={filterOptions.sessions}
-                onChange={(v) => setFilters((f) => ({ ...f, session: v }))}
+                onChange={(v) => applyFilters({ ...filters, session: v })}
               />
             </div>
           </div>

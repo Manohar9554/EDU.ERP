@@ -153,6 +153,14 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
   const showCategoryTabs = showDiscoveryControls && categories.length > 2;
   const readyModels = filtered.filter((m) => m.status === 'ready');
   const plannedModels = filtered.filter((m) => m.status !== 'ready');
+  const student = state.payload?.student;
+  const studentName = student?.name || STUDENT_PROFILE.name;
+  const studentMeta = [
+    student?.programName || STUDENT_PROFILE.program,
+    student?.semester ? `Semester ${student.semester}` : STUDENT_PROFILE.semester,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const greeting = getGreeting();
 
   return (
@@ -160,11 +168,9 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
       <header className="erp-page-header">
         <div className="erp-page-header__title-group">
           <h1 id="hub-heading" className="erp-page-title">
-            {greeting}, {STUDENT_PROFILE.name}
+            {greeting}, {studentName}
           </h1>
-          <p className="erp-page-meta">
-            {STUDENT_PROFILE.program} · {STUDENT_PROFILE.semester}
-          </p>
+          <p className="erp-page-meta">{studentMeta}</p>
         </div>
 
         {showDiscoveryControls && (

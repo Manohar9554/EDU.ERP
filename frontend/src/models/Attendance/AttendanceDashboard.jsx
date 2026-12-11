@@ -32,8 +32,8 @@ const VIEW_OPTIONS = [
   { value: "day", label: "Day" },
 ];
 
-function semRange(s) {
-  const y = START_YEAR + Math.floor((s - 1) / 2);
+function semRange(s, startYear = START_YEAR) {
+  const y = startYear + Math.floor((s - 1) / 2);
   return s % 2 ? [D(y, 6, 1), D(y, 11, 31)] : [D(y + 1, 0, 1), D(y + 1, 5, 30)];
 }
 
@@ -74,17 +74,23 @@ function courseStatusLabel(t, p) {
   return "Low";
 }
 
-export default function AttendanceDashboard({ records, today = new Date(), theme = "light" }) {
+export default function AttendanceDashboard({
+  records,
+  today = new Date(),
+  theme = "light",
+  semester = 5,
+  startYear = START_YEAR,
+}) {
   const TODAY = useMemo(() => D(today.getFullYear(), today.getMonth(), today.getDate()), [today]);
 
-  const [year, setYear] = useState(3);
-  const [sem, setSem] = useState(5);
+  const [year, setYear] = useState(() => Math.ceil(semester / 2));
+  const [sem, setSem] = useState(semester);
   const [course, setCourse] = useState("all");
   const [view, setView] = useState("month");
   const [cur, setCur] = useState(TODAY);
   const [popoverKey, setPopoverKey] = useState(null);
 
-  const [rs, re] = semRange(sem);
+  const [rs, re] = semRange(sem, startYear);
 
   const lookup = useMemo(() => {
     if (!records) return null;
@@ -139,7 +145,7 @@ export default function AttendanceDashboard({ records, today = new Date(), theme
     : `${DAYS[cur.getDay()]}, ${fmt(cur)} ${cur.getFullYear()}`;
 
   function resetCursor(s) {
-    const [a1, b1] = semRange(s);
+    const [a1, b1] = semRange(s, startYear);
     setCur(TODAY < a1 ? a1 : TODAY > b1 ? b1 : TODAY);
     setPopoverKey(null);
   }

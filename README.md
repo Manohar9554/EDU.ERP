@@ -16,9 +16,9 @@ College ERP for MPICS College: a React single-page app backed by a PostgreSQL + 
 | Authentication (JWT access token + rotating HttpOnly refresh cookie) | Done |
 | RBAC: 5 roles, ~40 permissions, admin matrix editor | Done |
 | Admin overview, academics, users, allocations, audit trail | Done |
-| Student portal: hub, attendance, exam results, PDF exports | Done (attendance/results use local demo data) |
+| Student portal: hub, attendance, exam results, PDF exports | Done (attendance/results API-backed) |
 | Principal / HOD / Faculty portals | Placeholder (permissions listed only) |
-| Attendance marking, scores entry, study materials, notices APIs | Not implemented yet |
+| Faculty attendance marking, scores entry, study materials, notices APIs | Not implemented yet |
 
 ## Tech Stack
 
@@ -39,11 +39,12 @@ EDU.ERP/
 │       ├── App.jsx                  # Role-based route tree
 │       ├── components/              # ProtectedRoute
 │       ├── context/                 # AuthContext + role helpers
-│       ├── data/                    # Mock student profile (portal chrome)
+│       ├── data/                    # Fallback student profile for portal chrome
 │       ├── lib/api.js               # Fetch wrapper, token refresh, session expiry
+│       ├── lib/studentApi.js        # Student profile, overview, attendance, results
 │       ├── models/
-│       │   ├── Attendance/          # Attendance dashboard (demo data)
-│       │   └── ExamResult/          # Results + PDF marksheet (demo data)
+│       │   ├── Attendance/          # API-backed attendance dashboard
+│       │   └── ExamResult/          # API-backed results + PDF marksheet
 │       ├── pages/
 │       │   ├── LoginPage.jsx
 │       │   ├── RolePortalLanding.jsx
@@ -56,7 +57,7 @@ EDU.ERP/
 │   ├── config/                      # DB pool + runtime env validation
 │   ├── controllers/
 │   ├── db/
-│   │   ├── migrations/              # 001 RBAC/auth, 002 academic structure
+│   │   ├── migrations/              # 001 RBAC/auth, 002 academic structure, 003 attendance/results
 │   │   └── seeds/                   # Baseline roles, permissions, demo data
 │   ├── middleware/                  # Auth, RBAC, errors, rate limit, headers
 │   ├── routes/
@@ -132,7 +133,7 @@ Re-running `npm run seed` restores these demo passwords and the baseline RBAC ma
 
 - **Access token:** short-lived JWT (default 15 min), kept in memory only — never `localStorage`.
 - **Refresh token:** `HttpOnly` cookie scoped to `/api/auth`, rotated on every refresh and revoked on logout.
-- **RBAC:** every admin route requires a valid token plus an explicit permission flag resolved from PostgreSQL.
+- **RBAC:** every admin route requires an explicit permission flag; every student data route requires both an authenticated student and the matching `*:read_own` permission.
 - **Audit trail:** every create/update/delete and auth event is written to `audit_logs` inside the same transaction.
 - **Rate limiting:** login attempts are limited per IP and per account (in-memory, configurable via `LOGIN_RATE_LIMIT_*`).
 - **Headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS in production.

@@ -1,11 +1,11 @@
 /**
- * Single mock student profile for portal chrome display.
- * Replace this object with the authenticated student API response when backend integration is added.
+ * Neutral fallback for portal chrome while the authenticated student profile
+ * (`GET /api/student/profile`) is loading or temporarily unavailable.
  */
 export const STUDENT_PROFILE = {
-  name: 'Student Name',
-  initials: 'SN',
-  program: 'BCA (Hons)',
-  semester: 'Semester 5',
-  academicYear: 'Academic Year 2025–26',
+  name: 'Student',
+  initials: 'ST',
+  program: 'Student Portal',
+  semester: '',
+  academicYear: '',
 };

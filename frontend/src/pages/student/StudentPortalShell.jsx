@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
 import { STUDENT_PROFILE } from '../../data/studentProfile';
 import { MODELS, getModelById } from '../../modules/registry';
+import { loadStudentProfile } from '../../lib/studentApi';
 import HomeHub from '../HomeHub';
 import ErrorBoundary from '../../shared/ErrorBoundary';
 import Icon from '../../shared/icons';
@@ -28,6 +29,7 @@ function ModelFallback() {
 
 export default function StudentPortalShell() {
   const [activeId, setActiveId] = useState(readHashModelId);
+  const [profile, setProfile] = useState(null);
   const { user, logout } = useAuth();
   const { resolved: theme, toggle: toggleTheme } = useColorScheme();
   const navigate = useNavigate();
@@ -38,12 +40,31 @@ export default function StudentPortalShell() {
   }, [logout, navigate]);
 
   const activeModel = activeId ? getModelById(activeId) : null;
-  const displayName = user?.name || STUDENT_PROFILE.name;
+  const displayName = user?.name || profile?.name || STUDENT_PROFILE.name;
+  const programLabel = profile?.programName || STUDENT_PROFILE.program;
+  const academicYearLabel = profile?.academicYear
+    ? `Academic Year ${profile.academicYear}`
+    : STUDENT_PROFILE.academicYear;
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
+
+  useEffect(() => {
+    let cancelled = false;
+    loadStudentProfile()
+      .then((student) => {
+        if (!cancelled) setProfile(student);
+      })
+      .catch(() => {
+        // The mock chrome profile remains as a fallback; module data still
+        // surfaces its own API errors with a retry action.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const syncFromLocation = () => setActiveId(readHashModelId());
@@ -98,7 +119,7 @@ export default function StudentPortalShell() {
               EDU.ERP
             </span>
             <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
-              {STUDENT_PROFILE.program}
+              {programLabel}
             </span>
           </span>
         </button>
@@ -142,7 +163,7 @@ export default function StudentPortalShell() {
                     EDU.ERP
                   </span>
                   <span className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
-                    {STUDENT_PROFILE.program}
+                    {programLabel}
                   </span>
                 </span>
               </button>
@@ -199,7 +220,7 @@ export default function StudentPortalShell() {
                     {displayName}
                   </span>
                   <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
-                    {STUDENT_PROFILE.academicYear}
+                    {academicYearLabel}
                   </span>
                 </div>
               </div>

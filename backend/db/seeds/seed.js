@@ -157,6 +157,14 @@ const ROLE_PERMISSION_MAP = {
   ],
 };
 
+/** Deterministic uniform [0, 1) hash so demo attendance matches the planned rates. */
+function seededUnit(seed) {
+  let n = seed | 0;
+  n = Math.imul(n ^ (n >>> 15), 2246822507);
+  n = Math.imul(n ^ (n >>> 13), 3266489909);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
 async function seed() {
   if (process.env.NODE_ENV === 'production' && process.env.SEED_ALLOW_PRODUCTION !== 'true') {
     throw new Error(
@@ -322,7 +330,10 @@ async function seed() {
        VALUES
          ('U33A1OOP', 'Object Oriented Concepts and Programming', $1, $2, 3, 4, FALSE),
          ('U33A2DFS', 'Data and File Structure', $1, $2, 3, 4, FALSE),
-         ('U33C4DMS', 'Discrete Mathematics and Statistical Computation', $1, $2, 3, 4, FALSE)
+         ('U33C4DMS', 'Discrete Mathematics and Statistical Computation', $1, $2, 3, 4, FALSE),
+         ('U33D5EES', 'Employability Enhancement Skills', $1, $2, 3, 2, FALSE),
+         ('U33E6SM', 'System Maintenance', $1, $2, 3, 2, FALSE),
+         ('U33F7BLG', 'Management Lessons from Bhagavadgita', $1, $2, 3, 2, FALSE)
        ON CONFLICT (code) DO NOTHING`,
       [deptId, bcaId]
     );
@@ -367,12 +378,19 @@ async function seed() {
       [stuHash, roleIds.STUDENT]
     );
 
-    await client.query(
+    const stuProfileRes = await client.query(
       `INSERT INTO student_profiles (user_id, roll_number, program_id, semester, division_id, teaching_group_id)
        VALUES ($1, '25032211001', $2, 3, $3, $4)
-       ON CONFLICT (user_id) DO NOTHING`,
+       ON CONFLICT (user_id) DO UPDATE
+         SET roll_number = EXCLUDED.roll_number,
+             program_id = EXCLUDED.program_id,
+             semester = EXCLUDED.semester,
+             division_id = EXCLUDED.division_id,
+             teaching_group_id = EXCLUDED.teaching_group_id
+       RETURNING id`,
       [stuRes.rows[0].id, bcaId, divIIIAId, tgB1Id]
     );
+    const studentProfileId = stuProfileRes.rows[0].id;
 
     const existingAlloc = await client.query(
       `SELECT 1 FROM class_allocations WHERE subject_id = $1 AND division_id = $2 AND COALESCE(teaching_group_id, 0) = $3`,
@@ -386,12 +404,153 @@ async function seed() {
       );
     }
 
+    // ---- Demo attendance for Semester 3 (AY 2026-27) ----
+    const sem3SubjectsRes = await client.query(
+      `SELECT id, code FROM subjects WHERE program_id = $1 AND semester = 3 ORDER BY code`,
+      [bcaId]
+    );
+
+    const attendancePlan = {
+      U33A1OOP: { days: [2, 4], rate: 0.84 },
+      U33A2DFS: { days: [1, 4], rate: 0.79 },
+      U33A3DBM: { days: [1, 3], rate: 0.88 },
+      U33C4DMS: { days: [3, 5], rate: 0.72 },
+      U33D5EES: { days: [5], rate: 0.9 },
+      U33E6SM: { days: [2], rate: 0.68 },
+      U33F7BLG: { days: [1], rate: 0.86 },
+    };
+
+    const termStart = new Date('2026-07-01T00:00:00');
+    const termEnd = new Date('2026-12-31T00:00:00');
+    const now = new Date();
+    const cutoff = now < termStart ? termStart : now > termEnd ? termEnd : now;
+    let attendanceSeeded = 0;
+
+    for (const subject of sem3SubjectsRes.rows) {
+      const plan = attendancePlan[subject.code] || { days: [1, 3], rate: 0.8 };
+      for (let day = new Date(termStart); day <= cutoff; day.setDate(day.getDate() + 1)) {
+        if (!plan.days.includes(day.getDay())) continue;
+
+        const dayNumber = Math.floor(day.getTime() / 86400000);
+        const roll = seededUnit(subject.id * 100003 + dayNumber * 31);
+        const status = roll < plan.rate ? 'P' : 'A';
+        const dateStr = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(
+          day.getDate()
+        ).padStart(2, '0')}`;
+
+        const inserted = await client.query(
+          `INSERT INTO attendance_records (student_profile_id, subject_id, attendance_date, status, marked_by)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (student_profile_id, subject_id, attendance_date) DO UPDATE
+             SET status = EXCLUDED.status,
+                 marked_by = EXCLUDED.marked_by`,
+          [studentProfileId, subject.id, dateStr, status, hodUserId]
+        );
+        attendanceSeeded += inserted.rowCount;
+      }
+    }
+
+    // ---- Demo semester results (Semesters 1-3) ----
+    const ay2526Res = await client.query(
+      `SELECT id FROM academic_years WHERE label = '2025-26' LIMIT 1`
+    );
+    const ay2526Id = ay2526Res.rows[0]?.id || null;
+    const subjectIdByCode = new Map(sem3SubjectsRes.rows.map((subject) => [subject.code, subject.id]));
+
+    const resultPlans = [
+      {
+        academicYearId: ay2526Id,
+        semester: 1,
+        session: 'Nov - Dec 2025',
+        declaredOn: '2025-12-20',
+        courses: [
+          ['U32A1PFS', 'Programming Fundamentals', 4, 8, 'A'],
+          ['U32A2MTH', 'Mathematics I', 4, 7, 'B+'],
+          ['U32A3DEL', 'Digital Electronics', 4, 8, 'A'],
+          ['U32A4COM', 'Communication Skills', 3, 9, 'A+'],
+          ['U32A5ENV', 'Environmental Studies', 2, 8, 'A'],
+        ],
+      },
+      {
+        academicYearId: ay2526Id,
+        semester: 2,
+        session: 'Apr - May 2026',
+        declaredOn: '2026-05-20',
+        courses: [
+          ['U32B1DSA', 'Data Structures', 4, 9, 'A+'],
+          ['U32B2MTH', 'Mathematics II', 4, 8, 'A'],
+          ['U32B3COA', 'Computer Organization', 4, 8, 'A'],
+          ['U32B4WEB', 'Web Technology', 4, 9, 'A+'],
+          ['U32B5PES', 'Professional Ethics', 2, 9, 'A+'],
+        ],
+      },
+      {
+        academicYearId: ayId,
+        semester: 3,
+        session: 'Nov - Dec 2026',
+        declaredOn: '2026-12-05',
+        courses: [
+          ['U33A1OOP', 'Object Oriented Concepts and Programming', 4, 9, 'A+'],
+          ['U33A2DFS', 'Data and File Structure', 4, 8, 'A'],
+          ['U33A3DBM', 'Database Management System', 4, 9, 'A+'],
+          ['U33C4DMS', 'Discrete Mathematics and Statistical Computation', 4, 9, 'A+'],
+          ['U33D5EES', 'Employability Enhancement Skills', 2, 8, 'A'],
+          ['U33E6SM', 'System Maintenance', 2, 7, 'B+'],
+          ['U33F7BLG', 'Management Lessons from Bhagavadgita', 2, 9, 'A+'],
+        ],
+      },
+    ];
+
+    for (const plan of resultPlans) {
+      if (!plan.academicYearId) continue;
+
+      const resultRes = await client.query(
+        `INSERT INTO exam_results
+           (student_profile_id, academic_year_id, semester, session_label, status, declared_on, extra_credits)
+         VALUES ($1, $2, $3, $4, 'PASS', $5, 0)
+         ON CONFLICT (student_profile_id, academic_year_id, semester, session_label) DO UPDATE
+           SET status = EXCLUDED.status,
+               declared_on = EXCLUDED.declared_on,
+               extra_credits = EXCLUDED.extra_credits,
+               updated_at = NOW()
+         RETURNING id`,
+        [studentProfileId, plan.academicYearId, plan.semester, plan.session, plan.declaredOn]
+      );
+      const examResultId = resultRes.rows[0].id;
+
+      await client.query('DELETE FROM exam_result_courses WHERE exam_result_id = $1', [examResultId]);
+
+      for (const [code, title, credits, gradePoint, grade] of plan.courses) {
+        await client.query(
+          `INSERT INTO exam_result_courses
+             (exam_result_id, subject_id, course_code, course_title, grade_point, grade, credits, credit_points)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            examResultId,
+            subjectIdByCode.get(code) || null,
+            code,
+            title,
+            gradePoint,
+            grade,
+            credits,
+            gradePoint * credits,
+          ]
+        );
+      }
+    }
+
     await client.query(
       `INSERT INTO audit_logs (actor_user_id, actor_role, action, entity_type, entity_id, details)
        VALUES ($1, 'SUPER_ADMIN', 'SEED_COMPLETED', 'system', 'initial', $2::jsonb)`,
       [
         adminRes.rows[0].id,
-        JSON.stringify({ roles: ROLES.length, permissions: PERMISSIONS.length, department: 'MPICS' }),
+        JSON.stringify({
+          roles: ROLES.length,
+          permissions: PERMISSIONS.length,
+          department: 'MPICS',
+          attendance_records: attendanceSeeded,
+          exam_results: resultPlans.length,
+        }),
       ]
     );
 
