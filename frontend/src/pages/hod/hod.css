@@ -1362,15 +1362,9 @@
 
 .hod-dash-grid {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-6);
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-}
-
-@media (min-width: 1180px) {
-  .hod-dash-grid {
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  }
 }
 
 .hod-panel {
@@ -1461,6 +1455,181 @@
   text-underline-offset: 3px;
 }
 
+.hod-carousel-head-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hod-carousel-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.hod-carousel-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.hod-carousel-btn:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
+}
+
+.hod-carousel-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.hod-carousel-wrap {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hod-carousel {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 84%);
+  gap: var(--space-3);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 0 var(--space-2);
+}
+
+@media (min-width: 640px) {
+  .hod-carousel {
+    grid-auto-columns: calc(50% - 6px);
+  }
+}
+
+@media (min-width: 960px) {
+  .hod-carousel {
+    grid-auto-columns: calc(33.333% - 8px);
+  }
+}
+
+@media (min-width: 1200px) {
+  .hod-carousel {
+    grid-auto-columns: calc(25% - 9px);
+  }
+}
+
+.hod-carousel-card {
+  scroll-snap-align: start;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+.hod-carousel-card:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface);
+}
+
+.hod-carousel-card.is-warn {
+  border-color: color-mix(in srgb, var(--warn-fg) 26%, var(--border-subtle));
+}
+
+.hod-carousel-card__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hod-carousel-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background-color: var(--role-accent-soft, var(--accent-soft));
+  color: var(--role-accent, var(--accent));
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hod-carousel-avatar.is-warn {
+  background-color: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.hod-carousel-index {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.hod-carousel-card__body {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.hod-carousel-card__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink-primary);
+}
+
+.hod-carousel-card__detail {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink-secondary);
+}
+
+.hod-carousel-card__foot {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: flex-start;
+}
+
+.hod-carousel-card__foot .hod-text-action {
+  margin-left: 0;
+}
+
+.hod-carousel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hod-carousel-hint {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 639px) {
+  .hod-carousel-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 .hod-clear {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1541,19 +1710,27 @@
 
 .hod-activity {
   display: grid;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .hod-activity__row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon body time'
+    'icon actor time';
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-2);
-  border-radius: var(--radius-control);
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  padding: var(--space-3) 0;
   transition: background-color 140ms var(--ease-out);
 }
 
 .hod-activity__row:hover {
   background-color: color-mix(in srgb, var(--bg-subtle) 42%, transparent);
+  margin-inline: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
 }
 
 .hod-activity__row + .hod-activity__row {
@@ -1561,8 +1738,9 @@
 }
 
 .hod-activity__icon {
-  width: 32px;
-  height: 32px;
+  grid-area: icon;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -1572,37 +1750,67 @@
 }
 
 .hod-activity__body {
-  flex: 1;
+  grid-area: body;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-2);
   min-width: 0;
 }
 
 .hod-activity__title {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 18px;
   color: var(--ink-primary);
+}
+
+.hod-activity__meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.hod-activity__meta {
-  margin: 1px 0 0;
-  font-size: 11.5px;
-  line-height: 16px;
-  color: var(--ink-muted);
+.hod-activity__actor {
+  grid-area: actor;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--ink-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .hod-activity__time {
-  flex-shrink: 0;
-  font-size: 11px;
-  line-height: 15px;
+  grid-area: time;
+  justify-self: end;
+  font-size: 11.5px;
+  line-height: 16px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (min-width: 720px) {
+  .hod-activity__row {
+    grid-template-columns: auto minmax(0, 1.6fr) minmax(150px, 0.9fr) minmax(120px, auto);
+    grid-template-areas: 'icon body actor time';
+    column-gap: var(--space-4);
+  }
+
+  .hod-activity__actor {
+    text-align: left;
+  }
+
+  .hod-activity__time {
+    text-align: right;
+  }
 }
 
 .hod-quick {

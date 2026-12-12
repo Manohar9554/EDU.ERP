@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
 import { loadHodDashboard } from '../../lib/hodApi';
@@ -68,6 +68,28 @@ function actionLabel(action = '') {
     .join(' ');
 }
 
+function entityLabel(entityType = '') {
+  const normalized = String(entityType || '').trim();
+  if (!normalized) return 'Department record';
+  const map = {
+    faculty_score_sheet: 'Score sheet',
+    class_allocation: 'Class allocation',
+    timetable_slot: 'Timetable slot',
+    attendance_session: 'Attendance session',
+    attendance_record: 'Attendance record',
+    material_item: 'Study material',
+    faculty_profile: 'Faculty profile',
+    student_profile: 'Student profile',
+  };
+  if (map[normalized]) return map[normalized];
+  return normalized
+    .split('_')
+    .map((word, index) =>
+      index === 0 ? `${word.charAt(0).toUpperCase()}${word.slice(1)}` : word
+    )
+    .join(' ');
+}
+
 function activityIcon(action = '') {
   if (action.includes('ATTENDANCE')) return 'checkCircle';
   if (action.includes('TIMETABLE')) return 'cal';
@@ -116,6 +138,8 @@ export default function HodDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
+  const [activeIndex, setActiveIndex] = useState(0);
+  const carouselRef = useRef(null);
   const headingId = useId();
 
   const fetchDashboard = useCallback(async () => {
@@ -145,7 +169,60 @@ export default function HodDashboard() {
   const data = state.data || {};
   const department = data.department;
   const stats = data.stats || {};
-  const attention = data.attention || [];
+  const attention = useMemo(() => data.attention || [], [data.attention]);
+
+  const carouselCards = useMemo(
+    () =>
+      attention.map((item, idx) => {
+        const id = String(item.id || '');
+        const isStudent = id.startsWith('student-');
+        const isFaculty = id.startsWith('faculty-');
+        const cleanTitle = isFaculty
+          ? item.title.replace(/\s+has no class allocation$/i, '').trim()
+          : isStudent
+            ? item.title.replace(/\s+is below the attendance threshold$/i, '').trim()
+            : item.title;
+        const initialsText = cleanTitle
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() || '')
+          .join('');
+        return {
+          ...item,
+          index: idx + 1,
+          isStudent,
+          isFaculty,
+          displayTitle: cleanTitle || item.title,
+          initials: initialsText || 'ER',
+          badgeLabel: isStudent ? 'Below 75%' : isFaculty ? 'Unallocated' : 'Notice',
+          actionLabel: isStudent ? 'Review attendance' : isFaculty ? 'Assign subject' : 'Review',
+          targetPath: isStudent ? '/hod/attendance' : isFaculty ? '/hod/assignments' : '/hod/faculty',
+        };
+      }),
+    [attention]
+  );
+
+  const stepCarousel = (dir) => {
+    const track = carouselRef.current;
+    if (!track) return;
+    const firstCard = track.firstElementChild;
+    const cardWidth = firstCard ? firstCard.getBoundingClientRect().width + 12 : 240;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    track.scrollBy({ left: dir * cardWidth, behavior: reduced ? 'auto' : 'smooth' });
+  };
+
+  const handleCarouselScroll = () => {
+    const track = carouselRef.current;
+    if (!track || !track.firstElementChild) return;
+    const cardWidth = track.firstElementChild.getBoundingClientRect().width + 12;
+    if (cardWidth <= 0) return;
+    const idx = Math.min(
+      Math.max(0, Math.round(track.scrollLeft / cardWidth)),
+      Math.max(0, carouselCards.length - 1)
+    );
+    setActiveIndex(idx);
+  };
 
   const meaningfulActivity = useMemo(() => {
     const activityList = data.activity || [];
@@ -315,12 +392,36 @@ export default function HodDashboard() {
                     Items generated from current department data.
                   </p>
                 </div>
-                <span
-                  className={`hod-count ${attentionCount ? 'is-warn' : 'is-safe'}`}
-                  aria-label={`${attentionCount} attention items`}
-                >
-                  {attentionCount}
-                </span>
+                <div className="hod-carousel-head-controls">
+                  {attentionCount > 1 && (
+                    <div className="hod-carousel-nav" aria-label="Carousel navigation">
+                      <button
+                        type="button"
+                        className="hod-carousel-btn"
+                        onClick={() => stepCarousel(-1)}
+                        disabled={activeIndex <= 0}
+                        aria-label="Previous attention card"
+                      >
+                        <Icon name="chevLeft" size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="hod-carousel-btn"
+                        onClick={() => stepCarousel(1)}
+                        disabled={activeIndex >= carouselCards.length - 1}
+                        aria-label="Next attention card"
+                      >
+                        <Icon name="chevRight" size={15} />
+                      </button>
+                    </div>
+                  )}
+                  <span
+                    className={`hod-count ${attentionCount ? 'is-warn' : 'is-safe'}`}
+                    aria-label={`${attentionCount} attention items`}
+                  >
+                    {attentionCount}
+                  </span>
+                </div>
               </div>
 
               {attention.length === 0 ? (
@@ -355,32 +456,61 @@ export default function HodDashboard() {
                   </dl>
                 </div>
               ) : (
-                <div className="hod-list">
-                  {attention.map((item) => {
-                    const isStudent = String(item.id).startsWith('student-');
-                    return (
-                      <div key={item.id} className="hod-item">
-                        <span
-                          className={`hod-item__icon ${item.severity === 'warn' ? 'is-warn' : ''}`}
-                          aria-hidden="true"
-                        >
-                          <Icon name={item.severity === 'warn' ? 'warn' : 'clock'} size={17} />
-                        </span>
-                        <div className="hod-item__body">
-                          <p className="hod-item__title">{item.title}</p>
-                          <p className="hod-item__detail">{item.detail}</p>
+                <div className="hod-carousel-wrap">
+                  <div
+                    ref={carouselRef}
+                    className="hod-carousel"
+                    role="region"
+                    aria-label="Department attention cards"
+                    onScroll={handleCarouselScroll}
+                  >
+                    {carouselCards.map((card) => (
+                      <article
+                        key={card.id}
+                        className={`hod-carousel-card ${card.severity === 'warn' ? 'is-warn' : ''}`}
+                      >
+                        <div className="hod-carousel-card__top">
+                          <span
+                            className={`hod-carousel-avatar ${card.severity === 'warn' ? 'is-warn' : ''}`}
+                            aria-hidden="true"
+                          >
+                            {card.isStudent ? <Icon name="warn" size={15} /> : card.initials}
+                          </span>
+                          <span className={`hod-status ${card.severity === 'warn' ? 'is-warn' : ''}`}>
+                            {card.badgeLabel}
+                          </span>
+                          <span className="hod-carousel-index tabular-nums">
+                            {card.index}/{carouselCards.length}
+                          </span>
                         </div>
-                        <button
-                          type="button"
-                          className="hod-text-action"
-                          onClick={() => navigate(isStudent ? '/hod/attendance' : '/hod/faculty')}
-                        >
-                          Review
-                          <Icon name="chevRight" size={13} />
-                        </button>
-                      </div>
-                    );
-                  })}
+
+                        <div className="hod-carousel-card__body">
+                          <h3 className="hod-carousel-card__title">{card.displayTitle}</h3>
+                          <p className="hod-carousel-card__detail">{card.detail}</p>
+                        </div>
+
+                        <div className="hod-carousel-card__foot">
+                          <button
+                            type="button"
+                            className="hod-text-action"
+                            onClick={() => navigate(card.targetPath)}
+                          >
+                            <span>{card.actionLabel}</span>
+                            <Icon name="chevRight" size={14} />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+
+                  {carouselCards.length > 1 && (
+                    <div className="hod-carousel-foot">
+                      <span className="hod-carousel-hint">
+                        Swipe or use arrows · Showing {Math.min(activeIndex + 1, carouselCards.length)} of{' '}
+                        {carouselCards.length}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -403,20 +533,21 @@ export default function HodDashboard() {
                   icon="clock"
                 />
               ) : (
-                <div className="hod-activity">
+                <div className="hod-activity" role="list">
                   {meaningfulActivity.map((item) => (
-                    <div key={item.id} className="hod-activity__row">
+                    <div key={item.id} className="hod-activity__row" role="listitem">
                       <span className="hod-activity__icon" aria-hidden="true">
                         <Icon name={activityIcon(item.action)} size={16} />
                       </span>
                       <div className="hod-activity__body">
                         <p className="hod-activity__title">{actionLabel(item.action)}</p>
                         <p className="hod-activity__meta">
-                          {item.entityType}
-                          {item.entityId ? ` #${item.entityId}` : ''} · {item.actor}
+                          {entityLabel(item.entityType)}
+                          {item.entityId ? ` #${item.entityId}` : ''}
                         </p>
                       </div>
-                      <time className="hod-activity__time" dateTime={item.createdAt}>
+                      <span className="hod-activity__actor">{item.actor || 'System'}</span>
+                      <time className="hod-activity__time tabular-nums" dateTime={item.createdAt}>
                         {formatDate(item.createdAt)}
                       </time>
                     </div>
