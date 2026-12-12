@@ -381,7 +381,7 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background-color: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
-  box-shadow: 0 -10px 30px -18px rgb(15 16 19 / 0.3);
+  box-shadow: 0 -10px 30px -18px var(--overlay);
 }
 
 .erp-bottom-nav__list {

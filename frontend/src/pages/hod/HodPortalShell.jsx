@@ -17,9 +17,21 @@ export default function HodPortalShell() {
       icon: 'users',
       visible: hasPermission('user:read'),
     },
-    { path: '/hod/assignments', label: 'Assignments', icon: 'layers', visible: hasPermission('allocation:read') },
+    {
+      path: '/hod/assignments',
+      label: 'Assignments',
+      mobileLabel: 'Assign',
+      icon: 'layers',
+      visible: hasPermission('allocation:read'),
+    },
     { path: '/hod/timetable', label: 'Timetable', icon: 'cal', visible: hasPermission('timetable:read') },
-    { path: '/hod/attendance', label: 'Attendance', icon: 'checkCircle', visible: hasPermission('attendance:read') },
+    {
+      path: '/hod/attendance',
+      label: 'Attendance',
+      mobileLabel: 'Attend',
+      icon: 'checkCircle',
+      visible: hasPermission('attendance:read'),
+    },
   ].filter((item) => item.visible);
 
   const isRouteActive = (path) =>

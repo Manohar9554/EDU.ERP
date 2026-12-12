@@ -61,43 +61,43 @@
   --dur-base: 180ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Canvas & surfaces — warm ivory (#F7F4EE), charcoal (#24231F), champagne (#A98959). */
-  --bg-canvas: #F7F4EE;
+  /* Ink & Brass — warm ivory canvas, deep ink accent, brass as a small highlight. */
+  --bg-canvas: #F5F3EE;
   --bg-wash: none;
 
-  --bg-sidebar: #F0EDE6;
+  --bg-sidebar: #EFECE5;
   --bg-surface: #FFFFFF;
   --bg-subtle: #F0EDE6;
   --bg-elevated: #FFFFFF;
 
-  --ink-primary: #24231F;
-  --ink-secondary: #57534B;
-  --ink-muted: #706C63;
+  --ink-primary: #17181C;
+  --ink-secondary: #4C5058;
+  --ink-muted: #6B6F76;
 
-  --border-subtle: #E5E0D7;
+  --border-subtle: #E4E0D8;
   --border-strong: #CFC9BE;
 
-  /* Global brand & CTA accent: warm champagne-bronze (#8A6836) by default (Landing / Login) */
-  --accent: #8A6836;
-  --accent-hover: #73552A;
-  --accent-soft: #F4ECE0;
+  /* Primary actions are deep ink; brass is reserved for small highlights. */
+  --accent: #1E2A44;
+  --accent-hover: #152039;
+  --accent-soft: #ECEFF5;
   --accent-on: #FFFFFF;
-  --brass: #A98959;
-  --brass-strong: #8D7043;
-  --brass-soft: #F5F0E4;
+  --brass: #A8814A;
+  --brass-strong: #8A6836;
+  --brass-soft: #F5EEDF;
   --role-accent: var(--accent);
   --role-accent-soft: var(--accent-soft);
-  --shadow-accent: 0 1px 2px rgb(138 104 54 / 0.22), 0 6px 14px -4px rgb(138 104 54 / 0.28);
+  --shadow-accent: 0 1px 2px rgb(30 42 68 / 0.22), 0 6px 14px -4px rgb(30 42 68 / 0.28);
 
-  /* Inverted charcoal containers (login showcase, HOD summary frame) */
-  --invert-bg: #24231F;
-  --invert-bg-mid: #2C2A25;
-  --invert-bg-deep: #1B1A17;
-  --invert-ink: #F7F4EE;
-  --invert-muted: rgb(247 244 238 / 0.72);
-  --invert-border: rgb(247 244 238 / 0.14);
-  --invert-accent: #A98959;
-  --overlay: rgb(20 19 17 / 0.48);
+  /* Inverted ink containers (login showcase, HOD summary frame) */
+  --invert-bg: #1E2A44;
+  --invert-bg-mid: #283555;
+  --invert-bg-deep: #141C2F;
+  --invert-ink: #F5F3EE;
+  --invert-muted: rgb(245 243 238 / 0.74);
+  --invert-border: rgb(245 243 238 / 0.16);
+  --invert-accent: #D8B57C;
+  --overlay: rgb(15 16 19 / 0.5);
 
   /* Semantic statuses (shared across every module) */
   --safe-fg: #28684C;
@@ -106,7 +106,7 @@
 
   --warn-fg: #87652C;
   --warn-bg: #F5F0E4;
-  --warn-bar: #A98959;
+  --warn-bar: #A8814A;
 
   --bad-fg: #A14E47;
   --bad-bg: #F5EAE8;
@@ -117,97 +117,57 @@
   --info-bg: #E9EDF1;
 
   /* 3-level elevation */
-  --shadow-e1: 0 1px 2px rgb(36 35 31 / 0.04), 0 1px 1px rgb(36 35 31 / 0.03);
-  --shadow-e2: 0 12px 24px -10px rgb(36 35 31 / 0.12), 0 3px 8px rgb(36 35 31 / 0.05);
-  --shadow-e3: 0 24px 48px -16px rgb(36 35 31 / 0.18), 0 8px 18px -8px rgb(36 35 31 / 0.1);
+  --shadow-e1: 0 1px 2px rgb(23 24 28 / 0.05), 0 1px 1px rgb(23 24 28 / 0.03);
+  --shadow-e2: 0 12px 24px -10px rgb(23 24 28 / 0.14), 0 3px 8px rgb(23 24 28 / 0.05);
+  --shadow-e3: 0 24px 48px -16px rgb(23 24 28 / 0.2), 0 8px 18px -8px rgb(23 24 28 / 0.1);
 
-  --focus-ring-color: var(--brass);
+  --focus-ring-color: var(--accent);
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--focus-ring-color);
 
   accent-color: var(--accent);
 }
 
-/* Role-scoped CTA & accent palette (all portals share the luxury-minimal base, each with its APEX identity) */
-[data-role="SUPER_ADMIN"],
-[data-role="ADMIN"] {
-  --accent: #946A52;
-  --accent-hover: #7B5641;
-  --accent-soft: #F4ECE7;
-  --accent-on: #FFFFFF;
-  --shadow-accent: 0 1px 2px rgb(148 106 82 / 0.22), 0 6px 14px -4px rgb(148 106 82 / 0.28);
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-}
-
-[data-role="HOD"] {
-  --accent: #746477;
-  --accent-hover: #5E5061;
-  --accent-soft: #F0ECF1;
-  --accent-on: #FFFFFF;
-  --shadow-accent: 0 1px 2px rgb(116 100 119 / 0.22), 0 6px 14px -4px rgb(116 100 119 / 0.28);
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-}
-
-[data-role="FACULTY"] {
-  --accent: #455D78;
-  --accent-hover: #364A61;
-  --accent-soft: #E9EDF1;
-  --accent-on: #FFFFFF;
-  --shadow-accent: 0 1px 2px rgb(69 93 120 / 0.22), 0 6px 14px -4px rgb(69 93 120 / 0.28);
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-}
-
-[data-role="STUDENT"] {
-  --accent: #526D62;
-  --accent-hover: #41584E;
-  --accent-soft: #EAEFED;
-  --accent-on: #FFFFFF;
-  --shadow-accent: 0 1px 2px rgb(82 109 98 / 0.22), 0 6px 14px -4px rgb(82 109 98 / 0.28);
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-}
+/* One accent system for every role. Role attributes remain for data/behaviour only. */
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]),
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Pure neutral obsidian/graphite surfaces — zero yellow or blue cast */
-  --bg-canvas: #0A0A0A;
+  /* Ink & Brass after dark — deep ink surfaces, brass accent. */
+  --bg-canvas: #0F1013;
   --bg-wash: none;
 
-  --bg-sidebar: #0F0F10;
-  --bg-surface: #141415;
-  --bg-subtle: #1C1C1E;
-  --bg-elevated: #1A1A1C;
+  --bg-sidebar: #141519;
+  --bg-surface: #17181D;
+  --bg-subtle: #1E1F25;
+  --bg-elevated: #1C1D23;
 
-  --ink-primary: #F4F4F5;
-  --ink-secondary: #B4B4B8;
-  --ink-muted: #84848A;
+  --ink-primary: #F5F3EE;
+  --ink-secondary: #B4B6BD;
+  --ink-muted: #858992;
 
-  --border-subtle: #242426;
-  --border-strong: #363639;
+  --border-subtle: #2A2C33;
+  --border-strong: #3C4049;
 
-  --accent: #F4F4F5;
-  --accent-hover: #FFFFFF;
-  --accent-soft: rgb(255 255 255 / 0.1);
-  --accent-on: #0A0A0A;
-  --brass: #D4D4D8;
-  --brass-strong: #A1A1AA;
-  --brass-soft: rgb(255 255 255 / 0.08);
+  --accent: #C9A66B;
+  --accent-hover: #DBB97F;
+  --accent-soft: rgb(201 166 107 / 0.14);
+  --accent-on: #0F1013;
+  --brass: #C9A66B;
+  --brass-strong: #A8814A;
+  --brass-soft: rgb(201 166 107 / 0.12);
   --role-accent: var(--accent);
   --role-accent-soft: var(--accent-soft);
-  --shadow-accent: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 2px 10px rgb(0 0 0 / 0.55);
+  --shadow-accent: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 10px rgb(0 0 0 / 0.45);
 
-  --invert-bg: #141415;
-  --invert-bg-mid: #1A1A1C;
-  --invert-bg-deep: #0A0A0A;
-  --invert-ink: #F4F4F5;
-  --invert-muted: rgb(244 244 245 / 0.68);
-  --invert-border: rgb(244 244 245 / 0.12);
-  --invert-accent: #E4E4E7;
-  --overlay: rgb(0 0 0 / 0.68);
+  --invert-bg: #1B2030;
+  --invert-bg-mid: #232A3A;
+  --invert-bg-deep: #10131C;
+  --invert-ink: #F5F3EE;
+  --invert-muted: rgb(245 243 238 / 0.72);
+  --invert-border: rgb(245 243 238 / 0.14);
+  --invert-accent: #C9A66B;
+  --overlay: rgb(15 16 19 / 0.68);
 
   --safe-fg: #6FCF97;
   --safe-bg: #12241B;
@@ -230,49 +190,8 @@
   --shadow-e2: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 14px 30px -12px rgb(0 0 0 / 0.7);
   --shadow-e3: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 56px -18px rgb(0 0 0 / 0.8);
 
-  --focus-ring-color: var(--accent);
+  --focus-ring-color: var(--brass);
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--focus-ring-color);
-}
-
-[data-theme="dark"][data-role="SUPER_ADMIN"],
-[data-theme="dark"][data-role="ADMIN"] {
-  --accent: #D29B7E;
-  --accent-hover: #DFB097;
-  --accent-soft: rgb(210 155 126 / 0.16);
-  --accent-on: #140E0A;
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-  --invert-accent: var(--accent);
-}
-
-[data-theme="dark"][data-role="HOD"] {
-  --accent: #BBA6C0;
-  --accent-hover: #CAB9CE;
-  --accent-soft: rgb(187 166 192 / 0.16);
-  --accent-on: #120E14;
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-  --invert-accent: var(--accent);
-}
-
-[data-theme="dark"][data-role="FACULTY"] {
-  --accent: #8EA8C4;
-  --accent-hover: #A2B8D0;
-  --accent-soft: rgb(142 168 196 / 0.16);
-  --accent-on: #0D131A;
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-  --invert-accent: var(--accent);
-}
-
-[data-theme="dark"][data-role="STUDENT"] {
-  --accent: #82B8A1;
-  --accent-hover: #96C7B2;
-  --accent-soft: rgb(130 184 161 / 0.16);
-  --accent-on: #0C1511;
-  --role-accent: var(--accent);
-  --role-accent-soft: var(--accent-soft);
-  --invert-accent: var(--accent);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]),

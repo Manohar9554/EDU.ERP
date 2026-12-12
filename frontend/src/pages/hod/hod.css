@@ -1021,25 +1021,34 @@
 }
 
 .hod-table-wrap {
+  max-width: 100%;
+  max-height: 70vh;
+  overflow: auto;
   border-radius: var(--radius-card);
   background-color: var(--bg-surface);
 }
 
 .hod-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
-  background-color: color-mix(in srgb, var(--bg-subtle) 62%, var(--bg-surface));
-  font-size: 10.5px;
+  background-color: var(--bg-subtle);
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   font-weight: 600;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-muted);
   white-space: nowrap;
 }
 
 .hod-table td {
+  height: 48px;
   padding: var(--space-3) var(--space-4);
-  font-size: 13px;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
 }
 
 .hod-table tbody tr {
@@ -1074,7 +1083,7 @@
 
 .hod-modal-backdrop,
 .hod-drawer-backdrop {
-  background-color: rgb(8 14 11 / 0.55);
+  background-color: var(--overlay);
   backdrop-filter: blur(6px);
 }
 
@@ -1436,21 +1445,22 @@
   gap: 5px;
   align-self: center;
   margin-left: auto;
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
   background: var(--accent-soft);
   color: var(--accent);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-label);
   font-weight: 600;
-  line-height: 16px;
+  line-height: var(--text-label-line);
   white-space: nowrap;
   cursor: pointer;
   border-radius: var(--radius-pill);
   transition:
-    background-color 150ms var(--ease-out),
-    border-color 150ms var(--ease-out),
-    color 150ms var(--ease-out);
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .hod-text-action svg {
@@ -1480,8 +1490,8 @@
 }
 
 .hod-carousel-btn {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   display: inline-grid;
   place-items: center;
   border-radius: var(--radius-pill);
@@ -1489,7 +1499,9 @@
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   cursor: pointer;
-  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
 }
 
 .hod-carousel-btn:hover:not(:disabled) {
@@ -1633,13 +1645,6 @@
   font-size: 11.5px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 639px) {
-  .hod-carousel-btn {
-    width: 40px;
-    height: 40px;
-  }
 }
 
 .hod-clear {
@@ -1949,7 +1954,7 @@
   .hod-hero__meter {
     min-width: 190px;
     padding-left: var(--space-6);
-    border-left: 1px solid rgb(255 255 255 / 0.1);
+    border-left: 1px solid var(--invert-border);
   }
 }
 
@@ -1959,7 +1964,32 @@
   }
 
   .hod-hero {
+    gap: var(--space-5);
+    padding: var(--space-5);
     border-radius: var(--radius-card);
+  }
+
+  .hod-hero__title {
+    font-size: var(--text-page);
+    line-height: var(--text-page-line);
+  }
+
+  .hod-hero__copy {
+    font-size: var(--text-body);
+    line-height: var(--text-body-line);
+  }
+
+  .hod-hero__actions .hod-btn {
+    padding-inline: var(--space-3);
+    font-size: var(--text-label);
+  }
+
+  .hod-gauge {
+    width: 108px;
+  }
+
+  .hod-gauge__inner strong {
+    font-size: var(--text-page);
   }
 
   .hod-stat {
@@ -1967,8 +1997,8 @@
   }
 
   .hod-stat__value {
-    font-size: 28px;
-    line-height: 32px;
+    font-size: 32px;
+    line-height: 36px;
   }
 
   .hod-health {
