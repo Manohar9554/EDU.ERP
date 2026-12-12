@@ -24,7 +24,7 @@
 .fac-sub-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-e2);
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border-subtle));
 }
 
 .fac-sub-card__top {
@@ -35,6 +35,12 @@
 }
 
 .fac-sub-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  background-color: var(--accent-soft);
   font-family: var(--font-mono);
   font-size: var(--text-label);
   line-height: var(--text-label-line);
@@ -67,6 +73,27 @@
   font-size: var(--text-label);
   line-height: var(--text-label-line);
   color: var(--ink-secondary);
+}
+
+.fac-sub-foot > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.fac-sub-card:hover .fac-sub-foot > span:last-child {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
 }
 
 .fac-back-link {

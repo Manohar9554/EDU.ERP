@@ -605,7 +605,7 @@
 }
 
 .erp-side-item:hover .erp-side-item__icon {
-  color: var(--ink-primary);
+  color: var(--accent);
 }
 
 .erp-side-item.is-active {
@@ -674,6 +674,7 @@
 .erp-side-avatar {
   width: var(--space-8);
   height: var(--space-8);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: var(--radius-pill);
   background-color: var(--accent-soft);
   color: var(--accent);

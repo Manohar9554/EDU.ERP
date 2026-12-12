@@ -194,19 +194,24 @@
   align-items: center;
   gap: var(--space-2);
   border-radius: var(--radius-control);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  background-color: var(--accent-soft);
+  color: var(--accent);
   font: inherit;
   font-size: var(--text-body);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .mat-dl-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  background-color: var(--accent);
+  color: var(--accent-on);
 }
 
 .mat-dl-btn:disabled {

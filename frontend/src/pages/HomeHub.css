@@ -127,6 +127,7 @@
 .hub-tile__icon {
   width: 44px;
   height: 44px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: var(--radius-control);
   background-color: var(--accent-soft);
   color: var(--accent);
@@ -144,16 +145,26 @@
 }
 
 .hub-tile__arrow {
-  color: var(--ink-muted);
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  color: var(--accent);
   flex-shrink: 0;
-  transition: transform 180ms var(--ease-out);
+  transition:
+    transform 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
 }
 
 .hub-tile:hover .hub-tile__arrow {
-  color: var(--accent);
+  background-color: var(--accent);
+  color: var(--accent-on);
   transform: translateX(2px);
 }
 

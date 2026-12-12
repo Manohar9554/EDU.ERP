@@ -1198,15 +1198,15 @@
 }
 
 .hod-btn--on-dark {
-  border-color: var(--invert-ink);
-  background-color: var(--invert-ink);
-  color: var(--invert-bg);
+  border-color: var(--invert-accent);
+  background-color: var(--invert-accent);
+  color: var(--invert-bg-deep);
   box-shadow: var(--shadow-e1);
 }
 
 .hod-btn--on-dark:hover:not(:disabled) {
-  border-color: var(--invert-accent);
-  background-color: var(--invert-accent);
+  border-color: color-mix(in srgb, var(--invert-accent) 82%, white);
+  background-color: color-mix(in srgb, var(--invert-accent) 86%, white);
   color: var(--invert-bg-deep);
 }
 
@@ -1218,8 +1218,8 @@
 }
 
 .hod-btn--on-dark-ghost:hover:not(:disabled) {
-  border-color: rgb(247 244 238 / 0.36);
-  background-color: rgb(247 244 238 / 0.08);
+  border-color: color-mix(in srgb, var(--invert-ink) 36%, transparent);
+  background-color: color-mix(in srgb, var(--invert-ink) 8%, transparent);
   color: var(--invert-ink);
 }
 
@@ -1240,7 +1240,7 @@
     from -90deg,
     var(--invert-accent) 0%,
     var(--invert-accent) calc(var(--gauge, 0) * 1%),
-    rgb(247 244 238 / 0.14) 0
+    color-mix(in srgb, var(--invert-ink) 14%, transparent) 0
   );
 }
 
@@ -1433,26 +1433,38 @@
 .hod-text-action {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
   align-self: center;
   margin-left: auto;
-  padding: 4px 2px;
-  border: 0;
-  background: transparent;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  background: var(--accent-soft);
   color: var(--accent);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
+  line-height: 16px;
   white-space: nowrap;
   cursor: pointer;
-  border-radius: var(--radius-chip);
-  transition: color 140ms var(--ease-out);
+  border-radius: var(--radius-pill);
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+
+.hod-text-action svg {
+  transition: transform 150ms var(--ease-out);
 }
 
 .hod-text-action:hover {
-  color: var(--accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
+}
+
+.hod-text-action:hover svg {
+  transform: translateX(2px);
 }
 
 .hod-carousel-head-controls {
@@ -1745,8 +1757,21 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-pill);
-  background-color: var(--bg-subtle);
-  color: var(--ink-secondary);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.hod-activity__icon.is-safe {
+  border-color: color-mix(in srgb, var(--safe-fg) 20%, transparent);
+  background-color: var(--safe-bg);
+  color: var(--safe-fg);
+}
+
+.hod-activity__icon.is-warn {
+  border-color: color-mix(in srgb, var(--warn-fg) 22%, transparent);
+  background-color: var(--warn-bg);
+  color: var(--warn-fg);
 }
 
 .hod-activity__body {
@@ -1853,7 +1878,7 @@
 
 .hod-quick__card:hover {
   transform: translateY(-2px);
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border-subtle));
   box-shadow: var(--shadow-e2);
 }
 
@@ -1862,11 +1887,12 @@
 }
 
 .hod-quick__icon {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: var(--radius-control);
   background-color: var(--accent-soft);
   color: var(--accent);
@@ -1894,16 +1920,24 @@
 
 .hod-quick__arrow {
   margin-left: auto;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
-  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  color: var(--accent);
   transition:
     transform 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
     color 180ms var(--ease-out);
 }
 
 .hod-quick__card:hover .hod-quick__arrow {
   transform: translateX(3px);
-  color: var(--accent);
+  background-color: var(--accent);
+  color: var(--accent-on);
 }
 
 @media (min-width: 880px) {

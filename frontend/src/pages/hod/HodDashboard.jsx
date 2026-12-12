@@ -99,6 +99,14 @@ function activityIcon(action = '') {
   return 'shield';
 }
 
+function activityTone(action = '') {
+  if (action.includes('ATTENDANCE') || action.includes('PUBLISH')) return 'is-safe';
+  if (action.includes('OVERRIDE') || action.includes('REOPEN') || action.includes('ALERT')) {
+    return 'is-warn';
+  }
+  return 'is-accent';
+}
+
 function Skeleton() {
   return (
     <div className="erp-page" aria-busy="true" aria-label="Loading HOD dashboard">
@@ -536,7 +544,10 @@ export default function HodDashboard() {
                 <div className="hod-activity" role="list">
                   {meaningfulActivity.map((item) => (
                     <div key={item.id} className="hod-activity__row" role="listitem">
-                      <span className="hod-activity__icon" aria-hidden="true">
+                      <span
+                        className={`hod-activity__icon ${activityTone(item.action)}`}
+                        aria-hidden="true"
+                      >
                         <Icon name={activityIcon(item.action)} size={16} />
                       </span>
                       <div className="hod-activity__body">
