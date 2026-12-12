@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
+import BrandLogo from '../../shared/BrandLogo';
 import ErrorBoundary from '../../shared/ErrorBoundary';
 import Icon from '../../shared/icons';
 import { useColorScheme } from '../../shared/theme';
@@ -58,9 +59,7 @@ export default function FacultyPortalShell() {
           className="erp-mobile-brand"
           aria-label="Go to Faculty Portal"
         >
-          <span className="erp-brand-mark" aria-hidden="true">
-            E
-          </span>
+          <BrandLogo />
           <span className="flex items-baseline gap-2 min-w-0">
             <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
               EDU.ERP
@@ -96,9 +95,7 @@ export default function FacultyPortalShell() {
                 onClick={() => navigate('/faculty/attendance')}
                 className="flex items-center gap-3 border-0 bg-transparent p-0 text-left cursor-pointer min-h-[40px]"
               >
-                <span className="erp-brand-mark" aria-hidden="true">
-                  E
-                </span>
+                <BrandLogo />
                 <span className="grid">
                   <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
                     EDU.ERP

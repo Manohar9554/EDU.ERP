@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
+import BrandLogo from '../shared/BrandLogo';
 import Icon from '../shared/icons';
 import SegmentedControl from '../shared/SegmentedControl';
 import { useColorScheme } from '../shared/theme';
@@ -161,12 +162,10 @@ export default function LandingPage() {
         <div className="lp-wrap">
           <header className="lp-nav">
             <a href="#lp-top" className="lp-brand">
-              <span className="erp-brand-mark" aria-hidden="true">
-                E
-              </span>
+              <BrandLogo />
               <span className="lp-brand-text">
                 <strong>EDU.ERP</strong>
-                <span>MPICS Portal</span>
+                <span>Academic Portal</span>
               </span>
             </a>
 
@@ -217,12 +216,10 @@ export default function LandingPage() {
           <div>
             <div className="lp-mobile-drawer__head">
               <span className="lp-brand">
-                <span className="erp-brand-mark" aria-hidden="true">
-                  E
-                </span>
+                <BrandLogo />
                 <span className="lp-brand-text">
                   <strong>EDU.ERP</strong>
-                  <span>MPICS Portal</span>
+                  <span>Academic Portal</span>
                 </span>
               </span>
               <button
@@ -328,7 +325,7 @@ export default function LandingPage() {
                         ? 'BCA Sem 3 · Attendance, Results & Materials'
                         : previewRole === 'faculty'
                           ? 'Scheduled Periods · QR GPS & Internal Scores'
-                          : 'MPICS Department · Allocations & Timetables'}
+                          : 'Department Console · Allocations & Timetables'}
                     </span>
                   </div>
                   <SegmentedControl
@@ -533,7 +530,7 @@ export default function LandingPage() {
       <footer className="lp-footer">
         <div className="lp-wrap">
           <div className="lp-footer-inner">
-            <span>EDU.ERP · MPICS College Academic Portal</span>
+            <span>EDU.ERP · College Academic Portal</span>
             <div className="lp-footer-links">
               <a href="#modules">Modules</a>
               <a href="#workflow">Workflow</a>

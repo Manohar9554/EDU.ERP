@@ -164,7 +164,7 @@ export default function AdminAcademics() {
                           className="adm-input"
                           value={deptForm.code}
                           onChange={(e) => setDeptForm((f) => ({ ...f, code: e.target.value }))}
-                          placeholder="MPICS"
+                          placeholder="CS"
                           required
                         />
                       </label>

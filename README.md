@@ -1,71 +1,79 @@
 # EDU.ERP
 
-College ERP for MPICS College: a React single-page app backed by a PostgreSQL + Express API with role-based access control (RBAC), user provisioning, academic structure management, and class allocations.
+College ERP academic portal: a React single-page application backed by a PostgreSQL + Express REST API with role-based access control (RBAC), Super Admin provisioning, Head of Department (HOD) workspace, Faculty classroom/lab execution, and Student academic portals.
 
 ## Workspaces
 
 | Workspace | Stack | Status |
 | --- | --- | --- |
-| `frontend/` | React 19, Vite, Tailwind CSS v4, React Router, Recharts, jsPDF | Working SPA |
-| `backend/` | Node.js, Express, PostgreSQL, JWT, RBAC | Working REST API |
+| `frontend/` | React 19, Vite 8, Tailwind CSS v4, React Router 7, Recharts, jsPDF | Working SPA |
+| `backend/` | Node.js, Express 4, PostgreSQL (`pg`), JWT, bcryptjs, Multer, RBAC | Working REST API |
 
 ## Feature Status
 
 | Area | Status |
 | --- | --- |
+| Public Landing Page (`/`) & Login (`/login`) | Done — editorial landing page with live workspace preview, role entry flow, and back navigation |
 | Authentication (JWT access token + rotating HttpOnly refresh cookie) | Done |
-| RBAC: 5 roles, ~40 permissions, admin matrix editor | Done |
-| Admin overview, academics, users, allocations, audit trail | Done |
-| Student portal: hub, attendance, exam results, PDF exports | Done (attendance/results API-backed) |
-| HOD portal | In progress: Dashboard + Faculty Accounts done; other modules being added from the reference guide |
-| Principal / Faculty portals | Placeholder (permissions listed only) |
-| Faculty attendance marking, scores entry, study materials, notices APIs | Not implemented yet |
+| RBAC: 5 roles, granular permission flags, admin matrix editor | Done |
+| Admin Console (`/admin/*`): overview, academics, users, allocations, audit trail | Done |
+| HOD Workspace (`/hod/*`): dashboard KPIs, faculty accounts, class assignments, timetable with clash checks & publish workflow, department attendance monitoring & geofence | Done |
+| Faculty Portal (`/faculty/*`): period-by-period QR (rotating token + GPS geofence, no IP restriction) & manual attendance, Internal Scores (Theory/Practical rules, CSV import/export, `Save Draft` / `Save & Notify` / `Submit`), Study Materials (`multer` upload, unit folders, update/delete) | Done |
+| Student Portal (`/portal`, `/student/*`): Hub, Attendance & QR Check-In, Exam Results & PDF Marksheet, Study Materials (current + previous semesters for backlog revision), Notification Center (Marks single-subject popup, Absent/`< 75%` attendance alerts, Materials redirect) | Done |
+| Principal Portal | Placeholder (`/portal`, permissions defined in RBAC matrix) |
 
 ## Tech Stack
 
-- **Frontend:** React 19, Vite 8, Tailwind CSS v4, React Router 7, Recharts, jsPDF
-- **Backend:** Express 4, PostgreSQL (via `pg`), `bcryptjs`, `jsonwebtoken`
-- **Security:** in-memory access tokens, HttpOnly refresh cookies with rotation, permission middleware, audit logs, login rate limiting
+- **Frontend:** React 19, Vite 8, Tailwind CSS v4, React Router 7, Recharts, jsPDF, `qrcode`
+- **Backend:** Express 4, PostgreSQL (via `pg`), `bcryptjs`, `jsonwebtoken`, `multer`
+- **Security:** in-memory access tokens, HttpOnly refresh cookies with rotation, permission middleware, audit logs inside transactions, login rate limiting
 
 ## Repository Structure
 
 ```text
 EDU.ERP/
 ├── frontend/
-│   ├── .env.example                 # VITE_API_URL template
+│   ├── .env.example                     # VITE_API_URL template
 │   ├── index.html
 │   ├── vite.config.js
 │   └── src/
-│       ├── main.jsx                 # BrowserRouter + AuthProvider
-│       ├── App.jsx                  # Role-based route tree
-│       ├── components/              # ProtectedRoute
-│       ├── context/                 # AuthContext + role helpers
-│       ├── data/                    # Fallback student profile for portal chrome
-│       ├── lib/api.js               # Fetch wrapper, token refresh, session expiry
-│       ├── lib/studentApi.js        # Student profile, overview, attendance, results
+│       ├── main.jsx                     # BrowserRouter + AuthProvider
+│       ├── App.jsx                      # Public + protected role-based route tree
+│       ├── components/                  # ProtectedRoute
+│       ├── context/                     # AuthContext + role helpers
+│       ├── data/                        # Student profile display fallback
+│       ├── lib/
+│       │   ├── api.js                   # Fetch wrapper, token refresh, session expiry
+│       │   ├── hodApi.js                # HOD workspace API client
+│       │   ├── facultyApi.js            # Faculty attendance, scores, materials API client
+│       │   └── studentApi.js            # Student overview, attendance, results, materials, notifications
 │       ├── models/
-│       │   ├── Attendance/          # API-backed attendance dashboard
-│       │   └── ExamResult/          # API-backed results + PDF marksheet
+│       │   ├── Attendance/              # Attendance dashboard + QR Check-In modal
+│       │   ├── ExamResult/              # Exam results dashboard + PDF marksheet
+│       │   ├── Materials/               # Student study materials + backlog revision browser
+│       │   └── Notifications/           # Slide-over Notification Drawer + single-subject popup
 │       ├── pages/
-│       │   ├── LoginPage.jsx
-│       │   ├── RolePortalLanding.jsx
-│       │   ├── HomeHub.jsx
-│       │   ├── hod/                   # HOD dashboard and module shells
-│       │   ├── admin/               # Admin console pages
-│       │   └── student/             # Student portal shell
-│       ├── shared/                  # Icons, theme, select, error boundary
-│       └── modules/registry.js      # Student model registry
+│       │   ├── LandingPage.jsx          # Public marketing & portal preview page
+│       │   ├── LoginPage.jsx            # Theme-matched login screen
+│       │   ├── RolePortalLanding.jsx    # Fallback role overview (Principal)
+│       │   ├── HomeHub.jsx              # Student hub snapshot cards
+│       │   ├── admin/                   # Admin overview, academics, users/RBAC, allocations
+│       │   ├── hod/                     # HOD dashboard, faculty, assignments, timetable, attendance
+│       │   ├── faculty/                 # Faculty QR/manual attendance, scores, materials
+│       │   └── student/                 # Student 248px sidebar + bottom bar shell
+│       ├── shared/                      # Icons, theme, CustomSelect, SegmentedControl, live QR card
+│       └── modules/registry.js          # Student model registry
 ├── backend/
-│   ├── config/                      # DB pool + runtime env validation
-│   ├── controllers/
+│   ├── config/                          # DB pool + runtime env validation
+│   ├── controllers/                     # Auth, Admin, HOD, Faculty, Student, Materials, Notifications
 │   ├── db/
-│   │   ├── migrations/              # 001 RBAC/auth, 002 academic structure, 003 attendance/results, 004 HOD
-│   │   └── seeds/                   # Baseline roles, permissions, demo data
-│   ├── middleware/                  # Auth, RBAC, errors, rate limit, headers
-│   ├── routes/
-│   ├── services/
-│   ├── tests/                       # Node test runner unit tests
-│   ├── utils/                       # Audit + validation helpers
+│   │   ├── migrations/                  # 001–010 SQL migrations
+│   │   └── seeds/                       # Roles, permissions, demo academic structure & users
+│   ├── middleware/                      # Auth, RBAC, uploadMaterial, errors, rate limit, headers
+│   ├── routes/                          # auth, admin, hod, faculty, student
+│   ├── services/                        # Business logic + GPS/QR + notifications + audit trail
+│   ├── tests/                           # Node test runner unit tests (34 tests across 8 suites)
+│   ├── uploads/                         # Uploaded study materials (stored outside git)
 │   ├── .env.example
 │   └── server.js
 ├── .gitignore
@@ -76,13 +84,13 @@ EDU.ERP/
 
 ### 1. Backend
 
-Prerequisites: Node.js 18+ and PostgreSQL 15+ running natively. This project is configured for the native server on port `5434`; Docker is optional.
+Prerequisites: Node.js 18+ and PostgreSQL 15+ running natively. This project is configured for native PostgreSQL on port `5434`; Docker is optional.
 
 ```bash
 cd backend
 cp .env.example .env
 # Set DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5434/edu_erp,
-# PORT, CLIENT_URL, JWT_SECRET, JWT_REFRESH_SECRET, and the SEED_* passwords in .env
+# PORT, CLIENT_URL, JWT_SECRET, JWT_REFRESH_SECRET, and SEED_* passwords in .env
 npm install
 psql -h localhost -p 5434 -U postgres -c "CREATE DATABASE edu_erp;"
 npm run migrate
@@ -94,7 +102,7 @@ If `psql` is not on `PATH`, use your PostgreSQL install's `bin` directory (for e
 
 Health check: `GET http://localhost:5000/api/health`
 
-The API validates required environment variables on startup. In production it refuses weak/default JWT secrets.
+The API validates required environment variables on startup. In production it refuses weak or placeholder JWT secrets.
 
 ### 2. Frontend
 
@@ -109,13 +117,14 @@ The backend `CLIENT_URL` must match the frontend origin for credentialed CORS re
 
 ## Default Seed Accounts
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` from `.env` (example: `Admin@123`) |
-| HOD | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` from `.env` (example: `Hod@1234`) |
-| Student | `student@mpics.edu.in` | `SEED_STUDENT_PASSWORD` from `.env` (example: `Student@123`) |
+| Role | Name | Email | Password (`backend/.env` example) |
+| --- | --- | --- | --- |
+| Super Admin | System Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` (`Admin@123`) |
+| HOD | Savan K Patel (`SKP`) | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` (`Hod@1234`) |
+| Faculty | Neha B Patel (`NBP`) | `nbp@mpics.edu.in` | `SEED_FACULTY_PASSWORD` (`Faculty@123`) |
+| Student | Student Name (`25032211001`) | `student@mpics.edu.in` | `SEED_STUDENT_PASSWORD` (`Student@123`) |
 
-Re-running `npm run seed` restores these demo passwords and the baseline RBAC matrix. The seed reads all three passwords and the database connection from `.env`; there are no hardcoded password fallbacks. The seed refuses to run with `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
+Re-running `npm run seed` restores these demo passwords and the baseline RBAC matrix. The seed reads all passwords and the database connection from `.env` with no hardcoded password fallbacks, and refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
 
 ## Scripts
 
@@ -130,33 +139,33 @@ Re-running `npm run seed` restores these demo passwords and the baseline RBAC ma
 
 - `npm run dev` — start with nodemon on the port from `backend/.env`
 - `npm start` — start the API
-- `npm run migrate` — apply SQL migrations
+- `npm run migrate` — apply SQL migrations (`001`–`010`)
 - `npm run seed` — seed roles, permissions, and demo data
-- `npm test` — run unit tests with the Node test runner
+- `npm test` — run all 34 unit tests across 8 suites with the Node test runner
 
 ## Security Model
 
 - **Access token:** short-lived JWT (default 15 min), kept in memory only — never `localStorage`.
 - **Refresh token:** `HttpOnly` cookie scoped to `/api/auth`, rotated on every refresh and revoked on logout.
-- **RBAC:** every admin route requires an explicit permission flag; every student data route requires both an authenticated student and the matching `*:read_own` permission.
-- **Audit trail:** every create/update/delete and auth event is written to `audit_logs` inside the same transaction.
-- **Rate limiting:** login attempts are limited per IP and per account (in-memory, configurable via `LOGIN_RATE_LIMIT_*`).
-- **Headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS in production.
-- **Session expiry:** if token refresh fails with 401/403, the frontend clears stale auth state and redirects to login.
+- **RBAC:** every protected route enforces both role membership (`requireRole`) and explicit permission flags (`requirePermission`). `SUPER_ADMIN` cannot mark attendance or modify marks.
+- **Audit trail:** every create/update/delete, score notification, material upload, attendance session action, and auth event writes to `audit_logs` inside the database transaction.
+- **QR Attendance checks:** uses rotating HMAC tokens and Haversine GPS latitude/longitude geofencing (no IP restriction, works over mobile data).
+- **Rate limiting & headers:** login rate-limiting per IP/account plus security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS in production).
+- **Session expiry:** if token refresh fails with `401`/`403`, the frontend clears auth state and redirects to `/login`.
 
-Never commit `backend/.env` or `frontend/.env`. Both are ignored; use the provided `.env.example` files.
+Never commit `backend/.env` or `frontend/.env`. Both are git-ignored; use `.env.example`.
 
-## Adding a Frontend Model
+## Adding a Frontend Student Model
 
 1. Create `frontend/src/models/<ModelName>/`.
 2. Register it in `frontend/src/modules/registry.js` with `status: 'ready'` and a lazy-loaded component.
-3. The student hub and sidebar render the model automatically.
+3. `StudentPortalShell` and `HomeHub` render the model automatically.
 
 ## Production Checklist
 
-- Set `NODE_ENV=production`, strong `JWT_SECRET` / `JWT_REFRESH_SECRET`, and the real `DATABASE_URL`.
-- Put the API behind HTTPS; refresh cookies become `Secure` in production.
+- Set `NODE_ENV=production`, strong `JWT_SECRET` / `JWT_REFRESH_SECRET`, and the production `DATABASE_URL`.
+- Put the API behind HTTPS so `Secure` refresh cookies work.
 - Set `TRUST_PROXY` to the number of reverse proxies so rate limiting sees client IPs.
 - Configure the web server to rewrite SPA routes to `frontend/dist/index.html`.
-- Add a shared rate limit at the proxy/gateway if running multiple API instances.
+- Back up `backend/uploads/` alongside PostgreSQL so uploaded study materials persist across deploys.
 - Run `npm run migrate` and `npm test` in CI before deploying.

@@ -198,7 +198,7 @@ export default function AdminUsersRbac() {
                       className="adm-input"
                       value={form.email}
                       onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                      placeholder="svp@mpics.edu.in"
+                      placeholder="faculty@college.edu"
                       required
                     />
                   </label>

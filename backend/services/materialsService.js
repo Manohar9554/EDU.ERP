@@ -4,6 +4,7 @@ const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { MATERIALS_UPLOAD_DIR } = require('../middleware/uploadMaterial');
 const { recordAudit } = require('../utils/audit');
+const { notifyMaterialUploaded } = require('./notificationService');
 
 const VALID_TYPES = new Set(['NOTES', 'LAB', 'SYLLABUS', 'PAPER', 'ASSIGNMENT', 'REFERENCE']);
 
@@ -241,6 +242,18 @@ async function createMaterial(facultyUserId, body, file, ipAddress = null) {
       );
 
       const materialId = insRes.rows[0].id;
+      await notifyMaterialUploaded(client, {
+        actorUserId: facultyUserId,
+        departmentId,
+        programId: subj.program_id,
+        semester: subj.semester,
+        subjectId: subj.id,
+        materialId,
+        title,
+        unitFolder,
+        materialType,
+        fileName: displayFile,
+      });
       await recordAudit(client, {
         actorUserId: facultyUserId,
         actorRole: 'FACULTY',

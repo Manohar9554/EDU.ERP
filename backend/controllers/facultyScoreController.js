@@ -27,6 +27,11 @@ const saveDraft = asyncHandler(async (req, res) => {
   res.json(await facultyScoreService.saveScoreDraft(req.user.id, allocationId, req.body || {}, ipOf(req)));
 });
 
+const saveAndNotify = asyncHandler(async (req, res) => {
+  const allocationId = parseId(req.params.allocationId, 'allocationId');
+  res.json(await facultyScoreService.saveAndNotifyScoreDraft(req.user.id, allocationId, req.body || {}, ipOf(req)));
+});
+
 const submitScores = asyncHandler(async (req, res) => {
   const allocationId = parseId(req.params.allocationId, 'allocationId');
   res.json(await facultyScoreService.submitScoreSheet(req.user.id, allocationId, req.body || {}, ipOf(req)));
@@ -41,6 +46,7 @@ module.exports = {
   listSubjects,
   getScoreSheet,
   saveDraft,
+  saveAndNotify,
   submitScores,
   reopenScores,
 };

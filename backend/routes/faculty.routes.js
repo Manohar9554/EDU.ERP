@@ -19,6 +19,7 @@ router.put('/attendance/sessions/:id/manual', requirePermission('attendance:mark
 router.get('/scores/subjects', requirePermission('scores:manage'), facultyScoreController.listSubjects);
 router.get('/scores/:allocationId', requirePermission('scores:manage'), facultyScoreController.getScoreSheet);
 router.put('/scores/:allocationId/draft', requirePermission('scores:manage'), facultyScoreController.saveDraft);
+router.post('/scores/:allocationId/notify', requirePermission('scores:manage'), facultyScoreController.saveAndNotify);
 router.post('/scores/:allocationId/submit', requirePermission('scores:manage'), facultyScoreController.submitScores);
 router.post('/scores/:allocationId/reopen', requirePermission('scores:manage'), facultyScoreController.reopenScores);
 

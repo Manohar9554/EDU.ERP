@@ -2,14 +2,14 @@
   "name": "edu-erp-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "MPICS College ERP Backend API (Express + PostgreSQL + RBAC)",
+  "description": "College ERP Backend API (Express + PostgreSQL + RBAC)",
   "main": "server.js",
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
     "migrate": "node db/migrate.js",
     "seed": "node db/seeds/seed.js",
-    "test": "node --test tests/rateLimit.test.js tests/env.test.js tests/rbac.test.js tests/student.test.js tests/hod.test.js tests/facultyScore.test.js tests/materials.test.js"
+    "test": "node --test tests/rateLimit.test.js tests/env.test.js tests/rbac.test.js tests/student.test.js tests/hod.test.js tests/facultyScore.test.js tests/materials.test.js tests/notifications.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -282,17 +282,20 @@
 }
 
 .erp-brand-mark {
-  width: 32px;
-  height: 32px;
+  width: var(--brand-size, 32px);
+  height: var(--brand-size, 32px);
   border-radius: var(--radius-chip);
   background-color: var(--accent);
   color: var(--accent-on);
   box-shadow: var(--shadow-accent);
-  font-size: 15px;
-  font-weight: 700;
-  display: grid;
+  display: inline-grid;
   place-items: center;
   flex-shrink: 0;
+  line-height: 0;
+}
+
+.erp-brand-mark svg {
+  display: block;
 }
 
 .erp-sidebar__nav {

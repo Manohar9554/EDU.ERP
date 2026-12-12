@@ -5,10 +5,12 @@ import { STUDENT_PROFILE } from '../../data/studentProfile';
 import { MODELS, getModelById } from '../../modules/registry';
 import { loadStudentProfile } from '../../lib/studentApi';
 import HomeHub from '../HomeHub';
+import BrandLogo from '../../shared/BrandLogo';
 import ErrorBoundary from '../../shared/ErrorBoundary';
 import Icon from '../../shared/icons';
 import ModulePlaceholder from '../../shared/ModulePlaceholder';
 import { useColorScheme } from '../../shared/theme';
+import NotificationCenter from '../../models/Notifications/NotificationCenter';
 import '../../App.css';
 
 function readActiveModelId(pathname = '') {
@@ -35,6 +37,8 @@ export default function StudentPortalShell() {
   const location = useLocation();
   const [activeId, setActiveId] = useState(() => readActiveModelId(location.pathname));
   const [profile, setProfile] = useState(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const { user, logout } = useAuth();
   const { resolved: theme, toggle: toggleTheme } = useColorScheme();
   const navigate = useNavigate();
@@ -123,9 +127,7 @@ export default function StudentPortalShell() {
           className="erp-mobile-brand"
           aria-label="Go to Student Workspace Hub"
         >
-          <span className="erp-brand-mark" aria-hidden="true">
-            E
-          </span>
+          <BrandLogo />
           <span className="flex items-baseline gap-2 min-w-0">
             <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
               EDU.ERP
@@ -137,6 +139,17 @@ export default function StudentPortalShell() {
         </button>
 
         <div className="flex items-center gap-2">
+          <div className="ntf-mobile-wrap">
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              aria-label={`Notifications (${unreadCount} unread)`}
+              className="erp-mobile-theme"
+            >
+              <Icon name="bell" size={16} />
+            </button>
+            {unreadCount > 0 && <span className="ntf-mobile-dot" aria-hidden="true" />}
+          </div>
           <button
             type="button"
             onClick={toggleTheme}
@@ -167,9 +180,7 @@ export default function StudentPortalShell() {
                 onClick={goHome}
                 className="flex items-center gap-3 border-0 bg-transparent p-0 text-left cursor-pointer min-h-[40px]"
               >
-                <span className="erp-brand-mark" aria-hidden="true">
-                  E
-                </span>
+                <BrandLogo />
                 <span className="grid">
                   <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
                     EDU.ERP
@@ -194,6 +205,17 @@ export default function StudentPortalShell() {
                     <Icon name="grid" size={18} />
                   </span>
                   <span>Hub</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(true)}
+                  className="erp-side-item"
+                >
+                  <span className="erp-side-item__icon">
+                    <Icon name="bell" size={18} />
+                  </span>
+                  <span>Notifications</span>
+                  {unreadCount > 0 && <span className="ntf-nav-badge">{unreadCount}</span>}
                 </button>
               </div>
 
@@ -314,6 +336,13 @@ export default function StudentPortalShell() {
           })}
         </ul>
       </nav>
+
+      <NotificationCenter
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        onOpenModel={openModel}
+        onUnreadChange={setUnreadCount}
+      />
     </div>
   );
 }

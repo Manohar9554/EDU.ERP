@@ -269,13 +269,26 @@ async function seed() {
       [adminName, adminEmail, adminHash, roleIds.SUPER_ADMIN]
     );
 
-    // Seed baseline AMPICS department, academic years, programs, divisions, and demo Student/HOD accounts.
-    const deptRes = await client.query(
-      `INSERT INTO departments (code, name)
-       VALUES ('MPICS', 'Acharya Motibhai Patel Institute of Computer Studies (AMPICS)')
-       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
-       RETURNING id`
-    );
+    // Seed baseline Computer Studies department, academic years, programs, divisions, and demo Student/HOD accounts.
+    const existingCsDept = await client.query(`SELECT id FROM departments WHERE code = 'CS' LIMIT 1`);
+    const existingLegacyDept = await client.query(`SELECT id FROM departments WHERE code = 'MPICS' LIMIT 1`);
+    let deptRes;
+    if (existingCsDept.rowCount === 0 && existingLegacyDept.rowCount > 0) {
+      deptRes = await client.query(
+        `UPDATE departments
+         SET code = 'CS', name = 'Department of Computer Studies'
+         WHERE id = $1
+         RETURNING id`,
+        [existingLegacyDept.rows[0].id]
+      );
+    } else {
+      deptRes = await client.query(
+        `INSERT INTO departments (code, name)
+         VALUES ('CS', 'Department of Computer Studies')
+         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
+         RETURNING id`
+      );
+    }
     const deptId = deptRes.rows[0].id;
 
     await client.query(
@@ -648,7 +661,7 @@ async function seed() {
         JSON.stringify({
           roles: ROLES.length,
           permissions: PERMISSIONS.length,
-          department: 'MPICS',
+          department: 'CS',
           attendance_records: attendanceSeeded,
           exam_results: resultPlans.length,
         }),

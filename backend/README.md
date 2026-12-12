@@ -1,98 +1,74 @@
-# EDU.ERP Backend (MPICS College ERP API)
+# EDU.ERP Backend (College ERP API)
 
-Node.js + Express + PostgreSQL REST API for authentication, RBAC, academic structure, class allocations, Admin provisioning workflows, and the student attendance/results portal.
+Node.js + Express + PostgreSQL REST API for authentication, RBAC, academic structure, class allocations, HOD workspace, Faculty classroom/lab execution, Student portal data, study material uploads, and student notifications.
 
 ## Prerequisites
 
 - Node.js LTS (v18+)
-- PostgreSQL 15+ installed and running natively on this PC (tested with PostgreSQL 19 on port `5434`)
-- `psql` on `PATH`. If it is not, use the full path to your PostgreSQL `bin` directory (on this PC: `C:\Program Files\PostgreSQL\19\bin\psql.exe`) or add it to `PATH`.
+- PostgreSQL 15+ installed and running natively (tested with PostgreSQL 19 on port `5434`)
+- `psql` on `PATH` (or full path such as `C:\Program Files\PostgreSQL\19\bin\psql.exe`)
 
 ## Setup & Start
 
 Native PostgreSQL is the primary setup for this project. Docker is optional.
 
-1. Create the database (skip this if it already exists):
+1. Create the database (skip if it already exists):
    ```bash
    psql -h localhost -p 5434 -U postgres -c "CREATE DATABASE edu_erp;"
    ```
-   You will be prompted for the native `postgres` password. Do not commit it.
-
-2. Copy the environment template and set the native connection string:
+2. Copy `.env.example` to `.env` and fill in your local PostgreSQL connection string and secrets:
    ```bash
    cp .env.example .env
    ```
-   Edit `.env` and set your real password:
-   ```env
-   DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5434/edu_erp
-   ```
-   Set `PORT`, `CLIENT_URL`, `JWT_SECRET`, and `JWT_REFRESH_SECRET` in the same file. The API has no hardcoded port, database, or password fallbacks; all runtime values come from `.env`.
-   Generate secrets with:
+   Required keys include `PORT`, `CLIENT_URL`, `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `SEED_*_PASSWORD`. Generate secrets with:
    ```bash
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-
-3. Install dependencies:
+3. Install dependencies, run migrations, and seed demo data:
    ```bash
    npm install
-   ```
-
-4. Apply migrations and seed the database:
-   ```bash
    npm run migrate
    npm run seed
    ```
-
-5. Start the API server:
+4. Start the API server:
    ```bash
    npm run dev          # development (port from PORT in .env, nodemon)
    npm start            # production
    ```
 
-Health check: `GET /api/health` — reports API and database status.
-
-The API reads the entire database connection from `DATABASE_URL`; no host, port, database name, or password is hardcoded in the application code.
+Health check: `GET /api/health` — reports API and PostgreSQL connection status.
 
 ### Optional: Docker PostgreSQL
 
-If you prefer Docker, publish the container's PostgreSQL port and point `DATABASE_URL` at it. For example, a container publishing `5433`:
-
-```env
-DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5433/edu_erp
-```
-
-Use only a container you own. This project does not create, remove, or prune Docker resources, and you should never run destructive Docker commands against shared containers.
+If you use your own PostgreSQL container, point `DATABASE_URL` in `.env` at its published port (for example `5433`). Never commit `.env`.
 
 ## Scripts
 
 - `npm run dev` — nodemon development server
 - `npm start` — production server
-- `npm run migrate` — apply SQL migrations from `db/migrations`
-- `npm run seed` — upsert baseline roles, permissions, department, programs, demo users, attendance, and exam results
-- `npm test` — run unit tests with the Node test runner
+- `npm run migrate` — apply SQL migrations (`001`–`010`) from `db/migrations/`
+- `npm run seed` — upsert roles, permissions, baseline academic data, demo accounts, timetable, scores, attendance, and results
+- `npm test` — run unit tests (`tests/*.test.js`, 34 passing tests)
 
 ## Default Seed Accounts
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` from `.env` (example: `Admin@123`) |
-| HOD (SKP) | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` from `.env` (example: `Hod@1234`) |
-| Demo Student | `student@mpics.edu.in` | `SEED_STUDENT_PASSWORD` from `.env` (example: `Student@123`) |
+| Role | Name | Email | Password env key (`backend/.env`) |
+| --- | --- | --- | --- |
+| Super Admin | System Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` (example: `Admin@123`) |
+| HOD | Savan K Patel (`SKP`) | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` (example: `Hod@1234`) |
+| Faculty | Neha B Patel (`NBP`) | `nbp@mpics.edu.in` | `SEED_FACULTY_PASSWORD` (example: `Faculty@123`) |
+| Student | Student Name (`25032211001`) | `student@mpics.edu.in` | `SEED_STUDENT_PASSWORD` (example: `Student@123`) |
 
-The seed is authoritative for demo credentials: re-running it resets these passwords, restores the role/permission matrix, and keeps the seeded academic structure, attendance records, and exam results. The three seed passwords and the database connection are read from `.env`; there are no password or connection fallbacks in code. It refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is explicitly set.
+Re-running `npm run seed` restores these passwords and the baseline RBAC matrix. The seed script refuses to run with `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
 
 ## Security Model
 
-- **Access token:** JWT (default 15 min) sent as `Authorization: Bearer`. The frontend keeps it in memory only.
+- **Access token:** short-lived JWT (`Authorization: Bearer`), held in memory only by the frontend.
 - **Refresh token:** `HttpOnly` cookie `mpics_refresh_token` scoped to `/api/auth`, rotated on every refresh, hashed in `refresh_tokens`, and revoked on logout.
-- **Passwords:** bcrypt hashes; unknown-email responses use a dummy compare to reduce timing-based account enumeration.
-- **RBAC:** every `/api/admin` route requires a valid token plus an explicit permission flag. Student routes require a valid token, the `STUDENT` role for profile/overview, and `attendance:read_own` / `scores:read_own` for personal data. Permission lists are resolved fresh from PostgreSQL on each request.
-- **Audit trail:** every create, update, delete, login, and logout writes to `audit_logs`, inside the same transaction as the change.
-- **Rate limiting:** `POST /api/auth/login` is limited per IP and per IP+email. Defaults: 10 attempts per account and 100 per IP per 15 minutes. Configure with `LOGIN_RATE_LIMIT_WINDOW_MINUTES`, `LOGIN_RATE_LIMIT_MAX`, and `LOGIN_RATE_LIMIT_IP_MAX`.
-- **Security headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; HSTS in production.
-- **Config validation:** required environment variables (including `PORT`, `CLIENT_URL`, and `DATABASE_URL`) are checked at startup. Production refuses weak or placeholder JWT secrets.
-
-Rate-limit buckets are in-memory and per process. When running multiple API instances, also enforce a shared limit at the reverse proxy or gateway.
+- **Passwords:** bcrypt hashes with dummy compare on unknown emails.
+- **RBAC:** permissions are resolved fresh from PostgreSQL on each request via `requireRole` and `requirePermission`.
+- **Audit trail:** mutations and auth events write rows to `audit_logs` within the same transaction.
+- **Rate limiting & headers:** brute-force protection on `POST /api/auth/login` (`LOGIN_RATE_LIMIT_*`) plus security headers and HSTS in production.
 
 ## Environment Variables
 
@@ -102,15 +78,13 @@ Rate-limit buckets are in-memory and per process. When running multiple API inst
 | `NODE_ENV` | `development` / `production` |
 | `CLIENT_URL` | Allowed CORS origin (required; set in `.env`) |
 | `TRUST_PROXY` | Number of reverse proxies in front of Express (default `0`) |
-| `DATABASE_URL` | Full PostgreSQL connection string, e.g. `postgresql://postgres:YOUR_PASSWORD@localhost:5434/edu_erp` |
+| `DATABASE_URL` | Full PostgreSQL connection string |
 | `JWT_SECRET` | Access-token signing secret |
 | `JWT_REFRESH_SECRET` | Refresh-token signing secret |
 | `ACCESS_TOKEN_TTL` | Access-token lifetime (default `15m`) |
 | `REFRESH_TOKEN_TTL_DAYS` | Refresh-token lifetime (default `7`) |
 | `LOGIN_RATE_LIMIT_*` | Login brute-force limits |
-| `SEED_ADMIN_*` | Initial Super Admin credentials for seeding |
-| `SEED_HOD_PASSWORD` | HOD demo password written by `npm run seed` |
-| `SEED_STUDENT_PASSWORD` | Student demo password written by `npm run seed` |
+| `SEED_ADMIN_*`, `SEED_HOD_PASSWORD`, `SEED_FACULTY_PASSWORD`, `SEED_STUDENT_PASSWORD` | Demo seed credentials |
 
 ## Consistent Error Shape
 
@@ -125,59 +99,66 @@ All `4xx`/`5xx` errors return:
 }
 ```
 
-`429` responses also include a `Retry-After` header and `details.retryAfterSeconds`.
-
 ## API Reference
 
 ### Auth (`/api/auth`)
-
-- `POST /api/auth/login` — Body: `{ email, password }`. Returns `{ accessToken, user }` and sets the `HttpOnly` refresh cookie.
-- `POST /api/auth/refresh` — Reads the refresh cookie, rotates the DB token, and returns `{ accessToken, user }`.
+- `POST /api/auth/login` — Body: `{ email, password }`. Returns `{ accessToken, user }` and sets the refresh cookie.
+- `POST /api/auth/refresh` — Rotates the refresh token cookie and returns a fresh `{ accessToken, user }`.
 - `POST /api/auth/logout` — Revokes the refresh token and clears the cookie.
-- `GET /api/auth/me` — Bearer token required. Returns `{ user }` with resolved `permissions[]`.
+- `GET /api/auth/me` — Bearer token required. Returns `{ user }` with `permissions[]`.
 
-### HOD (`/api/hod`, Bearer token required)
-
-All HOD routes require the `HOD` role. They resolve the signed-in HOD's department and scope queries to it.
-
-- `GET /api/hod/dashboard` (`analytics:hod:read`) — Department KPIs, needs-attention items, and recent audit activity.
-- `GET /api/hod/faculty` (`user:read`) — Searchable Faculty/HOD directory scoped to the signed-in HOD's department. Optional query: `q`. Includes profile fields and allocation workload.
-- `POST /api/hod/faculty` (`user:create`) — Create an active/inactive **FACULTY** account in the HOD's department. Required: `name`, `email`, `password`, `shortCode`. Optional: `designation`, `maxWeeklyHours`, `phone`, `isActive`. Passwords are bcrypt-hashed.
-- `PUT /api/hod/faculty/:id` (`user:update`) — Update name, email, short code, designation, weekly capacity, phone, active status, and optionally reset password. Optional password reset requires at least 6 characters. Scope is restricted to faculty in the HOD's department. **Role changes are not permitted.**
-- All Faculty Accounts create/update actions write `audit_logs`. No delete endpoint is added in this module.
-
-### Student (`/api/student`, Bearer token required)
-
-- `GET /api/student/profile` (`STUDENT` role) — Roll number, program, department, semester, division, teaching group, and academic year.
-- `GET /api/student/overview` (`STUDENT` role) — Hub summary: current-semester attendance percentage and latest declared result.
-- `GET /api/student/attendance` (`attendance:read_own`) — Day-wise attendance records plus semester start year and term.
-- `GET /api/student/results` (`scores:read_own`) — Filter options, subject-wise grades, SGPA/CGPA, and semester progression. Optional query: `year`, `semester`, `session`.
-
-### Admin (`/api/admin`, Bearer access token + permission flag required)
-
-- `GET /api/admin/overview` (`admin:overview:read`) — Entity counts, active academic year, recent `audit_logs`.
-- `GET /api/admin/roles` (`rbac:read`), `GET /api/admin/permissions` (`rbac:read`), `PUT /api/admin/roles/:id/permissions` (`rbac:manage`)
+### Admin (`/api/admin`, `SUPER_ADMIN` / permission flags)
+- `GET /api/admin/overview` (`admin:overview:read`)
+- `GET /api/admin/roles`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:id/permissions` (`rbac:*`)
 - `GET/POST/PUT/DELETE /api/admin/departments` (`department:*`)
 - `GET/POST/PUT/DELETE /api/admin/academic-years` (`academic_year:*`)
 - `GET/POST/PUT/DELETE /api/admin/programs` (`program:*`)
-- `GET/POST/DELETE /api/admin/divisions` (`division:read/create/delete`), `POST/DELETE /api/admin/teaching-groups` (`division:create/delete`)
+- `GET/POST/DELETE /api/admin/divisions` (`division:*`), `POST/DELETE /api/admin/teaching-groups` (`division:*`)
 - `GET/POST/PUT/DELETE /api/admin/subjects` (`subject:*`)
 - `GET/POST/PUT/DELETE /api/admin/users` (`user:*`)
 - `GET/POST/PUT/DELETE /api/admin/allocations` (`allocation:*`)
 - `GET /api/admin/audit-logs` (`audit:read`)
 
-## Database
+### HOD (`/api/hod`, `HOD` role, scoped to HOD's department)
+- `GET /api/hod/dashboard` (`analytics:hod:read`) — Department KPIs, needs-attention alerts, recent activity.
+- `GET/POST/PUT /api/hod/faculty` (`user:read/create/update`) — Searchable department faculty directory, add/edit accounts, password reset (no role changes).
+- `GET /api/hod/assignments/meta`, `GET/POST/PUT/DELETE /api/hod/assignments` (`allocation:*`) — Cascading assignment flow with weekly workload limit checks.
+- `GET/POST/PUT/DELETE /api/hod/timetable`, `POST /api/hod/timetable/publish` (`timetable:*`) — Draft/published weekly slots with faculty, room, and division clash detection.
+- `GET /api/hod/attendance/overview` (`attendance:read`), `PUT /api/hod/attendance/geofence` (`attendance:mark`), `POST /api/hod/attendance/sessions`, `GET /api/hod/attendance/sessions/:id`, `POST /api/hod/attendance/sessions/:id/close`, `PUT /api/hod/attendance/sessions/:id/manual` — Department attendance oversight, `< 75%` defaulters, geofence configuration, and overrides.
 
-- `db/migrations/001_rbac_and_auth.sql` — roles, permissions, role_permissions, users, refresh_tokens, audit_logs.
-- `db/migrations/002_academic_structure.sql` — departments, academic_years, programs, divisions, teaching_groups, subjects, faculty_profiles, student_profiles, class_allocations.
-- `db/migrations/003_attendance_and_results.sql` — attendance_records, exam_results, exam_result_courses.
-- `db/seeds/seed.js` — baseline RBAC matrix, MPICS department, academic years, BCA programs/divisions/subjects, HOD and demo student, plus Semester 1–3 results and Semester 3 attendance.
+### Faculty (`/api/faculty`, `FACULTY` role)
+- `GET /api/faculty/attendance/workspace` (`attendance:mark`) — Scheduled timetable periods + assigned allocations + GPS geofence settings.
+- `POST /api/faculty/attendance/sessions`, `GET /api/faculty/attendance/sessions/:id`, `POST /api/faculty/attendance/sessions/:id/close`, `PUT /api/faculty/attendance/sessions/:id/manual` (`attendance:mark`) — Period-by-period QR (GPS latitude/longitude, no IP restriction) and manual roll-call attendance. Manual `A` triggers student absence/low-attendance alerts.
+- `GET /api/faculty/scores/subjects`, `GET /api/faculty/scores/:allocationId` (`scores:manage`) — Assigned subjects, student roster, and current attendance slab marks.
+- `PUT /api/faculty/scores/:allocationId/draft` (`scores:manage`) — Save draft silently (no student notification).
+- `POST /api/faculty/scores/:allocationId/notify` (`scores:manage`) — Save draft and send `MARKS` notifications for entered/changed components.
+- `POST /api/faculty/scores/:allocationId/submit`, `POST /api/faculty/scores/:allocationId/reopen` (`scores:manage`) — Lock sheet + notify students, or reopen for edits.
+- `GET /api/faculty/materials` (`drive:read`), `POST/PUT/DELETE /api/faculty/materials` (`drive:manage`), `GET /api/faculty/materials/:id/download` (`drive:read`) — Study material upload (`multer`), unit organization, updates (sends `MATERIAL` notifications on upload).
+
+### Student (`/api/student`, Bearer token required)
+- `GET /api/student/overview`, `GET /api/student/profile` (`STUDENT` role)
+- `GET /api/student/attendance` (`attendance:read_own`), `POST /api/student/attendance/qr-scan` (`STUDENT` + `attendance:read_own`) — Personal attendance analytics and GPS-verified QR check-in.
+- `GET /api/student/results` (`scores:read_own`) — Semester grades, SGPA/CGPA, and progression chart data.
+- `GET /api/student/materials`, `GET /api/student/materials/:id/download` (`drive:read`) — Browse and download materials across current and previous semesters.
+- `GET /api/student/notifications`, `GET /api/student/notifications/:id/detail`, `POST /api/student/notifications/:id/read`, `POST /api/student/notifications/read-all` (`STUDENT` + `notice:read`) — Filtered notification feed with focused single-subject marks detail popup, attendance alerts (`A` / `< 75%`), and direct Materials redirect.
+
+## Database Migrations (`db/migrations/`)
+
+- `001_rbac_and_auth.sql` — `roles`, `permissions`, `role_permissions`, `users`, `refresh_tokens`, `audit_logs`
+- `002_academic_structure.sql` — `departments`, `academic_years`, `programs`, `divisions`, `teaching_groups`, `subjects`, `faculty_profiles`, `student_profiles`, `class_allocations`
+- `003_attendance_and_results.sql` — `attendance_records`, `exam_results`, `exam_result_courses`
+- `004_hod_workspace.sql` — HOD permission grants
+- `005_qr_manual_attendance.sql` — department geofence settings, `attendance_sessions`, `attendance_session_scans`
+- `006_hod_timetable.sql` — `timetable_slots`, timetable permissions
+- `007_timetable_linked_attendance.sql` — period-linked attendance sessions (`timetable_slot_id`)
+- `008_faculty_internal_scores.sql` — `faculty_score_sheets`, `faculty_score_entries`
+- `009_study_materials.sql` — `study_materials`
+- `010_student_notifications.sql` — `student_notifications`
 
 ## Production Checklist
 
 - Set `NODE_ENV=production` and strong JWT secrets (startup rejects weak values).
 - Serve the API behind HTTPS so `Secure` refresh cookies work.
 - Set `TRUST_PROXY` correctly for accurate client IPs.
-- Use a managed PostgreSQL instance with backups.
-- Add a shared rate limit at the proxy if running more than one API process.
+- Use a managed PostgreSQL instance with backups and persist `backend/uploads/`.
 - Run `npm run migrate` and `npm test` in CI before deploying.

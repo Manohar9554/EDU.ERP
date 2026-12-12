@@ -1,0 +1,384 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  loadStudentNotificationDetail,
+  loadStudentNotifications,
+  markAllStudentNotificationsRead,
+} from '../../lib/studentApi';
+import SegmentedControl from '../../shared/SegmentedControl';
+import Icon from '../../shared/icons';
+import './notifications.css';
+
+const FILTER_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'MARKS', label: 'Marks' },
+  { value: 'ATTENDANCE', label: 'Attendance' },
+  { value: 'MATERIAL', label: 'Materials' },
+];
+
+const CATEGORY_ICON = {
+  MARKS: 'trophy',
+  ATTENDANCE: 'alert',
+  MATERIAL: 'book',
+};
+
+function formatTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export default function NotificationCenter({
+  open,
+  onClose,
+  onOpenModel,
+  onUnreadChange,
+}) {
+  const [category, setCategory] = useState('all');
+  const [listState, setListState] = useState({ status: 'idle', notifications: [], unreadCount: 0, error: '' });
+  const [detailState, setDetailState] = useState({ status: 'idle', payload: null, error: '' });
+  const [markingAll, setMarkingAll] = useState(false);
+
+  const fetchNotifications = useCallback(
+    async (cat = category) => {
+      setListState((s) => ({ ...s, status: s.notifications.length ? s.status : 'loading', error: '' }));
+      try {
+        const res = await loadStudentNotifications(cat);
+        const list = res.notifications || [];
+        const unread = Number(res.unreadCount || 0);
+        setListState({ status: 'ready', notifications: list, unreadCount: unread, error: '' });
+        if (onUnreadChange) onUnreadChange(unread);
+      } catch (err) {
+        setListState((s) => ({
+          ...s,
+          status: 'error',
+          error: err.message || 'Unable to load notifications.',
+        }));
+      }
+    },
+    [category, onUnreadChange]
+  );
+
+  // Fetch initial unread badge count on mount, and reload list whenever drawer opens or filter changes
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      fetchNotifications(category);
+    });
+  }, [category, fetchNotifications, open]);
+
+  const handleMarkAllRead = async () => {
+    setMarkingAll(true);
+    try {
+      await markAllStudentNotificationsRead();
+      await fetchNotifications(category);
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const handleOpenNotification = async (item) => {
+    // Materials redirect straight to the Materials module after marking read
+    if (item.category === 'MATERIAL') {
+      try {
+        await loadStudentNotificationDetail(item.id);
+      } catch {
+        // Still navigate cleanly even if read mark fails transiently
+      }
+      await fetchNotifications(category);
+      onClose();
+      if (onOpenModel) onOpenModel('materials');
+      return;
+    }
+
+    setDetailState({ status: 'loading', payload: null, error: '' });
+    try {
+      const payload = await loadStudentNotificationDetail(item.id);
+      setDetailState({ status: 'ready', payload, error: '' });
+      fetchNotifications(category);
+    } catch (err) {
+      setDetailState({
+        status: 'error',
+        payload: null,
+        error: err.message || 'Unable to load notification detail.',
+      });
+    }
+  };
+
+  const detailPayload = detailState.payload;
+  const detailData = detailPayload?.detail;
+  const detailCategory = detailPayload?.notification?.category;
+
+  return (
+    <>
+      {open && (
+        <div
+          className="ntf-drawer-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ntf-drawer-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <aside className="ntf-drawer">
+            <div className="ntf-drawer__head">
+              <div>
+                <h2 className="erp-card-title" id="ntf-drawer-title">
+                  Notifications
+                </h2>
+                <span className="text-[12px] text-[var(--ink-muted)] tabular-nums">
+                  {listState.unreadCount} unread
+                </span>
+              </div>
+              <div className="ntf-drawer__actions">
+                <button
+                  type="button"
+                  className="ntf-text-btn"
+                  disabled={markingAll || listState.unreadCount === 0}
+                  onClick={handleMarkAllRead}
+                >
+                  {markingAll ? 'Clearing…' : 'Mark all read'}
+                </button>
+                <button type="button" className="ntf-close-btn" onClick={onClose} aria-label="Close notifications">
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+            </div>
+
+            <SegmentedControl
+              label="Notification filter"
+              value={category}
+              options={FILTER_OPTIONS}
+              onChange={setCategory}
+            />
+
+            <div className="ntf-list">
+              {listState.status === 'loading' && (
+                <div className="grid gap-2">
+                  <div className="erp-skel h-20" />
+                  <div className="erp-skel h-20" />
+                </div>
+              )}
+
+              {listState.status === 'error' && (
+                <div className="ntf-empty" role="alert">
+                  <span>{listState.error}</span>
+                  <button type="button" className="ntf-btn-ghost" onClick={() => fetchNotifications(category)}>
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {listState.status === 'ready' && listState.notifications.length === 0 && (
+                <div className="ntf-empty">
+                  <strong>No notifications yet</strong>
+                  <span>
+                    Published subject marks, absent / under 75% attendance alerts, and new study materials will appear here.
+                  </span>
+                </div>
+              )}
+
+              {listState.status === 'ready' &&
+                listState.notifications.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`ntf-item ${item.isRead ? '' : 'is-unread'}`}
+                    onClick={() => handleOpenNotification(item)}
+                  >
+                    <div className="ntf-item__top">
+                      <span className="ntf-item__tag">
+                        <Icon name={CATEGORY_ICON[item.category] || 'bell'} size={13} />
+                        <span>{item.subjectCode || item.category}</span>
+                      </span>
+                      {!item.isRead && <span className="ntf-unread-dot" aria-label="Unread" />}
+                    </div>
+                    <p className="ntf-item__title">{item.title}</p>
+                    <p className="ntf-item__msg">{item.message}</p>
+                    <div className="ntf-item__meta">
+                      <span>{item.actorName ? `By ${item.actorName}` : 'System'}</span>
+                      <span>{formatTime(item.createdAt)}</span>
+                    </div>
+                  </button>
+                ))}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Single-Subject Popup Modal (Marks or Attendance Alert) */}
+      {detailState.status !== 'idle' && (
+        <div
+          className="ntf-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ntf-detail-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDetailState({ status: 'idle', payload: null, error: '' });
+          }}
+        >
+          <div className="ntf-modal">
+            {detailState.status === 'loading' && (
+              <div className="grid gap-3">
+                <div className="erp-skel h-8 w-52" />
+                <div className="erp-skel h-32" />
+              </div>
+            )}
+
+            {detailState.status === 'error' && (
+              <div className="ntf-empty" role="alert">
+                <span>{detailState.error}</span>
+                <button
+                  type="button"
+                  className="ntf-btn-ghost"
+                  onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                >
+                  Close
+                </button>
+              </div>
+            )}
+
+            {detailState.status === 'ready' && detailCategory === 'MARKS' && detailData && (
+              <>
+                <div className="ntf-modal__head">
+                  <div>
+                    <span className="ntf-modal__code">{detailData.subjectCode}</span>
+                    <h2 className="erp-card-title" id="ntf-detail-title">
+                      {detailData.subjectName}
+                    </h2>
+                    <p className="ntf-modal__sub">
+                      Sem {detailData.semester} · {detailData.subjectType === 'practical' ? 'Practical' : `Theory (${detailData.subjectTotal})`}
+                      {detailData.facultyName ? ` · Faculty: ${detailData.facultyName}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="ntf-close-btn"
+                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                    aria-label="Close popup"
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+
+                <div className="ntf-highlight-box">
+                  <span>{detailPayload.notification.title}</span>
+                  <span className={`ntf-badge ${detailData.sheetStatus === 'SUBMITTED' ? 'is-safe' : 'is-warn'}`}>
+                    {detailData.sheetStatus === 'SUBMITTED' ? 'Submitted' : 'Published Draft'}
+                  </span>
+                </div>
+
+                <div className="ntf-comp-grid">
+                  {detailData.fields.map((f) => {
+                    const val = detailData.marks?.[f.k];
+                    const isChanged = (detailData.changedComponents || []).includes(f.k);
+                    return (
+                      <div key={f.k} className={`ntf-comp-card ${isChanged ? 'is-changed' : ''}`}>
+                        <span>{f.label}</span>
+                        <strong>{val !== undefined && val !== '' ? val : '–'}</strong>
+                        <small>out of {f.max}</small>
+                      </div>
+                    );
+                  })}
+                  <div className="ntf-comp-card">
+                    <span>Best Internal</span>
+                    <strong>{detailData.calc.best}</strong>
+                    <small>out of 20</small>
+                  </div>
+                  <div className="ntf-comp-card">
+                    <span>Attendance ({detailData.attPct}%)</span>
+                    <strong>{detailData.calc.am}</strong>
+                    <small>out of 5</small>
+                  </div>
+                </div>
+
+                <div className="ntf-total-bar">
+                  <div className="ntf-total-bar__label">
+                    <strong>Current Internal Total</strong>
+                    <span>Only marks for {detailData.subjectCode} are shown here</span>
+                  </div>
+                  <span className="ntf-total-bar__val tabular-nums">
+                    {detailData.calc.total} / {detailData.calc.internalMax}
+                  </span>
+                </div>
+
+                <div className="ntf-modal__foot">
+                  <button
+                    type="button"
+                    className="ntf-btn-primary"
+                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                  >
+                    Close
+                  </button>
+                </div>
+              </>
+            )}
+
+            {detailState.status === 'ready' && detailCategory === 'ATTENDANCE' && detailData && (
+              <>
+                <div className="ntf-modal__head">
+                  <div>
+                    <span className="ntf-modal__code">{detailData.subjectCode}</span>
+                    <h2 className="erp-card-title" id="ntf-detail-title">
+                      {detailData.subjectName}
+                    </h2>
+                    <p className="ntf-modal__sub">
+                      Attendance alert{detailData.sessionDate ? ` · ${detailData.sessionDate}` : ''}
+                      {detailData.facultyName ? ` · Marked by ${detailData.facultyName}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="ntf-close-btn"
+                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                    aria-label="Close popup"
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+
+                <div className="ntf-total-bar">
+                  <div className="ntf-total-bar__label">
+                    <strong>Course Attendance</strong>
+                    <span className="tabular-nums">
+                      {detailData.present} / {detailData.total} classes attended (75% required)
+                    </span>
+                  </div>
+                  <span className={`ntf-badge ${detailData.belowThreshold ? 'is-bad' : 'is-warn'} tabular-nums`}>
+                    {detailData.coursePercent}% {detailData.belowThreshold ? '· Below 75%' : '· Absent'}
+                  </span>
+                </div>
+
+                <div className="ntf-modal__foot">
+                  <button
+                    type="button"
+                    className="ntf-btn-ghost"
+                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="ntf-btn-primary"
+                    onClick={() => {
+                      setDetailState({ status: 'idle', payload: null, error: '' });
+                      onClose();
+                      if (onOpenModel) onOpenModel('attendance');
+                    }}
+                  >
+                    Open Attendance
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

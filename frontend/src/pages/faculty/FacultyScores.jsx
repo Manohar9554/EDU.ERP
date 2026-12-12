@@ -3,6 +3,7 @@ import {
   loadFacultyScoreSheet,
   loadFacultyScoreSubjects,
   reopenFacultyScoreSheet,
+  saveAndNotifyFacultyScores,
   saveFacultyScoreDraft,
   submitFacultyScoreSheet,
 } from '../../lib/facultyApi';
@@ -259,9 +260,37 @@ export default function FacultyScores() {
       });
       hydrateSheet(updated);
       fetchSubjects();
-      setBanner({ tone: 'safe', text: 'Draft saved.' });
+      setBanner({ tone: 'safe', text: 'Draft saved silently (students not notified yet).' });
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Unable to save draft.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveAndNotify = async () => {
+    if (!subject || isLocked) return;
+    if (stats.bad > 0) {
+      setBanner({ tone: 'bad', text: 'Fix the invalid red cells before notifying students.' });
+      return;
+    }
+    setSaving(true);
+    setBanner(null);
+    try {
+      const updated = await saveAndNotifyFacultyScores(subject.allocationId, {
+        type: subjectType,
+        total: effectiveTotal,
+        entries: buildEntriesPayload(),
+      });
+      hydrateSheet(updated);
+      fetchSubjects();
+      const count = updated.notifiedCount || 0;
+      setBanner({
+        tone: 'safe',
+        text: count > 0 ? `Saved and notified ${count} student(s) about updated marks.` : 'Saved draft (no new mark changes to notify).',
+      });
+    } catch (err) {
+      setBanner({ tone: 'bad', text: err.message || 'Unable to save and notify.' });
     } finally {
       setSaving(false);
     }
@@ -681,6 +710,10 @@ export default function FacultyScores() {
           <>
             <button type="button" className="hod-btn hod-btn--ghost" disabled={saving} onClick={handleSaveDraft}>
               {saving ? 'Saving…' : 'Save Draft'}
+            </button>
+            <button type="button" className="hod-btn hod-btn--ghost" disabled={saving} onClick={handleSaveAndNotify}>
+              <Icon name="bell" size={15} />
+              <span>Save &amp; Notify</span>
             </button>
             <button type="button" className="hod-btn hod-btn--primary" disabled={saving} onClick={handleSubmit}>
               {confirmBlankSubmit ? 'Yes, submit' : 'Submit'}

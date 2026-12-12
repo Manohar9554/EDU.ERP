@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
+const { notifyMarksForSheet } = require('./notificationService');
 
 const ATTENDANCE_SLABS = [
   [90, 5],
@@ -281,6 +282,28 @@ async function upsertScoreSheetAndEntries(client, facultyUserId, allocationId, b
   const submittedAt = nextStatus === 'SUBMITTED' ? new Date().toISOString() : null;
   const submittedBy = nextStatus === 'SUBMITTED' ? facultyUserId : null;
 
+  // Capture existing marks before overwriting so we only notify on newly added or changed components.
+  const previousMarksMap = new Map();
+  if (alloc.sheet_id) {
+    const prevRes = await client.query(
+      `SELECT student_profile_id, assignment_mark, viva_mark, journal_mark,
+              practical_mark, mcq_mark, int1_mark, int2_mark
+       FROM faculty_score_entries WHERE sheet_id = $1`,
+      [alloc.sheet_id]
+    );
+    for (const row of prevRes.rows) {
+      previousMarksMap.set(row.student_profile_id, {
+        assignment: row.assignment_mark || '',
+        viva: row.viva_mark || '',
+        journal: row.journal_mark || '',
+        practical: row.practical_mark || '',
+        mcq: row.mcq_mark || '',
+        int1: row.int1_mark || '',
+        int2: row.int2_mark || '',
+      });
+    }
+  }
+
   const sheetRes = await client.query(
     `INSERT INTO faculty_score_sheets
        (department_id, allocation_id, academic_year_id, subject_id, division_id, teaching_group_id,
@@ -342,7 +365,15 @@ async function upsertScoreSheetAndEntries(client, facultyUserId, allocationId, b
     );
   }
 
-  return { alloc, sheetId, subjectType, subjectTotal, entryCount: normalizedEntries.length };
+  return {
+    alloc,
+    sheetId,
+    subjectType,
+    subjectTotal,
+    entryCount: normalizedEntries.length,
+    normalizedEntries,
+    previousMarksMap,
+  };
 }
 
 async function saveScoreDraft(facultyUserId, allocationId, body, ipAddress = null) {
@@ -367,9 +398,57 @@ async function saveScoreDraft(facultyUserId, allocationId, body, ipAddress = nul
   return getScoreSheetDetail(facultyUserId, allocationId);
 }
 
+async function saveAndNotifyScoreDraft(facultyUserId, allocationId, body, ipAddress = null) {
+  let notifiedCount = 0;
+  await db.withTransaction(async (client) => {
+    const res = await upsertScoreSheetAndEntries(client, facultyUserId, allocationId, body, 'DRAFT');
+    notifiedCount = await notifyMarksForSheet(client, {
+      actorUserId: facultyUserId,
+      alloc: res.alloc,
+      sheetId: res.sheetId,
+      subjectType: res.subjectType,
+      subjectTotal: res.subjectTotal,
+      nextStatus: 'DRAFT',
+      previousMarksMap: res.previousMarksMap,
+      entries: res.normalizedEntries,
+      notifyMode: 'SAVE_NOTIFY',
+    });
+    await recordAudit(client, {
+      actorUserId: facultyUserId,
+      actorRole: 'FACULTY',
+      action: 'SCORES_DRAFT_NOTIFIED',
+      entityType: 'faculty_score_sheet',
+      entityId: res.sheetId,
+      details: {
+        departmentId: res.alloc.department_id,
+        allocationId,
+        subjectType: res.subjectType,
+        subjectTotal: res.subjectTotal,
+        entryCount: res.entryCount,
+        notifiedCount,
+      },
+      ipAddress,
+    });
+  });
+  const detail = await getScoreSheetDetail(facultyUserId, allocationId);
+  return { ...detail, notifiedCount };
+}
+
 async function submitScoreSheet(facultyUserId, allocationId, body, ipAddress = null) {
+  let notifiedCount = 0;
   await db.withTransaction(async (client) => {
     const res = await upsertScoreSheetAndEntries(client, facultyUserId, allocationId, body, 'SUBMITTED');
+    notifiedCount = await notifyMarksForSheet(client, {
+      actorUserId: facultyUserId,
+      alloc: res.alloc,
+      sheetId: res.sheetId,
+      subjectType: res.subjectType,
+      subjectTotal: res.subjectTotal,
+      nextStatus: 'SUBMITTED',
+      previousMarksMap: res.previousMarksMap,
+      entries: res.normalizedEntries,
+      notifyMode: 'SUBMIT',
+    });
     await recordAudit(client, {
       actorUserId: facultyUserId,
       actorRole: 'FACULTY',
@@ -382,11 +461,13 @@ async function submitScoreSheet(facultyUserId, allocationId, body, ipAddress = n
         subjectType: res.subjectType,
         subjectTotal: res.subjectTotal,
         entryCount: res.entryCount,
+        notifiedCount,
       },
       ipAddress,
     });
   });
-  return getScoreSheetDetail(facultyUserId, allocationId);
+  const detail = await getScoreSheetDetail(facultyUserId, allocationId);
+  return { ...detail, notifiedCount };
 }
 
 async function reopenScoreSheet(facultyUserId, allocationId, ipAddress = null) {
@@ -427,6 +508,7 @@ module.exports = {
   listAssignedScoreSubjects,
   getScoreSheetDetail,
   saveScoreDraft,
+  saveAndNotifyScoreDraft,
   submitScoreSheet,
   reopenScoreSheet,
 };

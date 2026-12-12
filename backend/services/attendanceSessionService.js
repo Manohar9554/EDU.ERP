@@ -3,6 +3,7 @@ const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
 const { resolveDepartmentId } = require('./hodFacultyService');
+const { notifyAttendanceAlertIfNeeded } = require('./notificationService');
 
 const EARTH_RADIUS_METERS = 6371000;
 const VALID_STATUSES = new Set(['P', 'A', 'NA']);
@@ -797,6 +798,15 @@ async function closeSessionForScope(scope, sessionId, { markUnscannedAbsent = fa
              SET status = EXCLUDED.status, marked_by = EXCLUDED.marked_by`,
           [s.student_profile_id, session.subject_id, dateStr, scope.actorUserId]
         );
+        await notifyAttendanceAlertIfNeeded(client, {
+          actorUserId: scope.actorUserId,
+          departmentId: session.department_id,
+          sessionId,
+          subjectId: session.subject_id,
+          studentProfileId: s.student_profile_id,
+          status: 'A',
+          sessionDate: dateStr,
+        });
         autoAbsentCount += 1;
       }
     }
@@ -887,6 +897,15 @@ async function saveManualAttendanceForScope(scope, sessionId, records, ipAddress
            SET status = EXCLUDED.status, marked_by = EXCLUDED.marked_by`,
         [studentProfileId, session.subject_id, dateStr, status, scope.actorUserId]
       );
+      await notifyAttendanceAlertIfNeeded(client, {
+        actorUserId: scope.actorUserId,
+        departmentId: session.department_id,
+        sessionId,
+        subjectId: session.subject_id,
+        studentProfileId,
+        status,
+        sessionDate: dateStr,
+      });
     }
 
     await recordAudit(client, {

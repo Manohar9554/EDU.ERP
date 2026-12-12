@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
+import BrandLogo from '../shared/BrandLogo';
 import Icon from '../shared/icons';
 import { useColorScheme } from '../shared/theme';
 import './LoginPage.css';
@@ -73,15 +74,13 @@ export default function LoginPage() {
     <div className="login-page" data-theme={theme}>
       <header className="login-topbar">
         <Link to="/" className="flex items-center gap-3 no-underline">
-          <span className="erp-brand-mark" aria-hidden="true">
-            E
-          </span>
+          <BrandLogo />
           <div className="grid">
             <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
               EDU.ERP
             </span>
             <span className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
-              MPICS College Portal
+              Academic Portal
             </span>
           </div>
         </Link>
@@ -134,7 +133,7 @@ export default function LoginPage() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@mpics.edu.in"
+                placeholder="name@college.edu"
                 className="login-input"
                 required
               />

@@ -46,3 +46,16 @@ export function loadStudentMaterials(filters = {}) {
 export function downloadStudentMaterial(id, fileName) {
   return apiDownload(`/api/student/materials/${id}/download`, fileName);
 }
+
+export function loadStudentNotifications(category = 'all') {
+  const query = category && category !== 'all' ? `?category=${encodeURIComponent(category)}` : '';
+  return apiFetch(`/api/student/notifications${query}`);
+}
+
+export function loadStudentNotificationDetail(id) {
+  return apiFetch(`/api/student/notifications/${id}/detail`);
+}
+
+export function markAllStudentNotificationsRead() {
+  return apiFetch('/api/student/notifications/read-all', { method: 'POST', body: {} });
+}
