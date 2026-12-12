@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   activeFieldsFor,
+  buildMarksSignature,
   calcSubjectBreakdown,
   formatMarksNotificationTitle,
   detectChangedComponentsForStudent,
@@ -40,4 +41,13 @@ test('calcSubjectBreakdown computes single-subject internal total accurately', (
   assert.equal(calc.am, 4);
   assert.equal(calc.internalMax, 50);
   assert.equal(calc.total, 43);
+});
+
+test('buildMarksSignature is deterministic and sensitive to component value edits', () => {
+  const keys = activeFieldsFor('theory', 50).map((f) => f.k);
+  const sigA = buildMarksSignature({ assignment: '5', viva: '5', int1: '5' }, keys);
+  const sigB = buildMarksSignature({ assignment: '5', viva: '5', int1: '5', mcq: '' }, keys);
+  const sigC = buildMarksSignature({ assignment: '4', viva: '5', int1: '5' }, keys);
+  assert.equal(sigA, sigB);
+  assert.notEqual(sigA, sigC);
 });

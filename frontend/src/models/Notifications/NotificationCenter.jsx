@@ -70,8 +70,10 @@ export default function NotificationCenter({
   });
 
   const fetchNotifications = useCallback(
-    async (cat = category) => {
-      setListState((s) => ({ ...s, status: s.notifications.length ? s.status : 'loading', error: '' }));
+    async (cat = category, { silent = false } = {}) => {
+      if (!silent) {
+        setListState((s) => ({ ...s, status: s.notifications.length ? s.status : 'loading', error: '' }));
+      }
       try {
         const res = await loadStudentNotifications(cat);
         const list = res.notifications || [];
@@ -79,21 +81,33 @@ export default function NotificationCenter({
         setListState({ status: 'ready', notifications: list, unreadCount: unread, error: '' });
         if (onUnreadChange) onUnreadChange(unread);
       } catch (err) {
-        setListState((s) => ({
-          ...s,
-          status: 'error',
-          error: err.message || 'Unable to load notifications.',
-        }));
+        if (!silent) {
+          setListState((s) => ({
+            ...s,
+            status: 'error',
+            error: err.message || 'Unable to load notifications.',
+          }));
+        }
       }
     },
     [category, onUnreadChange]
   );
 
-  // Fetch initial unread badge count on mount, and reload list whenever drawer opens or filter changes
+  // Fetch initial unread badge count on mount, reload when drawer opens/changes,
+  // and poll quietly every 15s + window focus so new marks appear immediately.
   useEffect(() => {
     Promise.resolve().then(() => {
       fetchNotifications(category);
     });
+    const timer = setInterval(() => {
+      fetchNotifications(category, { silent: true });
+    }, 15000);
+    const handleFocus = () => fetchNotifications(category, { silent: true });
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [category, fetchNotifications, open]);
 
   const handleMarkAllRead = async () => {

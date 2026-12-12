@@ -78,6 +78,11 @@ function formatMarksNotificationTitle(changedKeys, isFinalSubmit = false) {
   return `${labels[0]}, ${labels[1]} & ${labels.length - 2} more ${verb}`;
 }
 
+/** Builds deterministic signature of filled component marks for a sheet. */
+function buildMarksSignature(marks = {}, fieldKeys = []) {
+  return JSON.stringify(fieldKeys.map((k) => [k, String(marks[k] ?? '').trim()]));
+}
+
 /** Detects which component marks were newly entered or modified for one student. */
 function detectChangedComponentsForStudent(prevMarks = {}, nextMarks = {}, fieldKeys = []) {
   const changed = [];
@@ -102,15 +107,31 @@ async function notifyMarksForSheet(
   const isFinal = notifyMode === 'SUBMIT';
   let created = 0;
 
+  // Compare against the last sent MARKS notification too so Save Draft -> Save & Notify
+  // always delivers unnotified draft marks to students.
+  const latestNotifRes = await client.query(
+    `SELECT DISTINCT ON (student_profile_id)
+            student_profile_id,
+            payload->>'marksSignature' AS marks_signature
+     FROM student_notifications
+     WHERE allocation_id = $1 AND category = 'MARKS'
+     ORDER BY student_profile_id, created_at DESC, id DESC`,
+    [alloc.allocation_id]
+  );
+  const lastSigMap = new Map(latestNotifRes.rows.map((r) => [r.student_profile_id, r.marks_signature || null]));
+
   for (const entry of entries) {
+    const filledKeys = fieldKeys.filter((k) => String(entry.cleanMarks[k] ?? '').trim() !== '');
+    if (filledKeys.length === 0) continue;
+
+    const currentSig = buildMarksSignature(entry.cleanMarks, fieldKeys);
     const prevMarks = previousMarksMap.get(entry.studentProfileId) || {};
     let changedKeys = detectChangedComponentsForStudent(prevMarks, entry.cleanMarks, fieldKeys);
 
     if (changedKeys.length === 0) {
-      if (!isFinal) continue;
-      // On final Submit, notify with all filled components if the sheet wasn't already submitted
-      changedKeys = fieldKeys.filter((k) => String(entry.cleanMarks[k] ?? '').trim() !== '');
-      if (changedKeys.length === 0) continue;
+      const alreadyNotifiedSameMarks = !isFinal && lastSigMap.get(entry.studentProfileId) === currentSig;
+      if (alreadyNotifiedSameMarks) continue;
+      changedKeys = filledKeys;
     }
 
     const title = formatMarksNotificationTitle(changedKeys, isFinal);
@@ -138,6 +159,7 @@ async function notifyMarksForSheet(
           sheetStatus: nextStatus,
           changedComponents: changedKeys,
           highlightedComponent: highlightedKey,
+          marksSignature: currentSig,
         }),
         actorUserId,
       ]
@@ -486,6 +508,7 @@ async function getStudentNotificationDetail(userId, notificationId) {
 module.exports = {
   COMPONENT_LABELS,
   activeFieldsFor,
+  buildMarksSignature,
   calcSubjectBreakdown,
   formatMarksNotificationTitle,
   detectChangedComponentsForStudent,

@@ -3,15 +3,8 @@ import { Link } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
 import BrandLogo from '../shared/BrandLogo';
 import Icon from '../shared/icons';
-import SegmentedControl from '../shared/SegmentedControl';
 import { useColorScheme } from '../shared/theme';
 import './LandingPage.css';
-
-const ROLE_TABS = [
-  { value: 'student', label: 'Student' },
-  { value: 'faculty', label: 'Faculty' },
-  { value: 'hod', label: 'HOD' },
-];
 
 const TAGLINE_WORDS =
   'Built for the daily rhythm of a real college. Attendance takes seconds in class, internal marks move cleanly from draft to lock, and previous semester study materials stay ready for revision.'.split(
@@ -115,7 +108,6 @@ function useInViewOnce(threshold = 0.2) {
 export default function LandingPage() {
   const { status, user } = useAuth();
   const { resolved: theme, toggle: toggleTheme } = useColorScheme();
-  const [previewRole, setPreviewRole] = useState('student');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState(0);
 
@@ -303,114 +295,6 @@ export default function LandingPage() {
                     <span>Explore modules</span>
                   </a>
                 </div>
-
-                <p className="lp-proof-note">
-                  Role scoped workspaces for Student, Faculty, HOD, and Super Admin backed by PostgreSQL audit logs.
-                </p>
-              </div>
-
-              {/* Interactive Live UI Preview Frame */}
-              <div className="lp-preview-shell" aria-label="Portal workspace preview">
-                <div className="lp-preview-head">
-                  <div className="lp-preview-title">
-                    <strong>
-                      {previewRole === 'student'
-                        ? 'Student Portal Snapshot'
-                        : previewRole === 'faculty'
-                          ? 'Faculty Period Console'
-                          : 'HOD Department Monitor'}
-                    </strong>
-                    <span>
-                      {previewRole === 'student'
-                        ? 'BCA Sem 3 · Attendance, Results & Materials'
-                        : previewRole === 'faculty'
-                          ? 'Scheduled Periods · QR GPS & Internal Scores'
-                          : 'Department Console · Allocations & Timetables'}
-                    </span>
-                  </div>
-                  <SegmentedControl
-                    label="Preview role"
-                    value={previewRole}
-                    options={ROLE_TABS}
-                    onChange={setPreviewRole}
-                  />
-                </div>
-
-                {previewRole === 'student' && (
-                  <div className="lp-preview-grid">
-                    <div className="lp-preview-panel">
-                      <div className="lp-preview-panel__row">
-                        <span className="lp-metric-big is-safe">80%</span>
-                        <span className="lp-pill is-safe">Safe · Above 75%</span>
-                      </div>
-                      <div className="lp-bar-track" aria-hidden="true">
-                        <span className="lp-bar-fill" style={{ width: '80%' }} />
-                        <span className="lp-bar-tick" />
-                      </div>
-                      <span className="lp-proof-note">
-                        Semester 3 course tracking with live 75% marker and mobile QR check in.
-                      </span>
-                    </div>
-                    <div className="lp-preview-cols">
-                      <div className="lp-mini-stat">
-                        <span>Current SGPA</span>
-                        <strong>8.55</strong>
-                      </div>
-                      <div className="lp-mini-stat">
-                        <span>Materials Access</span>
-                        <strong>Sem 1–3</strong>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {previewRole === 'faculty' && (
-                  <div className="lp-preview-grid">
-                    <div className="lp-preview-panel">
-                      <div className="lp-preview-panel__row">
-                        <strong>U33A1OOP · Div III-A</strong>
-                        <span className="lp-pill is-accent">GPS 150m · 15s QR</span>
-                      </div>
-                      <span className="lp-proof-note">
-                        Period 09:00–10:00 · Room L1 · Rotating token with single device lock and no Wi-Fi IP check.
-                      </span>
-                    </div>
-                    <div className="lp-preview-cols">
-                      <div className="lp-mini-stat">
-                        <span>Internal Formula</span>
-                        <strong>Best of 2 + Att</strong>
-                      </div>
-                      <div className="lp-mini-stat">
-                        <span>Study Drive</span>
-                        <strong>By Unit Folder</strong>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {previewRole === 'hod' && (
-                  <div className="lp-preview-grid">
-                    <div className="lp-preview-panel">
-                      <div className="lp-preview-panel__row">
-                        <strong>Weekly Timetable Grid</strong>
-                        <span className="lp-pill is-safe">0 Clashes</span>
-                      </div>
-                      <span className="lp-proof-note">
-                        Monitors faculty weekly hours, room bookings, parallel lab batches, and under 75% defaulters.
-                      </span>
-                    </div>
-                    <div className="lp-preview-cols">
-                      <div className="lp-mini-stat">
-                        <span>Weekly Hour Cap</span>
-                        <strong>18 hrs</strong>
-                      </div>
-                      <div className="lp-mini-stat">
-                        <span>Audit Trail</span>
-                        <strong>Every Action</strong>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           </div>

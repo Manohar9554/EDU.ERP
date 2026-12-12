@@ -13,13 +13,95 @@ College ERP academic portal built with React 19, Vite, Express, and PostgreSQL. 
 
 | Area | Status | Details |
 | --- | --- | --- |
-| Public Landing (`/`) & Sign In (`/login`) | Done | Editorial landing page, role preview switcher, back navigation, and login via institutional email **or** student enrollment number |
+| Public Landing (`/`) & Sign In (`/login`) | Done | Editorial landing page, back navigation, and login via institutional email **or** student enrollment number |
 | Authentication & Security | Done | In-memory JWT access tokens, rotating `HttpOnly` refresh cookies, per-IP & per-account rate limiting, security headers, transactional `audit_logs` |
 | RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN`, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Admin RBAC matrix editor, academics, users, allocations, audit logs |
 | HOD Workspace (`/hod/*`) | Done | Department KPIs, faculty accounts & workload limits, cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence |
 | Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans), Manual roll call, Internal Scores (`Theory`/`Practical` slab math, CSV import/export, `Save Draft` / `Save & Notify` / `Submit`), Study Materials (`multer` upload, unit folders, edit/delete) |
 | Student Portal (`/portal`, `/student/*`) | Done | Hub snapshot cards, Attendance (Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (SGPA/CGPA, comparison, PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect) |
 | Principal Portal | Placeholder | Defined in RBAC matrix (`analytics:principal:read`, `approval:hod_requests`); renders `/portal` summary |
+
+## How the System Works
+
+### 1. System Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients["Client Devices"]
+    Desktop["Laptop Browser (Admin / HOD / Faculty / Student)"]
+    Mobile["Mobile Browser (HTTPS Camera + GPS QR Scan)"]
+  end
+
+  subgraph Frontend["Frontend (React 19 + Vite 8)"]
+    SPA["Role-Based SPA (/admin, /hod, /faculty, /student)"]
+    Proxy["Same-Origin /api Proxy"]
+  end
+
+  subgraph Backend["Backend (Node.js + Express 4)"]
+    Auth["Auth + Rate Limiter (JWT Memory + HttpOnly Refresh Cookie)"]
+    RBAC["requireRole + requirePermission Middleware"]
+    Services["Services (Admin, HOD, Attendance QR/GPS, Scores, Materials, Notifications)"]
+  end
+
+  subgraph Storage["Persistence"]
+    PG["PostgreSQL (Migrations 001-010 + audit_logs)"]
+    Disk["Local File Storage (backend/uploads)"]
+  end
+
+  Desktop --> SPA
+  Mobile --> SPA
+  SPA --> Proxy
+  Proxy --> Auth
+  Auth --> RBAC
+  RBAC --> Services
+  Services --> PG
+  Services --> Disk
+```
+
+### 2. End-to-End College Workflow
+
+```mermaid
+flowchart TD
+  Admin["Super Admin (/admin)"] -->|"Provisions Departments, Programs, Subjects, Divisions, Users & RBAC"| HOD["HOD (/hod)"]
+  HOD -->|"Manages Faculty Accounts, Workload Caps & Class Allocations"| Timetable["Weekly Timetable (Clash Check + Publish)"]
+  HOD -->|"Configures Campus GPS Coordinates & Radius"| Geo["Department Geofence"]
+
+  Timetable -->|"Scheduled Periods"| Faculty["Faculty (/faculty)"]
+  Geo -->|"GPS Bounds"| Faculty
+
+  Faculty -->|"Launches Live QR or Manual Session"| AttFlow["Attendance Sessions & Scans"]
+  Faculty -->|"Enters Assignment, Viva, Practical, MCQ, Internal 1/2"| ScoreFlow["Internal Scores (Save Draft / Save & Notify / Submit)"]
+  Faculty -->|"Uploads PDFs, Notes & Slides by Unit Folder"| MatFlow["Study Materials (multer)"]
+
+  AttFlow -->|"QR Verified -> Present Locked; Manual A -> Alert"| Student["Student (/student)"]
+  ScoreFlow -->|"Save & Notify / Submit -> Single-Subject Marks Notification"| Student
+  MatFlow -->|"Upload -> Direct Redirect Notification + Backlog Revision"| Student
+```
+
+### 3. Live QR + GPS Attendance & Notification Flow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Faculty as "Faculty (Laptop)"
+  participant API as "Express API + PostgreSQL"
+  actor Student as "Student (Mobile Phone)"
+
+  Faculty->>API: "Start QR Session (Timetable Period + GPS Lat/Lng + Radius)"
+  API-->>Faculty: "Active Session + 15s Rotating HMAC Token (EDUQR1...)"
+
+  Student->>Student: "Open Attendance -> Scan QR (Camera + Mobile GPS + Device ID)"
+  Student->>API: "POST /api/student/attendance/qr-scan"
+  API->>API: "Verify Token Window, Haversine GPS Radius & Single-Device Hash"
+  API-->>Student: "Confirmation Modal: Your attendance is done (Present)"
+  API-->>Faculty: "2s Live Poll -> Row Locked as Present · QR & Session Count Synced"
+
+  Note over Faculty,Student: "Marks & Materials Notifications"
+  Faculty->>API: "Save Draft (silent) -> Save & Notify / Submit"
+  API-->>Student: "MARKS Notification -> Opens 1-Subject Marks Breakdown Popup"
+  Faculty->>API: "Upload Study Material / Save Manual Absent (A)"
+  API-->>Student: "MATERIAL Redirects to Materials | ATTENDANCE Alerts on Absent or < 75%"
+```
 
 ## Tech Stack
 

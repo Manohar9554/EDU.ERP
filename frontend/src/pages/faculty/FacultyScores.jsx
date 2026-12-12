@@ -317,7 +317,14 @@ export default function FacultyScores() {
       });
       hydrateSheet(updated);
       fetchSubjects();
-      setBanner({ tone: 'safe', text: 'Marks submitted and locked.' });
+      const count = updated.notifiedCount || 0;
+      setBanner({
+        tone: 'safe',
+        text:
+          count > 0
+            ? `Marks submitted, locked, and ${count} student(s) notified.`
+            : 'Marks submitted and locked.',
+      });
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Unable to submit marks.' });
     } finally {
