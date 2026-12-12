@@ -214,7 +214,7 @@
 
 @media (max-width: 480px) {
   .erp-dialog__actions {
-    flex-direction: column-reverse;
+    flex-direction: column;
   }
 
   .erp-dialog__btn {

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/authUtils';
 import { apiFetch } from '../../lib/api';
+import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
+import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
 
 const TABS = [
@@ -25,6 +27,8 @@ export default function AdminAcademics() {
   });
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [confirm, setConfirm] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   // Forms state
   const [deptForm, setDeptForm] = useState({ code: '', name: '', hodUserId: '' });
@@ -103,18 +107,35 @@ export default function AdminAcademics() {
     }
   };
 
+  const requestConfirm = ({ title, description, confirmLabel, action, successMsg }) => {
+    setConfirm({ title, description, confirmLabel, action, successMsg });
+  };
+
+  const handleConfirm = async () => {
+    const job = confirm;
+    if (!job) return;
+    setConfirmBusy(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      await job.action();
+      setFeedback({ type: 'safe', text: job.successMsg });
+      await loadAll();
+    } catch (err) {
+      setFeedback({ type: 'bad', text: err?.message || 'Operation failed.' });
+    } finally {
+      setConfirm(null);
+      setConfirmBusy(false);
+    }
+  };
+
   return (
     <section className="erp-page" aria-labelledby="adm-acad-heading">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 id="adm-acad-heading" className="erp-page-title">
-            Academic Setup
-          </h1>
-          <p className="erp-page-meta">
-            Departments, academic years, programs, divisions, groups, and subjects
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Administration"
+        title="Academic Setup"
+        titleId="adm-acad-heading"
+        description="Departments, academic years, programs, divisions, groups, and subjects"
+      />
 
       <div className="adm-body">
         <SegmentedControl
@@ -218,10 +239,13 @@ export default function AdminAcademics() {
                                   type="button"
                                   className="adm-btn adm-btn--danger adm-btn--sm"
                                   onClick={() =>
-                                    runAction(
-                                      () => apiFetch(`/api/admin/departments/${d.id}`, { method: 'DELETE' }),
-                                      `Removed ${d.code}.`
-                                    )
+                                    requestConfirm({
+                                      title: 'Delete department?',
+                                      description: `Permanently remove ${d.code} — ${d.name}. Existing assignments may be affected.`,
+                                      confirmLabel: 'Delete department',
+                                      action: () => apiFetch(`/api/admin/departments/${d.id}`, { method: 'DELETE' }),
+                                      successMsg: `Removed ${d.code}.`,
+                                    })
                                   }
                                 >
                                   Remove
@@ -336,10 +360,13 @@ export default function AdminAcademics() {
                                     type="button"
                                     className="adm-btn adm-btn--danger adm-btn--sm"
                                     onClick={() =>
-                                      runAction(
-                                        () => apiFetch(`/api/admin/academic-years/${ay.id}`, { method: 'DELETE' }),
-                                        `Deleted ${ay.label}.`
-                                      )
+                                      requestConfirm({
+                                        title: 'Delete academic year?',
+                                        description: `Permanently remove ${ay.label}. Existing assignments may be affected.`,
+                                        confirmLabel: 'Delete academic year',
+                                        action: () => apiFetch(`/api/admin/academic-years/${ay.id}`, { method: 'DELETE' }),
+                                        successMsg: `Deleted ${ay.label}.`,
+                                      })
                                     }
                                   >
                                     Remove
@@ -448,10 +475,13 @@ export default function AdminAcademics() {
                                   type="button"
                                   className="adm-btn adm-btn--danger adm-btn--sm"
                                   onClick={() =>
-                                    runAction(
-                                      () => apiFetch(`/api/admin/programs/${p.id}`, { method: 'DELETE' }),
-                                      `Removed ${p.name}.`
-                                    )
+                                    requestConfirm({
+                                      title: 'Delete program?',
+                                      description: `Permanently remove ${p.code} — ${p.name}. Existing divisions and subjects may be affected.`,
+                                      confirmLabel: 'Delete program',
+                                      action: () => apiFetch(`/api/admin/programs/${p.id}`, { method: 'DELETE' }),
+                                      successMsg: `Removed ${p.name}.`,
+                                    })
                                   }
                                 >
                                   Remove
@@ -635,10 +665,13 @@ export default function AdminAcademics() {
                                   type="button"
                                   className="adm-btn adm-btn--danger adm-btn--sm"
                                   onClick={() =>
-                                    runAction(
-                                      () => apiFetch(`/api/admin/divisions/${d.id}`, { method: 'DELETE' }),
-                                      `Deleted ${d.name}.`
-                                    )
+                                    requestConfirm({
+                                      title: 'Delete division?',
+                                      description: `Permanently remove ${d.name}. Existing allocations may be affected.`,
+                                      confirmLabel: 'Delete division',
+                                      action: () => apiFetch(`/api/admin/divisions/${d.id}`, { method: 'DELETE' }),
+                                      successMsg: `Deleted ${d.name}.`,
+                                    })
                                   }
                                 >
                                   Remove
@@ -754,10 +787,13 @@ export default function AdminAcademics() {
                                   type="button"
                                   className="adm-btn adm-btn--danger adm-btn--sm"
                                   onClick={() =>
-                                    runAction(
-                                      () => apiFetch(`/api/admin/subjects/${s.id}`, { method: 'DELETE' }),
-                                      `Removed ${s.code}.`
-                                    )
+                                    requestConfirm({
+                                      title: 'Delete subject?',
+                                      description: `Permanently remove ${s.code} — ${s.name}. Existing allocations may be affected.`,
+                                      confirmLabel: 'Delete subject',
+                                      action: () => apiFetch(`/api/admin/subjects/${s.id}`, { method: 'DELETE' }),
+                                      successMsg: `Removed ${s.code}.`,
+                                    })
                                   }
                                 >
                                   Remove
@@ -775,6 +811,18 @@ export default function AdminAcademics() {
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        title={confirm?.title}
+        description={confirm?.description}
+        confirmLabel={confirm?.confirmLabel}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirm(null);
+        }}
+        onConfirm={handleConfirm}
+      />
     </section>
   );
 }

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/authUtils';
 import { apiFetch } from '../../lib/api';
+import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
+import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
 
 const TABS = [
@@ -22,6 +24,8 @@ export default function AdminUsersRbac() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [confirm, setConfirm] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
@@ -139,6 +143,27 @@ export default function AdminUsersRbac() {
     }
   };
 
+  const requestConfirm = ({ title, description, confirmLabel, action, successMsg }) => {
+    setConfirm({ title, description, confirmLabel, action, successMsg });
+  };
+
+  const handleConfirm = async () => {
+    const job = confirm;
+    if (!job) return;
+    setConfirmBusy(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      await job.action();
+      setFeedback({ type: 'safe', text: job.successMsg });
+      await loadData();
+    } catch (err) {
+      setFeedback({ type: 'bad', text: err?.message || 'Delete failed.' });
+    } finally {
+      setConfirm(null);
+      setConfirmBusy(false);
+    }
+  };
+
   const roleOptions = [
     { value: 'SUPER_ADMIN', label: 'Super Admin' },
     { value: 'PRINCIPAL', label: 'Principal' },
@@ -149,16 +174,12 @@ export default function AdminUsersRbac() {
 
   return (
     <section className="erp-page" aria-labelledby="adm-users-heading">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 id="adm-users-heading" className="erp-page-title">
-            Users &amp; RBAC
-          </h1>
-          <p className="erp-page-meta">
-            Manage faculty, staff, student accounts, and role permission flags
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="People & access"
+        title="Users & RBAC"
+        titleId="adm-users-heading"
+        description="Manage faculty, staff, student accounts, and role permission flags"
+      />
 
       <div className="adm-body">
         <SegmentedControl
@@ -351,15 +372,15 @@ export default function AdminUsersRbac() {
                                   <button
                                     type="button"
                                     className="adm-btn adm-btn--danger adm-btn--sm"
-                                    onClick={async () => {
-                                      try {
-                                        await apiFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' });
-                                        setFeedback({ type: 'safe', text: `Removed ${u.email}.` });
-                                        await loadData();
-                                      } catch (err) {
-                                        setFeedback({ type: 'bad', text: err?.message || 'Delete failed.' });
-                                      }
-                                    }}
+                                    onClick={() =>
+                                      requestConfirm({
+                                        title: 'Delete user?',
+                                        description: `Permanently remove ${u.name} (${u.email}). This account will no longer be able to sign in.`,
+                                        confirmLabel: 'Delete user',
+                                        action: () => apiFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' }),
+                                        successMsg: `Removed ${u.email}.`,
+                                      })
+                                    }
                                   >
                                     Delete
                                   </button>
@@ -422,6 +443,18 @@ export default function AdminUsersRbac() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        title={confirm?.title}
+        description={confirm?.description}
+        confirmLabel={confirm?.confirmLabel}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirm(null);
+        }}
+        onConfirm={handleConfirm}
+      />
     </section>
   );
 }

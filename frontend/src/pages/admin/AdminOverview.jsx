@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import Icon from '../../shared/icons';
+import PageHeader from '../../shared/PageHeader';
 
 export default function AdminOverview() {
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
@@ -68,17 +69,12 @@ export default function AdminOverview() {
 
   return (
     <section className="erp-page" aria-labelledby="adm-overview-heading">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 id="adm-overview-heading" className="erp-page-title">
-            Admin Overview
-          </h1>
-          <p className="erp-page-meta">
-            Master setup, user provisioning, RBAC policies, and audit trail
-          </p>
-        </div>
-
-        <div className="adm-actions">
+      <PageHeader
+        eyebrow="Administration"
+        title="Admin Overview"
+        titleId="adm-overview-heading"
+        description="Master setup, user provisioning, RBAC policies, and audit trail"
+        actions={
           <button
             type="button"
             onClick={() => navigate('/admin/allocations')}
@@ -87,8 +83,8 @@ export default function AdminOverview() {
             <Icon name="plus" size={16} />
             Allocate Class
           </button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="adm-body">
         <div className="adm-kpi-grid">

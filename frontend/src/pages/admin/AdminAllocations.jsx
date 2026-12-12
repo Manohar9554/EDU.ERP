@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/authUtils';
 import { apiFetch } from '../../lib/api';
+import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
+import PageHeader from '../../shared/PageHeader';
 
 export default function AdminAllocations() {
   const { hasPermission } = useAuth();
@@ -13,6 +15,8 @@ export default function AdminAllocations() {
   const [facultyList, setFacultyList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [confirm, setConfirm] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   // Form selections (5-level cascading hierarchy)
   const [programId, setProgramId] = useState('');
@@ -126,6 +130,22 @@ export default function AdminAllocations() {
     }
   };
 
+  const requestConfirm = ({ title, description, confirmLabel, action, successMsg }) => {
+    setConfirm({ title, description, confirmLabel, action, successMsg });
+  };
+
+  const handleConfirm = async () => {
+    const job = confirm;
+    if (!job) return;
+    setConfirmBusy(true);
+    try {
+      await job.action();
+    } finally {
+      setConfirm(null);
+      setConfirmBusy(false);
+    }
+  };
+
   const maxSemesters = programs.find((p) => p.id === Number(programId))?.total_semesters || 6;
   const semesterOptions = Array.from({ length: maxSemesters }, (_, i) => ({
     value: i + 1,
@@ -134,16 +154,12 @@ export default function AdminAllocations() {
 
   return (
     <section className="erp-page" aria-labelledby="adm-alloc-heading">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 id="adm-alloc-heading" className="erp-page-title">
-            Class Allocations
-          </h1>
-          <p className="erp-page-meta">
-            Assign faculty to subjects, divisions, and lab or elective teaching groups
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Teaching operations"
+        title="Class Allocations"
+        titleId="adm-alloc-heading"
+        description="Assign faculty to subjects, divisions, and lab or elective teaching groups"
+      />
 
       <div className="adm-body">
         {feedback.text && (
@@ -308,7 +324,15 @@ export default function AdminAllocations() {
                           <button
                             type="button"
                             className="adm-btn adm-btn--danger adm-btn--sm"
-                            onClick={() => handleDelete(row.id)}
+                            onClick={() =>
+                              requestConfirm({
+                                title: 'Remove allocation?',
+                                description: `Remove the ${row.faculty_name} → ${row.subject_code} allocation for ${row.division_name}. This cannot be undone.`,
+                                confirmLabel: 'Remove allocation',
+                                action: () => handleDelete(row.id),
+                                successMsg: 'Class allocation removed.',
+                              })
+                            }
                           >
                             Remove
                           </button>
@@ -322,6 +346,18 @@ export default function AdminAllocations() {
           )}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        title={confirm?.title}
+        description={confirm?.description}
+        confirmLabel={confirm?.confirmLabel}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirm(null);
+        }}
+        onConfirm={handleConfirm}
+      />
     </section>
   );
 }

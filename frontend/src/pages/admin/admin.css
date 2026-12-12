@@ -16,23 +16,24 @@
 }
 
 .adm-kpi__label {
-  font-size: 12px;
+  font-size: var(--text-label);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--text-label-line);
   color: var(--ink-muted);
 }
 
 .adm-kpi__val {
-  font-size: 28px;
+  font-size: 34px;
   font-weight: 700;
-  line-height: 34px;
+  line-height: 40px;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-primary);
 }
 
 .adm-kpi__sub {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   color: var(--ink-secondary);
 }
 
@@ -47,11 +48,15 @@
   padding: 0 var(--space-4);
   border-radius: var(--radius-control);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
@@ -95,10 +100,17 @@
 }
 
 .adm-btn--sm {
-  min-height: 36px;
-  height: 36px;
+  min-height: 44px;
+  height: 44px;
   padding: 0 var(--space-3);
-  font-size: 12px;
+  font-size: var(--text-label);
+}
+
+.adm-btn:focus-visible,
+.adm-input:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+  border-color: var(--accent);
 }
 
 .adm-btn:disabled {
@@ -112,9 +124,9 @@
 }
 
 .adm-label {
-  font-size: 12px;
+  font-size: var(--text-label);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--text-label-line);
   color: var(--ink-secondary);
 }
 
@@ -129,7 +141,8 @@
   box-shadow: var(--shadow-e1);
   color: var(--ink-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
 }
 
 .adm-input::placeholder {
@@ -150,9 +163,9 @@
 .adm-banner {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 500;
-  line-height: 20px;
+  line-height: var(--text-body-line);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -171,7 +184,9 @@
 
 /* ---------- Tables ---------- */
 .adm-table-wrap {
-  overflow-x: auto;
+  max-width: 100%;
+  max-height: 70vh;
+  overflow: auto;
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
 }
@@ -181,17 +196,20 @@
   min-width: 640px;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
 }
 
 .adm-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   background-color: var(--bg-subtle);
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   text-align: left;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: var(--text-label-line);
   padding: var(--space-3) var(--space-4);
   height: 44px;
   white-space: nowrap;
@@ -199,8 +217,8 @@
 }
 
 .adm-table tbody td {
+  height: 52px;
   padding: var(--space-3) var(--space-4);
-  min-height: 52px;
   border-top: 1px solid var(--border-subtle);
   vertical-align: middle;
 }
@@ -224,9 +242,9 @@
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: var(--text-label);
   font-weight: 600;
-  line-height: 16px;
+  line-height: var(--text-label-line);
   white-space: nowrap;
 }
 
@@ -252,11 +270,12 @@
   background-color: var(--bg-subtle);
   color: var(--ink-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
 }
 
 .adm-perm-toggle {
+  min-height: 44px;
   cursor: pointer;
 }
 
@@ -308,5 +327,23 @@
 
   .adm-table {
     min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .adm-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .adm-actions .adm-btn {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-btn,
+  .adm-perm-toggle {
+    transition: none;
   }
 }
