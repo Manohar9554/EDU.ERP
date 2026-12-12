@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { downloadStudentMaterial, loadStudentMaterials } from '../../lib/studentApi';
 import CustomSelect from '../../shared/CustomSelect';
+import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
 import Icon from '../../shared/icons';
 import './materials.css';
@@ -31,6 +32,7 @@ export default function MaterialsModule() {
   const [query, setQuery] = useState('');
   const [downloadingId, setDownloadingId] = useState(null);
   const [dlError, setDlError] = useState('');
+  const searchId = useId();
 
   const fetchMaterials = useCallback(async () => {
     setState((s) => ({ ...s, status: s.payload ? s.status : 'loading', error: '' }));
@@ -154,12 +156,11 @@ export default function MaterialsModule() {
   if (state.status === 'error') {
     return (
       <section className="erp-page">
-        <header className="erp-page-header">
-          <div className="erp-page-header__title-group">
-            <h1 className="erp-page-title">Study Materials</h1>
-            <p className="erp-page-meta">Notes, lab manuals, and previous semester revision packs</p>
-          </div>
-        </header>
+        <PageHeader
+          eyebrow="Student workspace"
+          title="Study Materials"
+          description="Notes, lab manuals, and previous semester revision packs"
+        />
         <div className="erp-card mat-state" role="alert">
           <h3>Couldn&apos;t load study materials</h3>
           <p>{state.error}</p>
@@ -173,14 +174,11 @@ export default function MaterialsModule() {
 
   return (
     <section className="erp-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Study Materials</h1>
-          <p className="erp-page-meta">
-            Current Semester {currentSem} ({counts.currentSemesterCount}) &amp; previous semesters for revision ({counts.previousSemestersCount})
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Student workspace"
+        title="Study Materials"
+        description={`Current Semester ${currentSem} (${counts.currentSemesterCount}) & previous semesters for revision (${counts.previousSemestersCount})`}
+      />
 
       <div className="mat-body">
         <div className="erp-card mat-toolbar">
@@ -202,11 +200,15 @@ export default function MaterialsModule() {
 
           <div className="mat-filters">
             <div className="mat-search-wrap">
+              <label htmlFor={searchId} className="visually-hidden">
+                Search study materials
+              </label>
               <Icon name="search" size={16} className="mat-search-icon" />
               <input
+                id={searchId}
                 type="search"
                 className="mat-search-input"
-                placeholder="Search notes, subject, unit..."
+                placeholder="Search notes, subject, unit…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />

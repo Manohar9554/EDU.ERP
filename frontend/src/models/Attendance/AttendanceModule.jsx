@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadStudentAttendance } from '../../lib/studentApi';
 import Icon from '../../shared/icons';
+import PageHeader from '../../shared/PageHeader';
 import AttendanceDashboard from './AttendanceDashboard';
 import QrCheckInModal from './QrCheckInModal';
 
@@ -27,12 +28,11 @@ function AttendanceSkeleton() {
 function AttendanceState({ title, body, action, role }) {
   return (
     <section className="att erp-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Attendance</h1>
-          <p className="erp-page-meta">Daily classes, course progress, and 75% target</p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Student workspace"
+        title="Attendance"
+        description="Daily classes, course progress, and 75% target"
+      />
       <div className="att-empty erp-card" role={role}>
         <h3>{title}</h3>
         <p>{body}</p>

@@ -3,6 +3,7 @@ import { STUDENT_PROFILE } from '../data/studentProfile';
 import { defaultLoadHub } from '../modules/registry';
 import CustomSelect from '../shared/CustomSelect';
 import Icon from '../shared/icons';
+import PageHeader from '../shared/PageHeader';
 import './HomeHub.css';
 
 const STATUS_OPTIONS = [
@@ -165,44 +166,43 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
 
   return (
     <section className="erp-page" aria-labelledby="hub-heading">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 id="hub-heading" className="erp-page-title">
-            {greeting}, {studentName}
-          </h1>
-          <p className="erp-page-meta">{studentMeta}</p>
-        </div>
+      <PageHeader
+        eyebrow="Student workspace"
+        title={`${greeting}, ${studentName}`}
+        description={studentMeta}
+        titleId="hub-heading"
+        actions={
+          showDiscoveryControls ? (
+            <div className="hub-controls">
+              <div className="hub-search">
+                <label htmlFor={searchId} className="visually-hidden">
+                  Search modules
+                </label>
+                <span className="hub-search__icon">
+                  <Icon name="search" size={16} />
+                </span>
+                <input
+                  id={searchId}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search modules…"
+                  className="hub-search__input"
+                />
+              </div>
 
-        {showDiscoveryControls && (
-          <div className="hub-controls">
-            <div className="hub-search">
-              <label htmlFor={searchId} className="visually-hidden">
-                Search modules
-              </label>
-              <span className="hub-search__icon">
-                <Icon name="search" size={16} />
-              </span>
-              <input
-                id={searchId}
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search modules…"
-                className="hub-search__input"
+              <CustomSelect
+                label="Filter by status"
+                inlineLabel
+                value={statusFilter}
+                options={STATUS_OPTIONS}
+                onChange={setStatusFilter}
+                className="hub-status-select"
               />
             </div>
-
-            <CustomSelect
-              label="Filter by status"
-              inlineLabel
-              value={statusFilter}
-              options={STATUS_OPTIONS}
-              onChange={setStatusFilter}
-              className="hub-status-select"
-            />
-          </div>
-        )}
-      </header>
+          ) : null
+        }
+      />
 
       {showCategoryTabs && (
         <div
@@ -222,7 +222,7 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
               tabIndex={category === cat ? 0 : -1}
               onClick={() => setCategory(cat)}
               onKeyDown={(e) => onTabKeyDown(e, index)}
-              className={`min-h-[44px] sm:min-h-[40px] px-3 border-0 border-b-2 bg-transparent text-[13px] whitespace-nowrap cursor-pointer ${
+              className={`min-h-[44px] px-3 border-0 border-b-2 bg-transparent text-[14px] whitespace-nowrap cursor-pointer ${
                 category === cat
                   ? 'border-[var(--accent)] text-[var(--ink-primary)] font-semibold'
                   : 'border-transparent text-[var(--ink-secondary)] font-medium hover:text-[var(--ink-primary)]'

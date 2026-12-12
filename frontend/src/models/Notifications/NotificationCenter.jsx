@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   loadStudentNotificationDetail,
   loadStudentNotifications,
@@ -6,6 +6,7 @@ import {
 } from '../../lib/studentApi';
 import SegmentedControl from '../../shared/SegmentedControl';
 import Icon from '../../shared/icons';
+import useDialogA11y from '../../shared/useDialogA11y';
 import './notifications.css';
 
 const FILTER_OPTIONS = [
@@ -43,6 +44,30 @@ export default function NotificationCenter({
   const [listState, setListState] = useState({ status: 'idle', notifications: [], unreadCount: 0, error: '' });
   const [detailState, setDetailState] = useState({ status: 'idle', payload: null, error: '' });
   const [markingAll, setMarkingAll] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  const drawerRef = useRef(null);
+  const drawerCloseRef = useRef(null);
+  const detailRef = useRef(null);
+  const detailCloseRef = useRef(null);
+
+  const closeDetail = useCallback(() => {
+    setDetailState({ status: 'idle', payload: null, error: '' });
+  }, []);
+
+  useDialogA11y({
+    open,
+    onClose,
+    containerRef: drawerRef,
+    initialFocusRef: drawerCloseRef,
+  });
+
+  useDialogA11y({
+    open: detailState.status !== 'idle',
+    onClose: closeDetail,
+    containerRef: detailRef,
+    initialFocusRef: detailCloseRef,
+  });
 
   const fetchNotifications = useCallback(
     async (cat = category) => {
@@ -73,9 +98,12 @@ export default function NotificationCenter({
 
   const handleMarkAllRead = async () => {
     setMarkingAll(true);
+    setActionError('');
     try {
       await markAllStudentNotificationsRead();
       await fetchNotifications(category);
+    } catch (err) {
+      setActionError(err.message || 'Unable to mark notifications as read.');
     } finally {
       setMarkingAll(false);
     }
@@ -125,13 +153,13 @@ export default function NotificationCenter({
             if (e.target === e.currentTarget) onClose();
           }}
         >
-          <aside className="ntf-drawer">
+          <aside className="ntf-drawer" ref={drawerRef} tabIndex={-1}>
             <div className="ntf-drawer__head">
               <div>
                 <h2 className="erp-card-title" id="ntf-drawer-title">
                   Notifications
                 </h2>
-                <span className="text-[12px] text-[var(--ink-muted)] tabular-nums">
+                <span className="ntf-unread-count tabular-nums">
                   {listState.unreadCount} unread
                 </span>
               </div>
@@ -144,7 +172,13 @@ export default function NotificationCenter({
                 >
                   {markingAll ? 'Clearing…' : 'Mark all read'}
                 </button>
-                <button type="button" className="ntf-close-btn" onClick={onClose} aria-label="Close notifications">
+                <button
+                  ref={drawerCloseRef}
+                  type="button"
+                  className="ntf-close-btn"
+                  onClick={onClose}
+                  aria-label="Close notifications"
+                >
                   <Icon name="close" size={16} />
                 </button>
               </div>
@@ -156,6 +190,12 @@ export default function NotificationCenter({
               options={FILTER_OPTIONS}
               onChange={setCategory}
             />
+
+            {actionError && (
+              <div className="ntf-action-error" role="alert">
+                {actionError}
+              </div>
+            )}
 
             <div className="ntf-list">
               {listState.status === 'loading' && (
@@ -217,12 +257,19 @@ export default function NotificationCenter({
           className="ntf-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="ntf-detail-title"
+          aria-labelledby={
+            detailState.status === 'ready' && detailData
+              ? 'ntf-detail-subject'
+              : 'ntf-detail-dialog-title'
+          }
           onClick={(e) => {
-            if (e.target === e.currentTarget) setDetailState({ status: 'idle', payload: null, error: '' });
+            if (e.target === e.currentTarget) closeDetail();
           }}
         >
-          <div className="ntf-modal">
+          <div className="ntf-modal" ref={detailRef} tabIndex={-1}>
+            <h2 className="visually-hidden" id="ntf-detail-dialog-title">
+              Notification details
+            </h2>
             {detailState.status === 'loading' && (
               <div className="grid gap-3">
                 <div className="erp-skel h-8 w-52" />
@@ -236,7 +283,7 @@ export default function NotificationCenter({
                 <button
                   type="button"
                   className="ntf-btn-ghost"
-                  onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                  onClick={() => closeDetail()}
                 >
                   Close
                 </button>
@@ -248,7 +295,7 @@ export default function NotificationCenter({
                 <div className="ntf-modal__head">
                   <div>
                     <span className="ntf-modal__code">{detailData.subjectCode}</span>
-                    <h2 className="erp-card-title" id="ntf-detail-title">
+                    <h2 className="erp-card-title" id="ntf-detail-subject">
                       {detailData.subjectName}
                     </h2>
                     <p className="ntf-modal__sub">
@@ -257,9 +304,10 @@ export default function NotificationCenter({
                     </p>
                   </div>
                   <button
+                    ref={detailCloseRef}
                     type="button"
                     className="ntf-close-btn"
-                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                    onClick={() => closeDetail()}
                     aria-label="Close popup"
                   >
                     <Icon name="close" size={16} />
@@ -311,7 +359,7 @@ export default function NotificationCenter({
                   <button
                     type="button"
                     className="ntf-btn-primary"
-                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                    onClick={() => closeDetail()}
                   >
                     Close
                   </button>
@@ -324,7 +372,7 @@ export default function NotificationCenter({
                 <div className="ntf-modal__head">
                   <div>
                     <span className="ntf-modal__code">{detailData.subjectCode}</span>
-                    <h2 className="erp-card-title" id="ntf-detail-title">
+                    <h2 className="erp-card-title" id="ntf-detail-subject">
                       {detailData.subjectName}
                     </h2>
                     <p className="ntf-modal__sub">
@@ -333,9 +381,10 @@ export default function NotificationCenter({
                     </p>
                   </div>
                   <button
+                    ref={detailCloseRef}
                     type="button"
                     className="ntf-close-btn"
-                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                    onClick={() => closeDetail()}
                     aria-label="Close popup"
                   >
                     <Icon name="close" size={16} />
@@ -358,7 +407,7 @@ export default function NotificationCenter({
                   <button
                     type="button"
                     className="ntf-btn-ghost"
-                    onClick={() => setDetailState({ status: 'idle', payload: null, error: '' })}
+                    onClick={() => closeDetail()}
                   >
                     Close
                   </button>
@@ -366,7 +415,7 @@ export default function NotificationCenter({
                     type="button"
                     className="ntf-btn-primary"
                     onClick={() => {
-                      setDetailState({ status: 'idle', payload: null, error: '' });
+                      closeDetail();
                       onClose();
                       if (onOpenModel) onOpenModel('attendance');
                     }}

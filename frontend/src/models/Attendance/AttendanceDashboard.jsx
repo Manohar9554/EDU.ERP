@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import CustomSelect from "../../shared/CustomSelect";
 import Icon from "../../shared/icons";
+import PageHeader from "../../shared/PageHeader";
 import SegmentedControl from "../../shared/SegmentedControl";
 import "./attendance.css";
 
@@ -368,18 +369,13 @@ export default function AttendanceDashboard({
 
   return (
     <section className={`att erp-page att-${theme}`} aria-labelledby="att-heading">
-      {/* Shared Page Header */}
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 id="att-heading" className="erp-page-title">
-            Attendance
-          </h1>
-          <p className="erp-page-meta">
-            Daily classes, course progress, and 75% target
-          </p>
-        </div>
-        <div className="att-actions">{headerAction}</div>
-      </header>
+      <PageHeader
+        eyebrow="Student workspace"
+        title="Attendance"
+        description="Daily classes, course progress, and 75% target"
+        titleId="att-heading"
+        actions={headerAction ? <div className="att-actions">{headerAction}</div> : null}
+      />
 
       <div className="att-body">
         {/* Summary Card */}

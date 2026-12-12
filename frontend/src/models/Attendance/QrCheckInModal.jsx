@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { submitStudentQrAttendance } from '../../lib/studentApi';
 import Icon from '../../shared/icons';
+import useDialogA11y from '../../shared/useDialogA11y';
 
 const DEVICE_STORAGE_KEY = 'edu_erp_qr_device_id';
 
@@ -34,6 +35,8 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
   const streamRef = useRef(null);
   const rafRef = useRef(null);
   const busyRef = useRef(false);
+  const dialogRef = useRef(null);
+  const closeRef = useRef(null);
 
   const stopCamera = useCallback(() => {
     if (rafRef.current) {
@@ -48,6 +51,18 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
     }
     setCameraOn(false);
   }, []);
+
+  const closeModal = useCallback(() => {
+    stopCamera();
+    onClose();
+  }, [stopCamera, onClose]);
+
+  useDialogA11y({
+    open,
+    onClose: closeModal,
+    containerRef: dialogRef,
+    initialFocusRef: closeRef,
+  });
 
   const requestGps = useCallback(() => {
     if (!navigator.geolocation) {
@@ -187,8 +202,16 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
   if (!open) return null;
 
   return (
-    <div className="att-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qr-checkin-title">
-      <div className="att-modal">
+    <div
+      className="att-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="qr-checkin-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeModal();
+      }}
+    >
+      <div className="att-modal" ref={dialogRef} tabIndex={-1}>
         <div className="att-modal__head">
           <div>
             <h2 className="erp-card-title" id="qr-checkin-title">
@@ -199,12 +222,10 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
             </p>
           </div>
           <button
+            ref={closeRef}
             type="button"
             className="att-pop__close"
-            onClick={() => {
-              stopCamera();
-              onClose();
-            }}
+            onClick={closeModal}
             aria-label="Close QR attendance modal"
           >
             <Icon name="close" size={16} />
@@ -266,10 +287,7 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
             <button
               type="button"
               className="att-btn-primary att-qr-success__done"
-              onClick={() => {
-                stopCamera();
-                onClose();
-              }}
+              onClick={closeModal}
             >
               Done
             </button>
@@ -322,14 +340,7 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
               )}
 
               <div className="att-qr-actions">
-                <button
-                  type="button"
-                  className="att-btn-ghost"
-                  onClick={() => {
-                    stopCamera();
-                    onClose();
-                  }}
-                >
+                <button type="button" className="att-btn-ghost" onClick={closeModal}>
                   Cancel
                 </button>
                 <button type="submit" className="att-btn-primary" disabled={submitting || !token.trim()}>

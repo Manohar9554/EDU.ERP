@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
+import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
 import { loadStudentResults } from '../../lib/studentApi';
 import './result.css';
@@ -218,7 +219,7 @@ function Progress({ semesters }) {
               contentStyle={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-subtle)',
-                borderRadius: 12,
+                borderRadius: 'var(--radius-control)',
                 boxShadow: 'var(--shadow-e3)',
                 color: 'var(--ink-primary)',
                 fontSize: 12,
@@ -508,32 +509,32 @@ export default function ResultModule({
 
   return (
     <div className="result erp-page">
-      {/* 1. Shared Page Header */}
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Exam Results</h1>
-          <p className="erp-page-meta">Semester grades, credits, and progression</p>
-        </div>
-        <div className="result-actions">
-          <button
-            type="button"
-            className="result-btn result-btn--primary"
-            onClick={download}
-            disabled={pdfBusy || state.status !== 'ready' || tab !== 2}
-          >
-            <Icon name="download" size={15} />
-            {pdfBusy ? 'Preparing…' : 'Download Marksheet'}
-          </button>
-          <button
-            type="button"
-            className="result-btn result-btn--ghost"
-            onClick={() => window.print()}
-          >
-            <Icon name="print" size={15} />
-            Print
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Student workspace"
+        title="Exam Results"
+        description="Semester grades, credits, and progression"
+        actions={
+          <div className="result-actions">
+            <button
+              type="button"
+              className="result-btn result-btn--primary"
+              onClick={download}
+              disabled={pdfBusy || state.status !== 'ready' || tab !== 2}
+            >
+              <Icon name="download" size={15} />
+              {pdfBusy ? 'Preparing…' : 'Download Marksheet'}
+            </button>
+            <button
+              type="button"
+              className="result-btn result-btn--ghost"
+              onClick={() => window.print()}
+            >
+              <Icon name="print" size={15} />
+              Print
+            </button>
+          </div>
+        }
+      />
 
       <div className="result-body">
         {/* 2. Control bar: tabs (left) and labeled 170px filters (right) aligned to baseline */}

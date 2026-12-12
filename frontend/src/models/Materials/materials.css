@@ -26,8 +26,22 @@
 
 @media (min-width: 768px) {
   .mat-filters {
-    grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(140px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
+  }
+
+  .mat-search-wrap {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1100px) {
+  .mat-filters {
+    grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(140px, 1fr));
+  }
+
+  .mat-search-wrap {
+    grid-column: auto;
   }
 }
 
@@ -53,19 +67,13 @@
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-body);
 }
 
-@media (min-width: 640px) {
-  .mat-search-input {
-    height: 40px;
-  }
-}
-
-.mat-search-input:focus {
-  outline: none;
+.mat-search-input:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .mat-groups {
@@ -97,7 +105,7 @@
 
 .mat-group-title h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-section);
   font-weight: 600;
   color: var(--ink-primary);
 }
@@ -134,14 +142,14 @@
 }
 
 .mat-item__title {
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 600;
   color: var(--ink-primary);
 }
 
 .mat-item__desc {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-body);
   color: var(--ink-secondary);
 }
 
@@ -150,17 +158,18 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  font-size: 12px;
+  font-size: var(--text-label);
   color: var(--ink-muted);
 }
 
 .mat-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--text-label);
   font-weight: 600;
+  line-height: var(--text-label-line);
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   color: var(--ink-secondary);
@@ -189,7 +198,7 @@
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -219,5 +228,5 @@
 
 .mat-state p {
   color: var(--ink-secondary);
-  font-size: 14px;
+  font-size: var(--text-body);
 }

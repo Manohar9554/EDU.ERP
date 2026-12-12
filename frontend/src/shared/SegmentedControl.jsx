@@ -23,7 +23,7 @@ export default function SegmentedControl({ label, value, options, onChange, clas
     <div
       role="tablist"
       aria-label={label}
-      className={`relative grid p-1 min-h-[44px] sm:min-h-[40px] sm:h-[40px] rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] ${className}`}
+      className={`relative grid p-1 min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] ${className}`}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       <span
@@ -48,7 +48,7 @@ export default function SegmentedControl({ label, value, options, onChange, clas
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => onKeyDown(e, idx)}
-            className={`relative z-10 min-h-[36px] sm:min-h-[32px] py-1 px-2 sm:px-3 rounded-[var(--radius-chip)] text-[12px] sm:text-[13px] leading-[15px] font-medium whitespace-normal sm:whitespace-nowrap text-center cursor-pointer border-0 bg-transparent ${
+            className={`relative z-10 min-h-[44px] px-1 sm:px-3 rounded-[var(--radius-chip)] text-[length:var(--text-label)] sm:text-[length:var(--text-body)] leading-[var(--text-label-line)] sm:leading-[var(--text-body-line)] font-medium whitespace-normal sm:whitespace-nowrap text-center cursor-pointer border-0 bg-transparent ${
               selected ? 'text-[var(--ink-primary)] font-semibold' : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
             }`}
           >

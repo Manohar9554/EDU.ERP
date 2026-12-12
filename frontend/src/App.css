@@ -297,9 +297,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  background-color: color-mix(in srgb, var(--bg-sidebar) 88%, transparent);
+  background-color: var(--bg-sidebar);
   border-bottom: 1px solid var(--border-subtle);
-  backdrop-filter: blur(18px) saturate(1.2);
 }
 
 .erp-mobile-brand {
@@ -380,10 +379,9 @@
   bottom: 0;
   z-index: 40;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background-color: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  background-color: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
   box-shadow: 0 -10px 30px -18px rgb(15 16 19 / 0.3);
-  backdrop-filter: blur(20px) saturate(1.15);
 }
 
 .erp-bottom-nav__list {
