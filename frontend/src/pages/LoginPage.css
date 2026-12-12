@@ -329,11 +329,19 @@
   background-color: color-mix(in srgb, var(--bg-subtle) 30%, var(--bg-surface));
   color: var(--ink-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-body);
   transition:
-    border-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out),
-    background-color 160ms var(--ease-out);
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.login-input:-webkit-autofill,
+.login-input:-webkit-autofill:hover,
+.login-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink-primary);
+  box-shadow: 0 0 0 1000px var(--bg-surface) inset;
+  caret-color: var(--ink-primary);
 }
 
 .login-input::placeholder {
