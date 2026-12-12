@@ -4,6 +4,7 @@ const { DEFAULTER_THRESHOLD, attendancePercent, buildAttentionItems, formatActiv
 const { formatFacultyRow } = require('../services/hodFacultyService');
 const { computeWorkloadProjection, formatAllocationRow } = require('../services/hodAssignmentService');
 const {
+  formatLocalDate,
   haversineDistanceMeters,
   buildQrToken,
   verifyQrToken,
@@ -218,4 +219,10 @@ test('findTimeClashes detects faculty, room, and division conflicts while allowi
   });
   assert.equal(adjacent.length, 0);
   assert.equal(normalizeTime('9:05'), '09:05');
+});
+
+test('formatLocalDate preserves local calendar date across positive UTC offsets', () => {
+  const localMidnight = new Date(2026, 11, 12, 0, 0, 0);
+  assert.equal(formatLocalDate(localMidnight), '2026-12-12');
+  assert.equal(formatLocalDate('2026-12-12T00:00:00.000Z'), '2026-12-12');
 });

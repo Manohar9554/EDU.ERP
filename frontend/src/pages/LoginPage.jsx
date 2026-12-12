@@ -6,6 +6,21 @@ import Icon from '../shared/icons';
 import { useColorScheme } from '../shared/theme';
 import './LoginPage.css';
 
+const STORY_POINTS = [
+  {
+    title: 'Role-aware access',
+    detail: 'Every portal opens with exactly the permissions it needs.',
+  },
+  {
+    title: 'Attendance in one pass',
+    detail: 'Live QR sessions, manual roll call, and defaulters in a single view.',
+  },
+  {
+    title: 'A record you can trust',
+    detail: 'Department actions stay audited and scoped to your campus.',
+  },
+];
+
 function resolvePostLoginTarget(user, fromPath) {
   if (!fromPath || fromPath === '/login' || fromPath === '/') {
     return defaultRouteForRole(user.role);
@@ -52,7 +67,7 @@ export default function LoginPage() {
     setError('');
 
     if (!email.trim() || !password) {
-      setError('Enter your institutional email and password.');
+      setError('Enter your email or enrollment number and password.');
       return;
     }
 
@@ -73,16 +88,12 @@ export default function LoginPage() {
   return (
     <div className="login-page" data-theme={theme}>
       <header className="login-topbar">
-        <Link to="/" className="flex items-center gap-3 no-underline">
+        <Link to="/" className="login-brand" aria-label="EDU.ERP home">
           <BrandLogo />
-          <div className="grid">
-            <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
-              EDU.ERP
-            </span>
-            <span className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
-              Academic Portal
-            </span>
-          </div>
+          <span className="login-brand__copy">
+            <span className="login-brand__name">EDU.ERP</span>
+            <span className="login-brand__sub">Academic Portal</span>
+          </span>
         </Link>
 
         <div className="login-topbar__actions">
@@ -95,16 +106,53 @@ export default function LoginPage() {
             onClick={toggleTheme}
             aria-pressed={theme === 'dark'}
             aria-label={nextThemeLabel}
-            className="erp-mobile-theme"
+            className="login-theme-btn"
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
           </button>
         </div>
       </header>
 
-      <main className="login-center">
+      <main className="login-stage">
+        <aside className="login-story">
+          <div className="login-story__top">
+            <p className="login-story__eyebrow">
+              <span className="login-story__dot" />
+              Campus workspace
+            </p>
+            <p className="login-story__title">
+              Run the academic day with a calmer, clearer workspace.
+            </p>
+            <p className="login-story__copy">
+              Attendance, internal marks, timetables, and study material — one
+              role-aware system, from the first bell to the final result.
+            </p>
+          </div>
+
+          <ul className="login-story__points">
+            {STORY_POINTS.map((point) => (
+              <li key={point.title}>
+                <span className="login-story__check" aria-hidden="true">
+                  <Icon name="checkCircle" size={14} />
+                </span>
+                <span>
+                  <strong>{point.title}</strong>
+                  <span>{point.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="login-story__footer">
+            <span className="login-story__chip">Audited by design</span>
+            <span className="login-story__chip">Department-scoped</span>
+            <span className="login-story__chip">Light &amp; dark ready</span>
+          </div>
+        </aside>
+
         <section className="login-card" aria-labelledby="login-heading">
           <div className="login-head">
+            <p className="erp-eyebrow">Secure sign in</p>
             <h1 id="login-heading" className="login-title">
               Sign in to EDU.ERP
             </h1>
@@ -115,8 +163,8 @@ export default function LoginPage() {
 
           {error && (
             <div className="login-alert" role="alert">
-              <span className="shrink-0 mt-0.5">
-                <Icon name="alert" size={16} />
+              <span className="login-alert__icon" aria-hidden="true">
+                <Icon name="alert" size={15} />
               </span>
               <span>{error}</span>
             </div>
@@ -125,15 +173,17 @@ export default function LoginPage() {
           <form className="login-form" onSubmit={handleSubmit} noValidate>
             <div className="login-field">
               <label htmlFor={emailId} className="login-label">
-                Email address
+                Email or enrollment number
               </label>
               <input
                 id={emailId}
-                type="email"
-                autoComplete="email"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@college.edu"
+                placeholder="name@college.edu or 24032211046"
                 className="login-input"
                 required
               />
@@ -156,12 +206,14 @@ export default function LoginPage() {
             </div>
 
             <button type="submit" className="login-submit" disabled={submitting}>
-              {submitting ? 'Signing in…' : 'Sign in'}
+              <span>{submitting ? 'Signing in…' : 'Sign in'}</span>
+              <Icon name="arrowRight" size={16} />
             </button>
           </form>
 
           <p className="login-foot">
-            Access is governed by institutional role-based permissions. Contact IT administration if your account needs provisioning.
+            Access is governed by institutional role-based permissions. Contact IT
+            administration if your account needs provisioning.
           </p>
         </section>
       </main>

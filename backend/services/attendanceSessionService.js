@@ -101,6 +101,16 @@ function hashDeviceId(deviceId, sessionId) {
   return crypto.createHash('sha256').update(`${pepper}:${sessionId}:${clean}`).digest('hex');
 }
 
+function formatLocalDate(value = new Date()) {
+  if (value instanceof Date) {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(value || '').slice(0, 10);
+}
+
 function formatSessionSummary(row) {
   const now = Date.now();
   const expired = Boolean(row.expires_at && new Date(row.expires_at).getTime() <= now);
@@ -126,10 +136,7 @@ function formatSessionSummary(row) {
     teachingGroupCode: row.teaching_group_code || null,
     facultyUserId: row.faculty_user_id,
     facultyName: row.faculty_name,
-    sessionDate:
-      row.session_date instanceof Date
-        ? row.session_date.toISOString().slice(0, 10)
-        : String(row.session_date).slice(0, 10),
+    sessionDate: formatLocalDate(row.session_date),
     mode: row.mode,
     status: effectiveStatus,
     requireLocation: Boolean(row.require_location),
@@ -144,6 +151,7 @@ function formatSessionSummary(row) {
     presentCount: Number(row.present_count || 0),
     absentCount: Number(row.absent_count || 0),
     totalMarked: Number(row.total_marked || 0),
+    rosterCount: row.roster_count !== undefined && row.roster_count !== null ? Number(row.roster_count) : null,
   };
 }
 
@@ -269,7 +277,13 @@ async function getAttendanceOverview(hodUserId) {
               u.name AS faculty_name,
               COUNT(ass.id) FILTER (WHERE ass.status = 'P')::int AS present_count,
               COUNT(ass.id) FILTER (WHERE ass.status = 'A')::int AS absent_count,
-              COUNT(ass.id)::int AS total_marked
+              COUNT(ass.id)::int AS total_marked,
+              (SELECT COUNT(*)::int
+               FROM student_profiles sp
+               JOIN users su ON su.id = sp.user_id
+               WHERE sp.division_id = ats.division_id
+                 AND su.is_active = TRUE
+                 AND (ats.teaching_group_id IS NULL OR sp.teaching_group_id = ats.teaching_group_id)) AS roster_count
        FROM attendance_sessions ats
        LEFT JOIN timetable_slots ts ON ts.id = ats.timetable_slot_id
        JOIN subjects s ON s.id = ats.subject_id
@@ -394,7 +408,13 @@ async function getFacultyAttendanceWorkspace(facultyUserId) {
               u.name AS faculty_name,
               COUNT(ass.id) FILTER (WHERE ass.status = 'P')::int AS present_count,
               COUNT(ass.id) FILTER (WHERE ass.status = 'A')::int AS absent_count,
-              COUNT(ass.id)::int AS total_marked
+              COUNT(ass.id)::int AS total_marked,
+              (SELECT COUNT(*)::int
+               FROM student_profiles sp
+               JOIN users su ON su.id = sp.user_id
+               WHERE sp.division_id = ats.division_id
+                 AND su.is_active = TRUE
+                 AND (ats.teaching_group_id IS NULL OR sp.teaching_group_id = ats.teaching_group_id)) AS roster_count
        FROM attendance_sessions ats
        LEFT JOIN timetable_slots ts ON ts.id = ats.timetable_slot_id
        JOIN subjects s ON s.id = ats.subject_id
@@ -553,7 +573,7 @@ async function startSessionForScope(scope, body, ipAddress = null) {
   const sessionDate =
     typeof body.sessionDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.sessionDate)
       ? body.sessionDate
-      : new Date().toISOString().slice(0, 10);
+      : formatLocalDate(new Date());
 
   const requireLocation = mode === 'QR' ? body.requireLocation !== false : false;
   const durationMinutes = body.durationMinutes !== undefined ? Number(body.durationMinutes) : 15;
@@ -729,6 +749,7 @@ async function getSessionDetailForScope(scope, sessionId) {
   formatted.presentCount = roster.filter((r) => r.status === 'P').length;
   formatted.absentCount = roster.filter((r) => r.status === 'A').length;
   formatted.totalMarked = roster.filter((r) => r.status !== null).length;
+  formatted.rosterCount = roster.length;
 
   const qr =
     !scope.ownerOnly
@@ -777,10 +798,7 @@ async function closeSessionForScope(scope, sessionId, { markUnscannedAbsent = fa
         [session.division_id, session.teaching_group_id, sessionId]
       );
 
-      const dateStr =
-        session.session_date instanceof Date
-          ? session.session_date.toISOString().slice(0, 10)
-          : String(session.session_date).slice(0, 10);
+      const dateStr = formatLocalDate(session.session_date);
 
       for (const s of missingRes.rows) {
         await client.query(
@@ -854,10 +872,7 @@ async function saveManualAttendanceForScope(scope, sessionId, records, ipAddress
       throw new AppError(404, 'SESSION_NOT_FOUND', 'Attendance session not found.');
     }
     const session = sessionRes.rows[0];
-    const dateStr =
-      session.session_date instanceof Date
-        ? session.session_date.toISOString().slice(0, 10)
-        : String(session.session_date).slice(0, 10);
+    const dateStr = formatLocalDate(session.session_date);
 
     const eligibleRes = await client.query(
       `SELECT sp.id
@@ -870,11 +885,23 @@ async function saveManualAttendanceForScope(scope, sessionId, records, ipAddress
     );
     const eligibleIds = new Set(eligibleRes.rows.map((r) => r.id));
 
+    const qrLockedRes = await client.query(
+      `SELECT student_profile_id
+       FROM attendance_session_scans
+       WHERE session_id = $1 AND marked_via = 'QR' AND status = 'P'`,
+      [sessionId]
+    );
+    const qrLockedIds = new Set(qrLockedRes.rows.map((r) => r.student_profile_id));
+
     for (const item of records) {
       const studentProfileId = Number(item.studentProfileId);
       const status = String(item.status).toUpperCase();
       if (!eligibleIds.has(studentProfileId)) {
         throw new AppError(400, 'STUDENT_NOT_IN_CLASS', `Student ${studentProfileId} is not enrolled in this class.`);
+      }
+      if (qrLockedIds.has(studentProfileId)) {
+        // QR-verified Present attendance cannot be manually altered or unmarked.
+        continue;
       }
 
       await client.query(
@@ -1082,10 +1109,7 @@ async function submitStudentQrScan(studentUserId, body, ipAddress = null) {
     );
   }
 
-  const dateStr =
-    session.session_date instanceof Date
-      ? session.session_date.toISOString().slice(0, 10)
-      : String(session.session_date).slice(0, 10);
+  const dateStr = formatLocalDate(session.session_date);
 
   return db.withTransaction(async (client) => {
     const existingSelf = await client.query(
@@ -1176,6 +1200,7 @@ async function submitStudentQrScan(studentUserId, body, ipAddress = null) {
 }
 
 module.exports = {
+  formatLocalDate,
   haversineDistanceMeters,
   parseCoordinate,
   buildQrToken,

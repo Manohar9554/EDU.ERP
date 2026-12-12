@@ -4,7 +4,8 @@ const { ensureObject, requireEmail, requireString } = require('../utils/validate
 
 const login = asyncHandler(async (req, res) => {
   const body = ensureObject(req.body);
-  const email = requireEmail(body, 'email');
+  const identifier = requireString(body, 'email', { min: 1, max: 160 });
+  const email = identifier.includes('@') ? requireEmail(body, 'email') : identifier.trim();
   const password = requireString(body, 'password', { min: 1, max: 128 });
 
   const { accessToken, refreshToken, user } = await authService.login({

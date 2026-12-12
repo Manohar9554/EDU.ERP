@@ -240,17 +240,37 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
 
         {result ? (
           <div className="att-qr-success" role="status">
-            <Icon name="checkCircle" size={24} />
-            <div>
-              <strong>
-                {result.alreadyMarked ? 'Attendance already marked Present' : 'Attendance marked Present'}
-              </strong>
+            <div className="att-qr-success__head">
+              <span className="att-qr-success__icon" aria-hidden="true">
+                <Icon name="checkCircle" size={24} />
+              </span>
+              <div>
+                <span className="att-qr-success__pill">Marked Present</span>
+                <strong className="att-qr-success__title">
+                  {result.alreadyMarked ? 'Attendance already recorded' : 'Your attendance is done!'}
+                </strong>
+              </div>
+            </div>
+            <div className="att-qr-success__meta">
               <p>
-                {result.subjectCode} · {result.subjectName} ({result.sessionDate})
+                <strong>{result.subjectCode}</strong> · {result.subjectName}
+              </p>
+              <p className="tabular-nums">
+                Date: {result.sessionDate}
                 {result.distanceMeters != null ? ` · ${Math.round(result.distanceMeters)}m from class` : ''}
               </p>
+              <p className="att-qr-success__sync">
+                Synced across your Day, Week, Month, and Hub views.
+              </p>
             </div>
-            <button type="button" className="att-btn-primary" onClick={onClose}>
+            <button
+              type="button"
+              className="att-btn-primary att-qr-success__done"
+              onClick={() => {
+                stopCamera();
+                onClose();
+              }}
+            >
               Done
             </button>
           </div>

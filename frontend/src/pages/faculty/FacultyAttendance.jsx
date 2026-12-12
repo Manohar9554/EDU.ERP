@@ -84,10 +84,33 @@ export default function FacultyAttendance() {
     try {
       const payload = await loadFacultyAttendanceSession(id);
       setDetail(payload);
+      if (payload?.session) {
+        setWorkspace((prev) => {
+          if (!prev.data?.sessions) return prev;
+          return {
+            ...prev,
+            data: {
+              ...prev.data,
+              sessions: prev.data.sessions.map((s) =>
+                s.id === payload.session.id
+                  ? {
+                      ...s,
+                      status: payload.session.status,
+                      presentCount: payload.session.presentCount,
+                      absentCount: payload.session.absentCount,
+                      totalMarked: payload.session.totalMarked,
+                      rosterCount: payload.session.rosterCount ?? payload.roster?.length ?? s.rosterCount,
+                    }
+                  : s
+              ),
+            },
+          };
+        });
+      }
       setDraftMarks((prev) => {
         const next = {};
         for (const r of payload.roster || []) {
-          next[r.studentProfileId] = r.status ?? prev[r.studentProfileId] ?? 'P';
+          next[r.studentProfileId] = r.markedVia === 'QR' && r.status === 'P' ? 'P' : (r.status ?? prev[r.studentProfileId] ?? 'P');
         }
         return next;
       });
@@ -117,7 +140,7 @@ export default function FacultyAttendance() {
     }
     const timer = setInterval(() => {
       fetchSessionDetail(activeId);
-    }, 5000);
+    }, 2000);
     return () => clearInterval(timer);
   }, [activeId, detail?.session?.status, detail?.session?.mode, fetchSessionDetail]);
 
@@ -243,10 +266,16 @@ export default function FacultyAttendance() {
     if (!detail?.session?.id || !detail.roster?.length) return;
     setManualSaving(true);
     try {
-      const records = detail.roster.map((r) => ({
-        studentProfileId: r.studentProfileId,
-        status: draftMarks[r.studentProfileId] || 'P',
-      }));
+      const records = detail.roster
+        .filter((r) => !(r.markedVia === 'QR' && r.status === 'P'))
+        .map((r) => ({
+          studentProfileId: r.studentProfileId,
+          status: draftMarks[r.studentProfileId] || 'P',
+        }));
+      if (records.length === 0) {
+        setBanner({ tone: 'safe', text: 'All students in this session are already QR-verified.' });
+        return;
+      }
       const updated = await saveFacultyManualAttendance(detail.session.id, records);
       setDetail(updated);
       setBanner({ tone: 'safe', text: `Saved attendance for ${records.length} student(s).` });
@@ -524,11 +553,17 @@ export default function FacultyAttendance() {
         detailBusy={detailBusy}
         canMark
         draftMarks={draftMarks}
-        onChangeMark={(studentId, code) => setDraftMarks((prev) => ({ ...prev, [studentId]: code }))}
+        onChangeMark={(studentId, code) => {
+          const targetRow = detail?.roster?.find((r) => r.studentProfileId === studentId);
+          if (targetRow?.markedVia === 'QR' && targetRow?.status === 'P') return;
+          setDraftMarks((prev) => ({ ...prev, [studentId]: code }));
+        }}
         onMarkAll={(code) => {
           if (!detail?.roster) return;
           const next = {};
-          for (const r of detail.roster) next[r.studentProfileId] = code;
+          for (const r of detail.roster) {
+            next[r.studentProfileId] = r.markedVia === 'QR' && r.status === 'P' ? 'P' : code;
+          }
           setDraftMarks(next);
         }}
         onSaveManual={handleSaveManual}
@@ -572,7 +607,7 @@ export default function FacultyAttendance() {
                     <td className="hod-mono">{s.sessionDate}</td>
                     <td>{s.mode}</td>
                     <td className="tabular-nums">
-                      {s.presentCount}/{s.totalMarked}
+                      {s.presentCount}/{s.rosterCount ?? s.totalMarked}
                     </td>
                     <td>
                       <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : ''}`}>

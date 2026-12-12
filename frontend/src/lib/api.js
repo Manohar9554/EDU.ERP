@@ -1,10 +1,23 @@
-const API_BASE = String(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const CONFIGURED_API_BASE = String(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
-if (!API_BASE) {
+if (!CONFIGURED_API_BASE) {
   throw new Error(
     'VITE_API_URL is not set. Copy frontend/.env.example to frontend/.env and restart the dev server.'
   );
 }
+
+function resolveApiBase() {
+  if (typeof window !== 'undefined') {
+    const { protocol, hostname } = window.location;
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (protocol === 'https:' || !isLocalHost) {
+      return '';
+    }
+  }
+  return CONFIGURED_API_BASE;
+}
+
+const API_BASE = resolveApiBase();
 
 export const SESSION_EXPIRED_EVENT = 'erp:session-expired';
 

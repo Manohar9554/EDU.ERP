@@ -10,6 +10,7 @@ import {
 import CustomSelect from '../../shared/CustomSelect';
 import SegmentedControl from '../../shared/SegmentedControl';
 import Icon from '../../shared/icons';
+import HodPageHeader from './HodPageHeader';
 import './hod.css';
 
 const DAYS = [
@@ -137,14 +138,29 @@ export default function Timetable() {
     });
   }, [fetchTimetable]);
 
-  const meta = state.data?.meta || {
-    academicYears: [],
-    programs: [],
-    divisions: [],
-    teachingGroups: [],
-    subjects: [],
-    faculty: [],
-  };
+  const rawMeta = state.data?.meta;
+  const meta = useMemo(() => {
+    const base = rawMeta || {};
+    const divisions = base.divisions || [];
+    // The API nests teaching groups under divisions; flatten for the form pickers.
+    const teachingGroups =
+      base.teachingGroups && base.teachingGroups.length
+        ? base.teachingGroups
+        : divisions.flatMap((division) =>
+            (division.teachingGroups || []).map((group) => ({
+              ...group,
+              divisionId: group.divisionId ?? division.id,
+            }))
+          );
+    return {
+      academicYears: base.academicYears || [],
+      programs: base.programs || [],
+      divisions,
+      teachingGroups,
+      subjects: base.subjects || [],
+      faculty: base.faculty || [],
+    };
+  }, [rawMeta]);
   const slots = state.data?.slots || [];
   const allSlots = useMemo(() => state.data?.allSlots || [], [state.data?.allSlots]);
   const allocations = useMemo(() => state.data?.allocations || [], [state.data?.allocations]);
@@ -380,33 +396,32 @@ export default function Timetable() {
 
   return (
     <div className="erp-page hod-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Timetable</h1>
-          <p className="erp-page-meta">
-            Weekly schedule, live faculty/room clash checks, and publishing
-          </p>
-        </div>
-        <div className="hod-row-actions">
-          {canPublish && (
-            <button
-              type="button"
-              className="hod-btn hod-btn--ghost"
-              disabled={publishing || !unpublishedChanges}
-              onClick={handlePublish}
-            >
-              <Icon name="checkCircle" size={16} />
-              <span>{publishing ? 'Publishing…' : 'Publish Timetable'}</span>
-            </button>
-          )}
-          {canCreate && (
-            <button type="button" className="hod-btn hod-btn--primary" onClick={() => openCreateModal(1)}>
-              <Icon name="plus" size={16} />
-              <span>Add Slot</span>
-            </button>
-          )}
-        </div>
-      </header>
+      <HodPageHeader
+        eyebrow="Scheduling"
+        title="Timetable"
+        description="Weekly schedule, live faculty and room clash checks, and publishing"
+        actions={
+          <div className="hod-row-actions">
+            {canPublish && (
+              <button
+                type="button"
+                className="hod-btn hod-btn--ghost"
+                disabled={publishing || !unpublishedChanges}
+                onClick={handlePublish}
+              >
+                <Icon name="checkCircle" size={16} />
+                <span>{publishing ? 'Publishing…' : 'Publish Timetable'}</span>
+              </button>
+            )}
+            {canCreate && (
+              <button type="button" className="hod-btn hod-btn--primary" onClick={() => openCreateModal(1)}>
+                <Icon name="plus" size={16} />
+                <span>Add Slot</span>
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {unpublishedChanges && (
         <div className="hod-banner is-warn" role="status">

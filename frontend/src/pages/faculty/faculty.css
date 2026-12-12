@@ -21,7 +21,7 @@
 .fac-sub-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-e2);
-  border-color: rgba(37, 99, 235, 0.35);
+  border-color: var(--border-strong);
 }
 
 .fac-sub-card__top {

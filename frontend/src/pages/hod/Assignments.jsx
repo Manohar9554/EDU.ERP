@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../../context/authUtils';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
+import HodPageHeader from './HodPageHeader';
 
 function EmptyState({ title, detail, icon = 'layers' }) {
   return (
@@ -320,20 +321,19 @@ export default function Assignments() {
 
   return (
     <div className="erp-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Class Assignments</h1>
-          <p className="erp-page-meta">
-            Assign department faculty to subjects, divisions, and teaching groups
-          </p>
-        </div>
-        {canCreate ? (
-          <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">
-            <Icon name="plus" size={16} />
-            Assign Faculty
-          </button>
-        ) : null}
-      </header>
+      <HodPageHeader
+        eyebrow="Teaching operations"
+        title="Class Assignments"
+        description="Assign department faculty to subjects, divisions, and teaching groups"
+        actions={
+          canCreate ? (
+            <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">
+              <Icon name="plus" size={16} />
+              Assign Faculty
+            </button>
+          ) : null
+        }
+      />
 
       {banner.text ? (
         <div className={`hod-banner is-${banner.type}`} role="status">

@@ -137,9 +137,9 @@ export default function LiveAttendanceSessionCard({
         <div className="hod-roster-panel">
           <div className="hod-roster-bar">
             <span className="hod-subtext">
-              {detailBusy ? 'Refreshing roster…' : 'Student roster (live QR scans + manual override)'}
+              {detailBusy ? 'Refreshing roster…' : 'Student roster (QR-verified Present scans are locked)'}
             </span>
-            {canMark && detail?.roster?.length > 0 && (
+            {canMark && detail?.roster?.length > 0 && detail.roster.some((st) => !(st.markedVia === 'QR' && st.status === 'P')) && (
               <div className="hod-row-actions">
                 <button type="button" className="hod-btn hod-btn--ghost" onClick={() => onMarkAll('P')}>
                   All Present
@@ -173,6 +173,7 @@ export default function LiveAttendanceSessionCard({
                 </thead>
                 <tbody>
                   {detail.roster.map((st) => {
+                    const isQrLocked = st.markedVia === 'QR' && st.status === 'P';
                     const chosen = draftMarks[st.studentProfileId] || st.status || 'P';
                     return (
                       <tr key={st.studentProfileId}>
@@ -193,19 +194,29 @@ export default function LiveAttendanceSessionCard({
                           {st.distanceMeters != null ? `${Math.round(st.distanceMeters)} m` : '—'}
                         </td>
                         <td>
-                          <div className="hod-mark-group" role="group" aria-label={`Status for ${st.studentName}`}>
-                            {STATUS_CHOICES.map((code) => (
-                              <button
-                                key={code}
-                                type="button"
-                                disabled={!canMark}
-                                className={`hod-mark-btn ${chosen === code ? `is-${code}` : ''}`}
-                                onClick={() => onChangeMark(st.studentProfileId, code)}
-                              >
-                                {code}
-                              </button>
-                            ))}
-                          </div>
+                          {isQrLocked ? (
+                            <span
+                              className="hod-status is-safe"
+                              title="Verified via student QR scan — locked and cannot be altered"
+                            >
+                              <Icon name="checkCircle" size={13} />
+                              <span>Present · Locked</span>
+                            </span>
+                          ) : (
+                            <div className="hod-mark-group" role="group" aria-label={`Status for ${st.studentName}`}>
+                              {STATUS_CHOICES.map((code) => (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  disabled={!canMark}
+                                  className={`hod-mark-btn ${chosen === code ? `is-${code}` : ''}`}
+                                  onClick={() => onChangeMark(st.studentProfileId, code)}
+                                >
+                                  {code}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

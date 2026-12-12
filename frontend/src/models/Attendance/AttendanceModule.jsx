@@ -46,23 +46,30 @@ export default function AttendanceModule({ theme = 'light', loadAttendance = loa
   const [state, setState] = useState({ status: 'loading', payload: null, error: '' });
   const [qrOpen, setQrOpen] = useState(false);
 
-  const fetchIt = useCallback(async () => {
-    setState((s) => ({ ...s, status: 'loading', error: '' }));
-    try {
-      const payload = await loadAttendance();
-      setState({
-        status: payload?.records?.length ? 'ready' : 'empty',
-        payload,
-        error: '',
-      });
-    } catch (e) {
-      setState({
-        status: 'error',
-        payload: null,
-        error: e?.message || 'Please check your connection and try again.',
-      });
-    }
-  }, [loadAttendance]);
+  const fetchIt = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) {
+        setState((s) => ({ ...s, status: 'loading', error: '' }));
+      }
+      try {
+        const payload = await loadAttendance();
+        setState({
+          status: payload?.records?.length ? 'ready' : 'empty',
+          payload,
+          error: '',
+        });
+      } catch (e) {
+        if (!silent) {
+          setState({
+            status: 'error',
+            payload: null,
+            error: e?.message || 'Please check your connection and try again.',
+          });
+        }
+      }
+    },
+    [loadAttendance]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -74,48 +81,43 @@ export default function AttendanceModule({ theme = 'light', loadAttendance = loa
     };
   }, [fetchIt]);
 
-  if (state.status === 'loading') return <AttendanceSkeleton />;
+  let content;
 
-  if (state.status === 'error') {
-    return (
+  if (state.status === 'loading') {
+    content = <AttendanceSkeleton />;
+  } else if (state.status === 'error') {
+    content = (
       <AttendanceState
         role="alert"
         title="Couldn't load your attendance"
         body={state.error}
         action={
-          <button type="button" className="att-btn-primary" onClick={fetchIt}>
+          <button type="button" className="att-btn-primary" onClick={() => fetchIt()}>
             Try again
           </button>
         }
       />
     );
-  }
-
-  if (state.status === 'empty') {
-    return (
-      <>
-        <AttendanceState
-          title="No attendance recorded yet"
-          body="Your teachers haven't marked attendance for this semester. Check back after your first class."
-          action={
-            <>
-              <button type="button" className="att-btn-primary" onClick={() => setQrOpen(true)}>
-                <Icon name="qr" size={16} />
-                <span>Scan QR Attendance</span>
-              </button>
-              <button type="button" className="att-btn-ghost" onClick={fetchIt}>
-                Refresh
-              </button>
-            </>
-          }
-        />
-        <QrCheckInModal open={qrOpen} onClose={() => setQrOpen(false)} onSuccess={fetchIt} />
-      </>
+  } else if (state.status === 'empty') {
+    content = (
+      <AttendanceState
+        title="No attendance recorded yet"
+        body="Your teachers haven't marked attendance for this semester. Check back after your first class."
+        action={
+          <>
+            <button type="button" className="att-btn-primary" onClick={() => setQrOpen(true)}>
+              <Icon name="qr" size={16} />
+              <span>Scan QR Attendance</span>
+            </button>
+            <button type="button" className="att-btn-ghost" onClick={() => fetchIt()}>
+              Refresh
+            </button>
+          </>
+        }
+      />
     );
-  }
-
-  return (
-    <>
+  } else {
+    content = (
       <AttendanceDashboard
         records={state.payload.records}
         semester={state.payload.semester}
@@ -128,7 +130,17 @@ export default function AttendanceModule({ theme = 'light', loadAttendance = loa
           </button>
         }
       />
-      <QrCheckInModal open={qrOpen} onClose={() => setQrOpen(false)} onSuccess={fetchIt} />
+    );
+  }
+
+  return (
+    <>
+      {content}
+      <QrCheckInModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        onSuccess={() => fetchIt({ silent: true })}
+      />
     </>
   );
 }

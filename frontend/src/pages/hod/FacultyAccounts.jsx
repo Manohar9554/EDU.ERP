@@ -3,6 +3,7 @@ import { createHodFaculty, loadHodFaculty, updateHodFaculty } from '../../lib/ho
 import { useAuth } from '../../context/authUtils';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
+import HodPageHeader from './HodPageHeader';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
@@ -176,18 +177,19 @@ export default function FacultyAccounts() {
 
   return (
     <div className="erp-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Faculty Accounts</h1>
-          <p className="erp-page-meta">Department directory, profiles, and workload capacity</p>
-        </div>
-        {canCreate ? (
-          <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">
-            <Icon name="plus" size={16} />
-            Add Faculty
-          </button>
-        ) : null}
-      </header>
+      <HodPageHeader
+        eyebrow="People & access"
+        title="Faculty Accounts"
+        description="Department directory, profiles, and workload capacity"
+        actions={
+          canCreate ? (
+            <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">
+              <Icon name="plus" size={16} />
+              Add Faculty
+            </button>
+          ) : null
+        }
+      />
 
       <section className="erp-card grid gap-4" aria-label="Faculty directory">
         <div className="hod-toolbar">

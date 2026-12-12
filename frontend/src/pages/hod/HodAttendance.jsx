@@ -9,6 +9,7 @@ import {
 } from '../../lib/hodApi';
 import LiveAttendanceSessionCard from '../../shared/LiveAttendanceSessionCard';
 import Icon from '../../shared/icons';
+import HodPageHeader from './HodPageHeader';
 import './hod.css';
 
 export default function HodAttendance() {
@@ -129,10 +130,16 @@ export default function HodAttendance() {
     if (!detail?.session?.id || !detail.roster?.length) return;
     setManualSaving(true);
     try {
-      const records = detail.roster.map((r) => ({
-        studentProfileId: r.studentProfileId,
-        status: draftMarks[r.studentProfileId] || 'P',
-      }));
+      const records = detail.roster
+        .filter((r) => !(r.markedVia === 'QR' && r.status === 'P'))
+        .map((r) => ({
+          studentProfileId: r.studentProfileId,
+          status: draftMarks[r.studentProfileId] || 'P',
+        }));
+      if (records.length === 0) {
+        setBanner({ tone: 'safe', text: 'All students in this session are already QR-verified.' });
+        return;
+      }
       const updated = await saveHodManualAttendance(detail.session.id, records);
       setDetail({ ...updated, qr: null });
       setBanner({ tone: 'safe', text: `Saved manual override for ${records.length} student(s).` });
@@ -202,24 +209,23 @@ export default function HodAttendance() {
 
   return (
     <div className="erp-page hod-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Attendance Monitor</h1>
-          <p className="erp-page-meta">
-            Department attendance oversight, manual overrides, campus GPS defaults, and &lt;75% defaulters
-          </p>
-        </div>
-        {canMark && (
-          <button type="button" className="hod-btn hod-btn--ghost" onClick={openGeoModal}>
-            <Icon name="mapPin" size={16} />
-            <span>
-              {geofence?.campusLat != null
-                ? `Campus GPS (${geofence.geoRadiusMeters}m)`
-                : 'Set Campus GPS'}
-            </span>
-          </button>
-        )}
-      </header>
+      <HodPageHeader
+        eyebrow="Attendance operations"
+        title="Attendance Monitor"
+        description="Department attendance oversight, manual overrides, campus GPS defaults, and below-75% defaulters"
+        actions={
+          canMark ? (
+            <button type="button" className="hod-btn hod-btn--ghost" onClick={openGeoModal}>
+              <Icon name="mapPin" size={16} />
+              <span>
+                {geofence?.campusLat != null
+                  ? `Campus GPS (${geofence.geoRadiusMeters}m)`
+                  : 'Set Campus GPS'}
+              </span>
+            </button>
+          ) : null
+        }
+      />
 
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
@@ -237,11 +243,17 @@ export default function HodAttendance() {
           detailBusy={detailBusy}
           canMark={canMark}
           draftMarks={draftMarks}
-          onChangeMark={(studentId, code) => setDraftMarks((prev) => ({ ...prev, [studentId]: code }))}
+          onChangeMark={(studentId, code) => {
+            const targetRow = detail?.roster?.find((r) => r.studentProfileId === studentId);
+            if (targetRow?.markedVia === 'QR' && targetRow?.status === 'P') return;
+            setDraftMarks((prev) => ({ ...prev, [studentId]: code }));
+          }}
           onMarkAll={(code) => {
             if (!detail?.roster) return;
             const next = {};
-            for (const r of detail.roster) next[r.studentProfileId] = code;
+            for (const r of detail.roster) {
+              next[r.studentProfileId] = r.markedVia === 'QR' && r.status === 'P' ? 'P' : code;
+            }
             setDraftMarks(next);
           }}
           onSaveManual={handleSaveManual}
@@ -286,7 +298,7 @@ export default function HodAttendance() {
                       </td>
                       <td>{s.mode}</td>
                       <td className="tabular-nums">
-                        {s.presentCount}/{s.totalMarked}
+                        {s.presentCount}/{s.rosterCount ?? s.totalMarked}
                       </td>
                       <td>
                         <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : ''}`}>

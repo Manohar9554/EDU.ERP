@@ -13,7 +13,7 @@ export default function HodPortalShell() {
 
   const navItems = [
     { path: '/hod', label: 'Dashboard', icon: 'grid', visible: hasPermission('analytics:hod:read') },
-    { path: '/hod/faculty', label: 'Faculty Accounts', icon: 'users', visible: hasPermission('user:read') },
+    { path: '/hod/faculty', label: 'Faculty Accounts', mobileLabel: 'Faculty', icon: 'users', visible: hasPermission('user:read') },
     { path: '/hod/assignments', label: 'Assignments', icon: 'layers', visible: hasPermission('allocation:read') },
     { path: '/hod/timetable', label: 'Timetable', icon: 'cal', visible: hasPermission('timetable:read') },
     { path: '/hod/attendance', label: 'Attendance', icon: 'checkCircle', visible: hasPermission('attendance:read') },
@@ -171,13 +171,14 @@ export default function HodPortalShell() {
                 <button
                   type="button"
                   onClick={() => navigate(item.path)}
+                  aria-label={item.label}
                   aria-current={active ? 'page' : undefined}
                   className={`erp-bottom-tab ${active ? 'is-active' : ''}`}
                 >
                   <span className="erp-bottom-tab__icon">
                     <Icon name={item.icon} size={18} />
                   </span>
-                  <span className="erp-bottom-tab__label">{item.label}</span>
+                  <span className="erp-bottom-tab__label">{item.mobileLabel || item.label}</span>
                 </button>
               </li>
             );

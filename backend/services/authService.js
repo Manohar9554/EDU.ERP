@@ -108,13 +108,19 @@ function sanitizeUser(row) {
 }
 
 async function login({ email, password, userAgent, ipAddress }) {
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedIdentifier = email.trim().toLowerCase();
 
   return db.withTransaction(async (client) => {
-    const userRow = await fetchUserWithPermissions(client, 'LOWER(u.email) = $1', normalizedEmail);
+    const userRow = normalizedIdentifier.includes('@')
+      ? await fetchUserWithPermissions(client, 'LOWER(u.email) = $1', normalizedIdentifier)
+      : await fetchUserWithPermissions(
+          client,
+          'EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = u.id AND LOWER(sp.roll_number) = $1)',
+          normalizedIdentifier
+        );
     if (!userRow) {
       await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
-      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email, enrollment number, or password.');
     }
 
     if (!userRow.is_active) {
