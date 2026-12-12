@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const bcrypt = require('bcryptjs');
 const { withTransaction, pool, checkConnection } = require('../../config/db');
+const { COURSE_MASTER, FACULTY_MASTER } = require('./masterData');
 
 const ROLES = [
   {
@@ -206,8 +207,6 @@ async function seed() {
   const adminName = process.env.SEED_ADMIN_NAME || 'System Super Admin';
   const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@mpics.edu.in').toLowerCase();
   const adminPassword = requireEnv('SEED_ADMIN_PASSWORD');
-  const hodPassword = requireEnv('SEED_HOD_PASSWORD');
-  const facultyPassword = process.env.SEED_FACULTY_PASSWORD || 'Faculty@123';
   const studentPassword = requireEnv('SEED_STUDENT_PASSWORD');
 
   const result = await withTransaction(async (client) => {
@@ -361,77 +360,111 @@ async function seed() {
       [divIIIAId]
     );
 
-    const dbmRes = await client.query(
-      `INSERT INTO subjects (code, name, department_id, program_id, semester, credits, is_elective)
-       VALUES ('U33A3DBM', 'Database Management System', $1, $2, 3, 4, FALSE)
-       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
-       RETURNING id`,
-      [deptId, bcaId]
-    );
-    const dbmId = dbmRes.rows[0].id;
+    // Migrate legacy subject code U33F7BLG -> U33F7LBG if present from an earlier seed.
+    const legacyLbg = await client.query(`SELECT id FROM subjects WHERE code = 'U33F7BLG' LIMIT 1`);
+    const canonicalLbg = await client.query(`SELECT id FROM subjects WHERE code = 'U33F7LBG' LIMIT 1`);
+    if (legacyLbg.rowCount > 0 && canonicalLbg.rowCount === 0) {
+      await client.query(
+        `UPDATE subjects
+         SET code = 'U33F7LBG',
+             name = 'Management Lessons from Bhagavad Gita',
+             is_elective = TRUE
+         WHERE id = $1`,
+        [legacyLbg.rows[0].id]
+      );
+    }
+
+    // Seed all 15 verified curriculum courses (CRS-001 to CRS-015: Sem 1 & Sem 3).
+    const masterSubjectIdByCode = new Map();
+    for (const course of COURSE_MASTER) {
+      const subRes = await client.query(
+        `INSERT INTO subjects (code, name, department_id, program_id, semester, credits, is_elective)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (code) DO UPDATE
+           SET name = EXCLUDED.name,
+               department_id = EXCLUDED.department_id,
+               program_id = EXCLUDED.program_id,
+               semester = EXCLUDED.semester,
+               credits = EXCLUDED.credits,
+               is_elective = EXCLUDED.is_elective,
+               updated_at = NOW()
+         RETURNING id, code`,
+        [course.code, course.name, deptId, bcaId, course.semester, course.credits, course.isElective]
+      );
+      masterSubjectIdByCode.set(subRes.rows[0].code, subRes.rows[0].id);
+    }
+    const dbmId = masterSubjectIdByCode.get('U33A3DBM');
+
+    // Seed all 23 verified faculty & HOD accounts (FAC-001 to FAC-023), updating legacy SKP/NBP in place.
+    const facultyUserIdByCode = new Map();
+    for (const member of FACULTY_MASTER) {
+      const passwordHash = await bcrypt.hash(member.password, 10);
+      const roleId = roleIds[member.role || 'FACULTY'];
+      const email = member.email.toLowerCase();
+      const legacyEmail = member.legacyEmail ? member.legacyEmail.toLowerCase() : null;
+
+      const existingUserRes = await client.query(
+        `SELECT u.id
+         FROM users u
+         LEFT JOIN faculty_profiles fp ON fp.user_id = u.id
+         WHERE u.email = $1
+            OR ($2::text IS NOT NULL AND u.email = $2)
+            OR fp.short_code = $3
+         ORDER BY CASE
+           WHEN u.email = $1 THEN 0
+           WHEN $2::text IS NOT NULL AND u.email = $2 THEN 1
+           ELSE 2
+         END
+         LIMIT 1`,
+        [email, legacyEmail, member.shortCode]
+      );
+
+      let userId;
+      if (existingUserRes.rowCount > 0) {
+        userId = existingUserRes.rows[0].id;
+        await client.query(
+          `UPDATE users
+           SET name = $1,
+               email = $2,
+               password_hash = $3,
+               role_id = $4,
+               is_active = TRUE,
+               updated_at = NOW()
+           WHERE id = $5`,
+          [member.name, email, passwordHash, roleId, userId]
+        );
+      } else {
+        const insUserRes = await client.query(
+          `INSERT INTO users (name, email, password_hash, role_id, is_active)
+           VALUES ($1, $2, $3, $4, TRUE)
+           RETURNING id`,
+          [member.name, email, passwordHash, roleId]
+        );
+        userId = insUserRes.rows[0].id;
+      }
+
+      await client.query(
+        `INSERT INTO faculty_profiles (user_id, short_code, department_id, designation, max_weekly_hours, phone)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (user_id) DO UPDATE
+           SET short_code = EXCLUDED.short_code,
+               department_id = EXCLUDED.department_id,
+               designation = EXCLUDED.designation,
+               max_weekly_hours = EXCLUDED.max_weekly_hours,
+               phone = EXCLUDED.phone,
+               updated_at = NOW()`,
+        [userId, member.shortCode, deptId, member.designation, member.maxWeeklyHours, member.phone]
+      );
+
+      facultyUserIdByCode.set(member.shortCode, userId);
+    }
+
+    const hodUserId = facultyUserIdByCode.get('SKP');
+    const facultyUserId = facultyUserIdByCode.get('NBP');
 
     await client.query(
-      `INSERT INTO subjects (code, name, department_id, program_id, semester, credits, is_elective)
-       VALUES
-         ('U33A1OOP', 'Object Oriented Concepts and Programming', $1, $2, 3, 4, FALSE),
-         ('U33A2DFS', 'Data and File Structure', $1, $2, 3, 4, FALSE),
-         ('U33C4DMS', 'Discrete Mathematics and Statistical Computation', $1, $2, 3, 4, FALSE),
-         ('U33D5EES', 'Employability Enhancement Skills', $1, $2, 3, 2, FALSE),
-         ('U33E6SM', 'System Maintenance', $1, $2, 3, 2, FALSE),
-         ('U33F7BLG', 'Management Lessons from Bhagavadgita', $1, $2, 3, 2, FALSE)
-       ON CONFLICT (code) DO NOTHING`,
-      [deptId, bcaId]
-    );
-
-    // Seed HOD (Savan K Patel - SKP) and demo Student account for RBAC verification.
-    const hodHash = await bcrypt.hash(hodPassword, 10);
-    const hodRes = await client.query(
-      `INSERT INTO users (name, email, password_hash, role_id, is_active)
-       VALUES ('Savan K Patel', 'skp@mpics.edu.in', $1, $2, TRUE)
-       ON CONFLICT (email) DO UPDATE
-         SET name = EXCLUDED.name,
-             password_hash = EXCLUDED.password_hash,
-             role_id = EXCLUDED.role_id,
-             is_active = TRUE
-       RETURNING id`,
-      [hodHash, roleIds.HOD]
-    );
-    const hodUserId = hodRes.rows[0].id;
-
-    await client.query(
-      `UPDATE departments SET hod_user_id = $1 WHERE id = $2 AND hod_user_id IS NULL`,
+      `UPDATE departments SET hod_user_id = $1 WHERE id = $2 AND (hod_user_id IS NULL OR hod_user_id = $1)`,
       [hodUserId, deptId]
-    );
-
-    await client.query(
-      `INSERT INTO faculty_profiles (user_id, short_code, department_id, designation, max_weekly_hours)
-       VALUES ($1, 'SKP', $2, 'Professor & HOD', 18)
-       ON CONFLICT (user_id) DO NOTHING`,
-      [hodUserId, deptId]
-    );
-
-    const facultyHash = await bcrypt.hash(facultyPassword, 10);
-    const facRes = await client.query(
-      `INSERT INTO users (name, email, password_hash, role_id, is_active)
-       VALUES ('Neha B Patel', 'nbp@mpics.edu.in', $1, $2, TRUE)
-       ON CONFLICT (email) DO UPDATE
-         SET name = EXCLUDED.name,
-             password_hash = EXCLUDED.password_hash,
-             role_id = EXCLUDED.role_id,
-             is_active = TRUE
-       RETURNING id`,
-      [facultyHash, roleIds.FACULTY]
-    );
-    const facultyUserId = facRes.rows[0].id;
-
-    await client.query(
-      `INSERT INTO faculty_profiles (user_id, short_code, department_id, designation, max_weekly_hours, phone)
-       VALUES ($1, 'NBP', $2, 'Assistant Professor', 18, '9876543211')
-       ON CONFLICT (user_id) DO UPDATE
-         SET short_code = EXCLUDED.short_code,
-             department_id = EXCLUDED.department_id,
-             designation = EXCLUDED.designation`,
-      [facultyUserId, deptId]
     );
 
     const stuHash = await bcrypt.hash(studentPassword, 10);
@@ -531,7 +564,7 @@ async function seed() {
       U33C4DMS: { days: [3, 5], rate: 0.72 },
       U33D5EES: { days: [5], rate: 0.9 },
       U33E6SM: { days: [2], rate: 0.68 },
-      U33F7BLG: { days: [1], rate: 0.86 },
+      U33F7LBG: { days: [1], rate: 0.86 },
     };
 
     const termStart = new Date('2026-07-01T00:00:00');
@@ -610,7 +643,7 @@ async function seed() {
           ['U33C4DMS', 'Discrete Mathematics and Statistical Computation', 4, 9, 'A+'],
           ['U33D5EES', 'Employability Enhancement Skills', 2, 8, 'A'],
           ['U33E6SM', 'System Maintenance', 2, 7, 'B+'],
-          ['U33F7BLG', 'Management Lessons from Bhagavadgita', 2, 9, 'A+'],
+          ['U33F7LBG', 'Management Lessons from Bhagavad Gita', 2, 9, 'A+'],
         ],
       },
     ];
@@ -662,6 +695,8 @@ async function seed() {
           roles: ROLES.length,
           permissions: PERMISSIONS.length,
           department: 'CS',
+          courses: COURSE_MASTER.length,
+          faculty: FACULTY_MASTER.length,
           attendance_records: attendanceSeeded,
           exam_results: resultPlans.length,
         }),
