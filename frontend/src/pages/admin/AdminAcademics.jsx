@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/authUtils';
 import { apiFetch } from '../../lib/api';
 import ConfirmDialog from '../../shared/ConfirmDialog';
@@ -13,6 +13,95 @@ const TABS = [
   { value: 'divisions', label: 'Divisions' },
   { value: 'subjects', label: 'Subjects' },
 ];
+
+const COURSE_TYPES = [
+  { value: 'MAJOR', label: 'MAJOR' },
+  { value: 'MINOR', label: 'MINOR' },
+  { value: 'IDC', label: 'IDC' },
+  { value: 'AEC', label: 'AEC' },
+  { value: 'IKS', label: 'IKS' },
+  { value: 'SEC', label: 'SEC' },
+  { value: 'VAC', label: 'VAC' },
+];
+
+const EXAM_PATTERNS = {
+  'theory-50': {
+    label: 'Theory 50 (CE 25 / SEE 25)',
+    shortLabel: 'Theory 50',
+    hasPractical: false,
+    ceMax: 25,
+    seeMax: 25,
+    totalMarks: 50,
+    lectureCredits: 2,
+    practicalCredits: 0,
+    lectureHours: 2,
+    practicalHours: 0,
+  },
+  'theory-100': {
+    label: 'Theory 100 (CE 50 / SEE 50)',
+    shortLabel: 'Theory 100',
+    hasPractical: false,
+    ceMax: 50,
+    seeMax: 50,
+    totalMarks: 100,
+    lectureCredits: 4,
+    practicalCredits: 0,
+    lectureHours: 4,
+    practicalHours: 0,
+  },
+  practical: {
+    label: 'Practical 100 (CE 50 / SEE 50)',
+    shortLabel: 'Practical 100',
+    hasPractical: true,
+    ceMax: 50,
+    seeMax: 50,
+    totalMarks: 100,
+    lectureCredits: 2,
+    practicalCredits: 2,
+    lectureHours: 2,
+    practicalHours: 4,
+  },
+};
+
+const EXAM_PATTERN_OPTIONS = Object.entries(EXAM_PATTERNS).map(([value, cfg]) => ({
+  value,
+  label: cfg.label,
+}));
+
+function derivePatternFromCredits(lectureCredits, practicalCredits, fallback = 'theory-100') {
+  const lec = Number(lectureCredits || 0);
+  const prac = Number(practicalCredits || 0);
+  if (prac > 0) return 'practical';
+  if (lec === 4) return 'theory-100';
+  if (lec === 2) return 'theory-50';
+  return fallback;
+}
+
+function subjectPatternCode(subject) {
+  if (subject?.profile_code && EXAM_PATTERNS[subject.profile_code]) {
+    return subject.profile_code;
+  }
+  if (subject?.has_practical) return 'practical';
+  return Number(subject?.total_marks) === 50 || Number(subject?.ce_max) === 25
+    ? 'theory-50'
+    : 'theory-100';
+}
+
+const DEFAULT_SUBJECT_FORM = {
+  code: '',
+  name: '',
+  departmentId: '',
+  programId: '',
+  semester: 3,
+  courseType: 'MAJOR',
+  examPattern: 'theory-100',
+  lectureCredits: 4,
+  practicalCredits: 0,
+  lectureHours: 4,
+  practicalHours: 0,
+  admissionBatch: '2025-26',
+  isElective: false,
+};
 
 export default function AdminAcademics() {
   const { hasPermission } = useAuth();
@@ -36,14 +125,118 @@ export default function AdminAcademics() {
   const [progForm, setProgForm] = useState({ departmentId: '', code: '', name: '', totalSemesters: 6 });
   const [divForm, setDivForm] = useState({ programId: '', semester: 1, name: '', stream: '' });
   const [tgForm, setTgForm] = useState({ divisionId: '', code: '', groupType: 'LAB_BATCH', roomCode: '' });
-  const [subForm, setSubForm] = useState({
-    code: '',
-    name: '',
-    departmentId: '',
-    programId: '',
-    semester: 3,
-    credits: 4,
-  });
+  const [subForm, setSubForm] = useState(DEFAULT_SUBJECT_FORM);
+  const [editingSubId, setEditingSubId] = useState(null);
+  const [subFilterBatch, setSubFilterBatch] = useState('ALL');
+  const [subFilterSem, setSubFilterSem] = useState('ALL');
+
+  const activePattern = EXAM_PATTERNS[subForm.examPattern] || EXAM_PATTERNS['theory-100'];
+
+  const batchSuggestions = useMemo(() => {
+    const set = new Set(['2024-25', '2025-26']);
+    for (const s of data.subjects) {
+      if (s.admission_batch) set.add(s.admission_batch);
+    }
+    for (const ay of data.academicYears) {
+      if (ay.label) set.add(ay.label);
+    }
+    return Array.from(set).sort().reverse();
+  }, [data.subjects, data.academicYears]);
+
+  const semesterFilterOptions = useMemo(() => {
+    const sems = Array.from(new Set(data.subjects.map((s) => Number(s.semester)).filter(Boolean))).sort(
+      (a, b) => a - b
+    );
+    return [{ value: 'ALL', label: 'All semesters' }, ...sems.map((sem) => ({ value: String(sem), label: `Sem ${sem}` }))];
+  }, [data.subjects]);
+
+  const batchFilterOptions = useMemo(() => {
+    const batches = Array.from(new Set(data.subjects.map((s) => s.admission_batch).filter(Boolean))).sort().reverse();
+    return [
+      { value: 'ALL', label: 'All batches' },
+      ...batches.map((b) => ({ value: b, label: `Batch ${b}` })),
+      { value: '__NONE__', label: 'Unbatched' },
+    ];
+  }, [data.subjects]);
+
+  const filteredSubjects = useMemo(() => {
+    return data.subjects.filter((s) => {
+      if (subFilterSem !== 'ALL' && String(s.semester) !== subFilterSem) return false;
+      if (subFilterBatch === '__NONE__' && s.admission_batch) return false;
+      if (subFilterBatch !== 'ALL' && subFilterBatch !== '__NONE__' && s.admission_batch !== subFilterBatch) {
+        return false;
+      }
+      return true;
+    });
+  }, [data.subjects, subFilterBatch, subFilterSem]);
+
+  const resetSubjectForm = useCallback(() => {
+    setEditingSubId(null);
+    setSubForm((f) => ({
+      ...DEFAULT_SUBJECT_FORM,
+      departmentId: f.departmentId || data.departments[0]?.id || '',
+      programId: f.programId || data.programs[0]?.id || '',
+      semester: f.semester || 3,
+      admissionBatch: f.admissionBatch || '2025-26',
+    }));
+  }, [data.departments, data.programs]);
+
+  const handlePatternChange = (nextPattern) => {
+    const preset = EXAM_PATTERNS[nextPattern] || EXAM_PATTERNS['theory-100'];
+    setSubForm((f) => ({
+      ...f,
+      examPattern: nextPattern,
+      lectureCredits: preset.lectureCredits,
+      practicalCredits: preset.practicalCredits,
+      lectureHours: preset.lectureHours,
+      practicalHours: preset.practicalHours,
+    }));
+  };
+
+  const handleCreditChange = (field, rawVal) => {
+    const clean = rawVal === '' ? '' : Math.max(0, Math.min(12, Number(rawVal) || 0));
+    setSubForm((f) => {
+      const nextLec = field === 'lectureCredits' ? clean : f.lectureCredits;
+      const nextPrac = field === 'practicalCredits' ? clean : f.practicalCredits;
+      const derivedPattern =
+        nextLec === '' || nextPrac === ''
+          ? f.examPattern
+          : derivePatternFromCredits(nextLec, nextPrac, f.examPattern);
+      const nextHours =
+        field === 'lectureCredits' && nextLec !== ''
+          ? { lectureHours: Number(nextLec) }
+          : field === 'practicalCredits' && nextPrac !== ''
+            ? { practicalHours: Number(nextPrac) * 2 }
+            : {};
+      return {
+        ...f,
+        [field]: clean,
+        examPattern: derivedPattern,
+        ...nextHours,
+      };
+    });
+  };
+
+  const startEditSubject = (subject) => {
+    const pattern = subjectPatternCode(subject);
+    setEditingSubId(subject.id);
+    setSubForm({
+      code: subject.code || '',
+      name: subject.name || '',
+      departmentId: subject.department_id || data.departments[0]?.id || '',
+      programId: subject.program_id || data.programs[0]?.id || '',
+      semester: subject.semester || 1,
+      courseType: subject.course_type || 'MAJOR',
+      examPattern: pattern,
+      lectureCredits: subject.lecture_credits ?? EXAM_PATTERNS[pattern].lectureCredits,
+      practicalCredits: subject.practical_credits ?? EXAM_PATTERNS[pattern].practicalCredits,
+      lectureHours: subject.lecture_hours ?? EXAM_PATTERNS[pattern].lectureHours,
+      practicalHours: subject.practical_hours ?? EXAM_PATTERNS[pattern].practicalHours,
+      admissionBatch: subject.admission_batch || '',
+      isElective: Boolean(subject.is_elective),
+    });
+    setFeedback({ type: '', text: '' });
+  };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -689,28 +882,65 @@ export default function AdminAcademics() {
 
             {tab === 'subjects' && (
               <div className="grid gap-6">
-                {hasPermission('subject:create') && (
+                {(editingSubId ? hasPermission('subject:update') : hasPermission('subject:create')) && (
                   <form
                     className="erp-card grid gap-4"
                     onSubmit={(e) => {
                       e.preventDefault();
+                      const lecCr = Number(subForm.lectureCredits || 0);
+                      const pracCr = Number(subForm.practicalCredits || 0);
+                      const lecHr = Number(subForm.lectureHours || 0);
+                      const pracHr = Number(subForm.practicalHours || 0);
+                      const payload = {
+                        code: subForm.code,
+                        name: subForm.name,
+                        departmentId: Number(subForm.departmentId),
+                        programId: Number(subForm.programId),
+                        semester: Number(subForm.semester),
+                        courseType: subForm.courseType,
+                        examPattern: subForm.examPattern,
+                        lectureCredits: lecCr,
+                        practicalCredits: pracCr,
+                        credits: lecCr + pracCr,
+                        lectureHours: lecHr,
+                        practicalHours: pracHr,
+                        hasPractical: activePattern.hasPractical,
+                        ceMax: activePattern.ceMax,
+                        seeMax: activePattern.seeMax,
+                        totalMarks: activePattern.totalMarks,
+                        admissionBatch: subForm.admissionBatch.trim() || null,
+                        isElective: Boolean(subForm.isElective),
+                      };
+                      const isEdit = Boolean(editingSubId);
                       runAction(
                         () =>
-                          apiFetch('/api/admin/subjects', {
-                            method: 'POST',
-                            body: {
-                              ...subForm,
-                              departmentId: Number(subForm.departmentId),
-                              programId: Number(subForm.programId),
-                              semester: Number(subForm.semester),
-                              credits: Number(subForm.credits),
-                            },
-                          }).then(() => setSubForm((f) => ({ ...f, code: '', name: '' }))),
-                        'Subject created.'
+                          apiFetch(
+                            isEdit ? `/api/admin/subjects/${editingSubId}` : '/api/admin/subjects',
+                            {
+                              method: isEdit ? 'PUT' : 'POST',
+                              body: payload,
+                            }
+                          ).then(() => resetSubjectForm()),
+                        isEdit ? `Updated subject ${subForm.code}.` : 'Subject created.'
                       );
                     }}
                   >
-                    <h2 className="erp-card-title">Add Subject</h2>
+                    <div className="adm-card-head">
+                      <h2 className="erp-card-title">
+                        {editingSubId ? `Edit Subject — ${subForm.code}` : 'Add Subject'}
+                      </h2>
+                      <div className="adm-chip-list">
+                        <span className="adm-pill is-accent">{activePattern.shortLabel}</span>
+                        <span className="adm-pill is-neutral tabular-nums">
+                          CE {activePattern.ceMax} / SEE {activePattern.seeMax} · Total {activePattern.totalMarks}
+                        </span>
+                        <span className="adm-pill is-neutral tabular-nums">
+                          {Number(subForm.lectureCredits || 0) + Number(subForm.practicalCredits || 0)} cr
+                          {' '}(L{subForm.lectureCredits || 0}+P{subForm.practicalCredits || 0})
+                        </span>
+                      </div>
+                    </div>
+
                     <div className="adm-form-grid">
                       <label className="adm-field">
                         <span className="adm-label">Subject Code</span>
@@ -733,10 +963,28 @@ export default function AdminAcademics() {
                         />
                       </label>
                       <CustomSelect
+                        label="Department"
+                        value={subForm.departmentId}
+                        options={data.departments.map((d) => ({ value: d.id, label: `${d.code} — ${d.name}` }))}
+                        onChange={(v) => setSubForm((f) => ({ ...f, departmentId: v }))}
+                      />
+                      <CustomSelect
                         label="Program"
                         value={subForm.programId}
                         options={data.programs.map((p) => ({ value: p.id, label: p.name }))}
                         onChange={(v) => setSubForm((f) => ({ ...f, programId: v }))}
+                      />
+                      <CustomSelect
+                        label="Exam Pattern / Profile"
+                        value={subForm.examPattern}
+                        options={EXAM_PATTERN_OPTIONS}
+                        onChange={handlePatternChange}
+                      />
+                      <CustomSelect
+                        label="Course Type"
+                        value={subForm.courseType}
+                        options={COURSE_TYPES}
+                        onChange={(v) => setSubForm((f) => ({ ...f, courseType: v }))}
                       />
                       <label className="adm-field">
                         <span className="adm-label">Semester</span>
@@ -750,58 +998,189 @@ export default function AdminAcademics() {
                           required
                         />
                       </label>
+                      <label className="adm-field">
+                        <span className="adm-label">Admission Batch</span>
+                        <input
+                          className="adm-input"
+                          list="adm-subject-batches"
+                          value={subForm.admissionBatch}
+                          onChange={(e) => setSubForm((f) => ({ ...f, admissionBatch: e.target.value }))}
+                          placeholder="2025-26"
+                        />
+                        <datalist id="adm-subject-batches">
+                          {batchSuggestions.map((b) => (
+                            <option key={b} value={b} />
+                          ))}
+                        </datalist>
+                      </label>
+                      <label className="adm-field">
+                        <span className="adm-label">Lecture Credits</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={12}
+                          className="adm-input"
+                          value={subForm.lectureCredits}
+                          onChange={(e) => handleCreditChange('lectureCredits', e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="adm-field">
+                        <span className="adm-label">Practical Credits</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={12}
+                          className="adm-input"
+                          value={subForm.practicalCredits}
+                          onChange={(e) => handleCreditChange('practicalCredits', e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="adm-field">
+                        <span className="adm-label">Lecture Hrs / Wk</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={24}
+                          className="adm-input"
+                          value={subForm.lectureHours}
+                          onChange={(e) => setSubForm((f) => ({ ...f, lectureHours: e.target.value }))}
+                          required
+                        />
+                      </label>
+                      <label className="adm-field">
+                        <span className="adm-label">Practical Hrs / Wk</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={24}
+                          className="adm-input"
+                          value={subForm.practicalHours}
+                          onChange={(e) => setSubForm((f) => ({ ...f, practicalHours: e.target.value }))}
+                          required
+                        />
+                      </label>
                     </div>
-                    <div>
-                      <button type="submit" className="adm-btn adm-btn--primary">
-                        Create Subject
-                      </button>
+
+                    <div className="adm-card-head">
+                      <label className="inline-flex items-center gap-2 text-[14px] text-[var(--ink-secondary)] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(subForm.isElective)}
+                          onChange={(e) => setSubForm((f) => ({ ...f, isElective: e.target.checked }))}
+                        />
+                        <span>Elective course option</span>
+                      </label>
+                      <div className="adm-actions">
+                        {editingSubId && (
+                          <button type="button" className="adm-btn adm-btn--ghost" onClick={resetSubjectForm}>
+                            Cancel Edit
+                          </button>
+                        )}
+                        <button type="submit" className="adm-btn adm-btn--primary">
+                          {editingSubId ? 'Save Changes' : 'Create Subject'}
+                        </button>
+                      </div>
                     </div>
                   </form>
                 )}
 
                 <div className="erp-card grid gap-4">
-                  <h2 className="erp-card-title">Subjects</h2>
+                  <div className="adm-card-head">
+                    <h2 className="erp-card-title">
+                      Subjects <span className="text-[var(--ink-muted)] font-normal tabular-nums">({filteredSubjects.length})</span>
+                    </h2>
+                    <div className="adm-actions">
+                      <CustomSelect
+                        inlineLabel
+                        label="Batch"
+                        value={subFilterBatch}
+                        options={batchFilterOptions}
+                        onChange={setSubFilterBatch}
+                      />
+                      <CustomSelect
+                        inlineLabel
+                        label="Semester"
+                        value={subFilterSem}
+                        options={semesterFilterOptions}
+                        onChange={setSubFilterSem}
+                      />
+                    </div>
+                  </div>
                   <div className="adm-table-wrap">
                     <table className="adm-table">
                       <thead>
                         <tr>
                           <th scope="col">Code</th>
                           <th scope="col">Title</th>
-                          <th scope="col">Program</th>
+                          <th scope="col">Type</th>
+                          <th scope="col">Pattern</th>
+                          <th scope="col">Batch</th>
                           <th scope="col" className="num">Sem</th>
-                          <th scope="col" className="num">Credits</th>
+                          <th scope="col" className="num">Credits / Hrs</th>
                           <th scope="col" className="num">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {data.subjects.map((s) => (
-                          <tr key={s.id}>
-                            <td className="font-mono-code text-[12px]">{s.code}</td>
-                            <td className="font-medium">{s.name}</td>
-                            <td>{s.program_name}</td>
-                            <td className="num tabular-nums">{s.semester}</td>
-                            <td className="num tabular-nums">{s.credits}</td>
-                            <td className="num">
-                              {hasPermission('subject:delete') && (
-                                <button
-                                  type="button"
-                                  className="adm-btn adm-btn--danger adm-btn--sm"
-                                  onClick={() =>
-                                    requestConfirm({
-                                      title: 'Delete subject?',
-                                      description: `Permanently remove ${s.code} — ${s.name}. Existing allocations may be affected.`,
-                                      confirmLabel: 'Delete subject',
-                                      action: () => apiFetch(`/api/admin/subjects/${s.id}`, { method: 'DELETE' }),
-                                      successMsg: `Removed ${s.code}.`,
-                                    })
-                                  }
-                                >
-                                  Remove
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                        {filteredSubjects.map((s) => {
+                          const pCode = subjectPatternCode(s);
+                          const pMeta = EXAM_PATTERNS[pCode];
+                          return (
+                            <tr key={s.id}>
+                              <td className="font-mono-code text-[12px]">{s.code}</td>
+                              <td className="font-medium">
+                                <span>{s.name}</span>
+                                {s.is_elective ? (
+                                  <span className="adm-pill is-warn ml-2">Elective</span>
+                                ) : null}
+                              </td>
+                              <td>
+                                <span className="adm-pill is-neutral">{s.course_type || 'MAJOR'}</span>
+                              </td>
+                              <td>
+                                <span className={`adm-pill ${pCode === 'practical' ? 'is-accent' : 'is-safe'}`}>
+                                  {pMeta?.shortLabel || pCode} · {s.ce_max}/{s.see_max}
+                                </span>
+                              </td>
+                              <td className="tabular-nums">{s.admission_batch || 'All / Unbatched'}</td>
+                              <td className="num tabular-nums">{s.semester}</td>
+                              <td className="num tabular-nums">
+                                {s.credits} cr (L{s.lecture_credits ?? s.credits}+P{s.practical_credits ?? 0} · {s.lecture_hours ?? s.credits}+{s.practical_hours ?? 0}h)
+                              </td>
+                              <td className="num">
+                                <div className="adm-actions">
+                                  {hasPermission('subject:update') && (
+                                    <button
+                                      type="button"
+                                      className="adm-btn adm-btn--ghost adm-btn--sm"
+                                      onClick={() => startEditSubject(s)}
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
+                                  {hasPermission('subject:delete') && (
+                                    <button
+                                      type="button"
+                                      className="adm-btn adm-btn--danger adm-btn--sm"
+                                      onClick={() =>
+                                        requestConfirm({
+                                          title: 'Delete subject?',
+                                          description: `Permanently remove ${s.code} — ${s.name}. Existing allocations may be affected.`,
+                                          confirmLabel: 'Delete subject',
+                                          action: () => apiFetch(`/api/admin/subjects/${s.id}`, { method: 'DELETE' }),
+                                          successMsg: `Removed ${s.code}.`,
+                                        })
+                                      }
+                                    >
+                                      Remove
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

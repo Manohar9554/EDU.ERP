@@ -25,28 +25,54 @@ function extractFilters(query) {
   };
 }
 
+function actorOptions(req) {
+  return {
+    ipAddress: ipOf(req),
+    actorRole: req.user?.role || 'FACULTY',
+  };
+}
+
 const listFacultyMaterials = asyncHandler(async (req, res) => {
-  res.json(await materialsService.getFacultyMaterialsWorkspace(req.user.id, extractFilters(req.query)));
+  res.json(
+    await materialsService.getFacultyMaterialsWorkspace(req.user.id, extractFilters(req.query), actorOptions(req))
+  );
 });
 
 const uploadFacultyMaterial = asyncHandler(async (req, res) => {
-  const result = await materialsService.createMaterial(req.user.id, req.body || {}, req.file || null, ipOf(req));
+  const result = await materialsService.createMaterial(
+    req.user.id,
+    req.body || {},
+    req.file || null,
+    actorOptions(req)
+  );
   res.status(201).json(result);
 });
 
 const updateFacultyMaterial = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'materialId');
-  res.json(await materialsService.updateMaterial(req.user.id, id, req.body || {}, req.file || null, ipOf(req)));
+  res.json(
+    await materialsService.updateMaterial(
+      req.user.id,
+      id,
+      req.body || {},
+      req.file || null,
+      actorOptions(req)
+    )
+  );
 });
 
 const deleteFacultyMaterial = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'materialId');
-  res.json(await materialsService.deleteMaterial(req.user.id, id, ipOf(req)));
+  res.json(await materialsService.deleteMaterial(req.user.id, id, actorOptions(req)));
 });
 
 const downloadFacultyMaterial = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'materialId');
-  const { filePath, fileName } = await materialsService.getFacultyDownloadTarget(req.user.id, id);
+  const { filePath, fileName } = await materialsService.getFacultyDownloadTarget(
+    req.user.id,
+    id,
+    actorOptions(req)
+  );
   res.download(filePath, fileName);
 });
 

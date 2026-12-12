@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
+import { useAuth } from '../../context/authUtils';
+import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
 
 export default function AdminOverview() {
+  const { hasPermission } = useAuth();
+  const canManageTerm = hasPermission('term:manage');
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
+  const [termSwitch, setTermSwitch] = useState({ busy: false, error: '', notice: '' });
   const navigate = useNavigate();
 
-  const load = useCallback(async () => {
-    setState((s) => ({ ...s, status: 'loading', error: '' }));
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setState((s) => ({ ...s, status: 'loading', error: '' }));
     try {
       const data = await apiFetch('/api/admin/overview');
       setState({ status: 'ready', data, error: '' });
@@ -27,6 +32,32 @@ export default function AdminOverview() {
       cancelled = true;
     };
   }, [load]);
+
+  const switchActiveTerm = async (termId) => {
+    if (!termId || termSwitch.busy) return;
+    setTermSwitch({ busy: true, error: '', notice: '' });
+    try {
+      const res = await apiFetch('/api/admin/terms/active', {
+        method: 'PUT',
+        body: { termId: Number(termId) },
+      });
+      const term = res?.term;
+      setTermSwitch({
+        busy: false,
+        error: '',
+        notice: term
+          ? `Active term set to ${term.academicYearLabel || 'academic year'} · ${term.termLabel}.`
+          : 'Active term updated.',
+      });
+      await load({ silent: true });
+    } catch (err) {
+      setTermSwitch({
+        busy: false,
+        error: err?.message || 'Unable to switch the active term.',
+        notice: '',
+      });
+    }
+  };
 
   if (state.status === 'loading') {
     return (
@@ -57,7 +88,7 @@ export default function AdminOverview() {
     );
   }
 
-  const { counts, activeAcademicYear, recentAuditLogs } = state.data;
+  const { counts, activeAcademicYear, activeTerm, terms = [], recentAuditLogs } = state.data;
 
   const kpis = [
     { label: 'Departments', val: counts.departments, sub: 'Institutional units' },
@@ -87,6 +118,54 @@ export default function AdminOverview() {
       />
 
       <div className="adm-body">
+        {canManageTerm ? (
+          <section className="erp-card adm-term-switch" aria-labelledby="adm-term-title">
+            <div className="adm-term-switch__copy">
+              <span className="adm-kpi__label" id="adm-term-title">
+                Active academic term
+              </span>
+              <span className="adm-term-switch__value">
+                {activeTerm
+                  ? `${activeTerm.academicYearLabel || 'Academic year'} · ${activeTerm.termLabel}`
+                  : 'No active term configured'}
+              </span>
+              <span className="text-[12px] text-[var(--ink-muted)] tabular-nums">
+                {activeTerm?.semesters?.length
+                  ? `Semesters ${activeTerm.semesters.join(', ')}`
+                  : 'Term dates control HOD and faculty workspaces'}
+              </span>
+            </div>
+            <div className="adm-term-switch__control">
+              <CustomSelect
+                label="Switch active term"
+                inlineLabel
+                value={activeTerm?.id || ''}
+                options={terms.map((term) => ({
+                  value: term.id,
+                  label: `${term.academicYearLabel || 'Academic year'} · ${term.termLabel}${
+                    term.isActive ? ' (Active)' : ''
+                  }`,
+                }))}
+                placeholder={terms.length ? 'Select term' : 'No terms configured'}
+                onChange={switchActiveTerm}
+              />
+            </div>
+            {termSwitch.busy ? (
+              <p className="adm-term-switch__message" role="status">
+                Switching active term…
+              </p>
+            ) : termSwitch.error ? (
+              <p className="adm-term-switch__message is-error" role="alert">
+                {termSwitch.error}
+              </p>
+            ) : termSwitch.notice ? (
+              <p className="adm-term-switch__message is-safe" role="status">
+                {termSwitch.notice}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
         <div className="adm-kpi-grid">
           {kpis.map((k) => (
             <div key={k.label} className="erp-card adm-kpi">

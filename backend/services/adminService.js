@@ -2,6 +2,228 @@ const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
+const { matchesBatch, normalizeBatch, sqlParamBatchMatches } = require('../utils/batchScope');
+const academicTermService = require('./academicTermService');
+const { resolveProfileCode } = require('./assessmentProfileService');
+
+const VALID_COURSE_TYPES = new Set(['MAJOR', 'MINOR', 'IDC', 'AEC', 'IKS', 'SEC', 'VAC']);
+const SUBJECT_PROFILE_PRESETS = {
+  'theory-50': {
+    profileCode: 'theory-50',
+    hasPractical: false,
+    ceMax: 25,
+    seeMax: 25,
+    totalMarks: 50,
+    defaultLectureCredits: 2,
+    defaultPracticalCredits: 0,
+    defaultLectureHours: 2,
+    defaultPracticalHours: 0,
+  },
+  'theory-100': {
+    profileCode: 'theory-100',
+    hasPractical: false,
+    ceMax: 50,
+    seeMax: 50,
+    totalMarks: 100,
+    defaultLectureCredits: 4,
+    defaultPracticalCredits: 0,
+    defaultLectureHours: 4,
+    defaultPracticalHours: 0,
+  },
+  practical: {
+    profileCode: 'practical',
+    hasPractical: true,
+    ceMax: 50,
+    seeMax: 50,
+    totalMarks: 100,
+    defaultLectureCredits: 2,
+    defaultPracticalCredits: 2,
+    defaultLectureHours: 2,
+    defaultPracticalHours: 4,
+  },
+};
+
+function safeResolveProfileCode(row) {
+  try {
+    return resolveProfileCode(row);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeSubjectScheme(data = {}) {
+  const courseType = String(data.courseType || 'MAJOR').trim().toUpperCase();
+  if (!VALID_COURSE_TYPES.has(courseType)) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      `courseType must be one of: ${Array.from(VALID_COURSE_TYPES).join(', ')}.`,
+      { field: 'courseType' }
+    );
+  }
+
+  const rawPattern = data.examPattern ?? data.profileCode ?? null;
+  const requestedPattern = rawPattern ? String(rawPattern).trim().toLowerCase() : null;
+  if (requestedPattern && requestedPattern !== 'auto' && !SUBJECT_PROFILE_PRESETS[requestedPattern]) {
+    throw new AppError(
+      400,
+      'INVALID_SUBJECT_SCHEME',
+      `examPattern must be theory-50, theory-100, practical, or auto (got "${rawPattern}").`,
+      { field: 'examPattern' }
+    );
+  }
+
+  const explicitHasPractical = data.hasPractical === undefined || data.hasPractical === null ? null : Boolean(data.hasPractical);
+  const explicitLectCr = data.lectureCredits ?? null;
+  const explicitPracCr = data.practicalCredits ?? null;
+  const explicitCredits = data.credits ?? null;
+
+  let presetKey = requestedPattern && requestedPattern !== 'auto' ? requestedPattern : null;
+  if (!presetKey) {
+    if (data.ceMax != null && data.totalMarks != null) {
+      presetKey = resolveProfileCode({
+        hasPractical: explicitHasPractical ?? (Number(explicitPracCr || 0) > 0),
+        ceMax: data.ceMax,
+        totalMarks: data.totalMarks,
+      });
+    } else if (explicitHasPractical === true || Number(explicitPracCr || 0) > 0) {
+      presetKey = 'practical';
+    } else {
+      const derivedLect = explicitLectCr ?? explicitCredits ?? 4;
+      if (Number(derivedLect) === 2) {
+        presetKey = 'theory-50';
+      } else if (Number(derivedLect) === 4) {
+        presetKey = 'theory-100';
+      } else {
+        throw new AppError(
+          400,
+          'INVALID_SUBJECT_SCHEME',
+          `Cannot auto-derive exam pattern from L${derivedLect}+P${explicitPracCr || 0}. Choose theory-50, theory-100, or practical explicitly.`,
+          { field: 'examPattern' }
+        );
+      }
+    }
+  }
+
+  const preset = SUBJECT_PROFILE_PRESETS[presetKey];
+  const hasPractical = explicitHasPractical !== null ? explicitHasPractical : preset.hasPractical;
+  const ceMax = data.ceMax ?? preset.ceMax;
+  const seeMax = data.seeMax ?? preset.seeMax;
+  const totalMarks = data.totalMarks ?? preset.totalMarks;
+
+  if (ceMax + seeMax !== totalMarks) {
+    throw new AppError(
+      400,
+      'INVALID_SUBJECT_SCHEME',
+      `ceMax (${ceMax}) + seeMax (${seeMax}) must equal totalMarks (${totalMarks}).`
+    );
+  }
+
+  const practicalCredits =
+    explicitPracCr !== null ? Number(explicitPracCr) : preset.defaultPracticalCredits;
+  let lectureCredits;
+  if (explicitLectCr !== null) {
+    lectureCredits = Number(explicitLectCr);
+  } else if (explicitCredits !== null && (!requestedPattern || requestedPattern === 'auto')) {
+    lectureCredits = Number(explicitCredits) - practicalCredits;
+  } else {
+    lectureCredits = preset.defaultLectureCredits;
+  }
+
+  if (!Number.isInteger(lectureCredits) || lectureCredits < 0 || lectureCredits > 12) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'lectureCredits must be an integer between 0 and 12.', {
+      field: 'lectureCredits',
+    });
+  }
+  if (!Number.isInteger(practicalCredits) || practicalCredits < 0 || practicalCredits > 12) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'practicalCredits must be an integer between 0 and 12.', {
+      field: 'practicalCredits',
+    });
+  }
+
+  const credits = lectureCredits + practicalCredits;
+  if (credits > 12) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Total credits (lecture + practical) cannot exceed 12.', {
+      field: 'credits',
+    });
+  }
+  if (
+    explicitCredits !== null &&
+    explicitLectCr !== null &&
+    Number(explicitCredits) !== credits
+  ) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      `credits (${explicitCredits}) must equal lectureCredits + practicalCredits (${credits}).`,
+      { field: 'credits' }
+    );
+  }
+
+  if (practicalCredits > 0 && !hasPractical) {
+    throw new AppError(
+      400,
+      'INVALID_SUBJECT_SCHEME',
+      'Subjects with practical credits must use the Practical (CE 50 / SEE 50) pattern.'
+    );
+  }
+  if (hasPractical && practicalCredits === 0) {
+    throw new AppError(
+      400,
+      'INVALID_SUBJECT_SCHEME',
+      'Practical subjects must include at least 1 practical credit.'
+    );
+  }
+
+  const resolvedCode = resolveProfileCode({ hasPractical, ceMax, totalMarks });
+  if (requestedPattern && requestedPattern !== 'auto' && resolvedCode !== requestedPattern) {
+    throw new AppError(
+      400,
+      'INVALID_SUBJECT_SCHEME',
+      `Marks/practical settings resolve to "${resolvedCode}", which does not match requested pattern "${requestedPattern}".`
+    );
+  }
+
+  const lectureHours =
+    data.lectureHours !== undefined && data.lectureHours !== null
+      ? Number(data.lectureHours)
+      : lectureCredits === preset.defaultLectureCredits
+        ? preset.defaultLectureHours
+        : lectureCredits;
+  const practicalHours =
+    data.practicalHours !== undefined && data.practicalHours !== null
+      ? Number(data.practicalHours)
+      : practicalCredits === preset.defaultPracticalCredits
+        ? preset.defaultPracticalHours
+        : practicalCredits * 2;
+
+  if (!Number.isInteger(lectureHours) || lectureHours < 0 || lectureHours > 24) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'lectureHours must be an integer between 0 and 24.', {
+      field: 'lectureHours',
+    });
+  }
+  if (!Number.isInteger(practicalHours) || practicalHours < 0 || practicalHours > 24) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'practicalHours must be an integer between 0 and 24.', {
+      field: 'practicalHours',
+    });
+  }
+
+  return {
+    courseType,
+    credits,
+    lectureCredits,
+    practicalCredits,
+    lectureHours,
+    practicalHours,
+    hasPractical,
+    ceMax,
+    seeMax,
+    totalMarks,
+    profileCode: resolvedCode,
+    admissionBatch: normalizeBatch(data.admissionBatch),
+    sourceDocument: data.sourceDocument ? String(data.sourceDocument).trim() : null,
+  };
+}
 
 const FORBIDDEN_SUPER_ADMIN_PERMS = new Set([
   'attendance:mark',
@@ -10,7 +232,7 @@ const FORBIDDEN_SUPER_ADMIN_PERMS = new Set([
 ]);
 
 async function getOverview() {
-  const [countsRes, ayRes, auditRes] = await Promise.all([
+  const [countsRes, ayRes, auditRes, activeTerm, terms] = await Promise.all([
     db.query(`
       SELECT
         (SELECT COUNT(*)::int FROM departments) AS departments,
@@ -33,13 +255,26 @@ async function getOverview() {
       ORDER BY a.created_at DESC
       LIMIT 12
     `),
+    academicTermService.getActiveTerm(db),
+    academicTermService.listTerms(db),
   ]);
 
   return {
     counts: countsRes.rows[0],
     activeAcademicYear: ayRes.rows[0] || null,
+    activeTerm: activeTerm || null,
+    terms: terms || [],
     recentAuditLogs: auditRes.rows,
   };
+}
+
+/* ---------- Academic terms ---------- */
+async function listAcademicTerms() {
+  return academicTermService.listTerms(db);
+}
+
+async function activateAcademicTerm(termId, actor) {
+  return academicTermService.activateTerm(termId, actor);
 }
 
 /* ---------- RBAC ---------- */
@@ -89,6 +324,12 @@ async function updateRolePermissions(roleId, permissionCodes, actor) {
           `Super Admin cannot be granted academic execution permissions (${blocked.join(', ')}).`
         );
       }
+    } else if (permissionCodes.includes('term:manage')) {
+      throw new AppError(
+        400,
+        'POLICY_VIOLATION',
+        'term:manage is reserved for the Super Admin role.'
+      );
     }
 
     const permRes = await client.query(
@@ -365,7 +606,7 @@ async function listDivisions({ programId = null, semester = null } = {}) {
     `SELECT
        d.id, d.program_id, p.code AS program_code, p.name AS program_name,
        d.academic_year_id, ay.label AS academic_year_label,
-       d.semester, d.name, d.stream,
+       d.semester, d.name, d.stream, d.admission_batch,
        COALESCE(
          JSON_AGG(
            JSON_BUILD_OBJECT(
@@ -469,7 +710,7 @@ async function deleteTeachingGroup(id, actor) {
 }
 
 /* ---------- Subjects ---------- */
-async function listSubjects({ programId = null, semester = null } = {}) {
+async function listSubjects({ programId = null, semester = null, admissionBatch = null } = {}) {
   const conditions = [];
   const params = [];
   if (programId) {
@@ -480,29 +721,77 @@ async function listSubjects({ programId = null, semester = null } = {}) {
     params.push(semester);
     conditions.push(`s.semester = $${params.length}`);
   }
+  const normalizedBatch = normalizeBatch(admissionBatch);
+  if (normalizedBatch) {
+    params.push(normalizedBatch);
+    conditions.push(sqlParamBatchMatches(params.length, 's.admission_batch'));
+  }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const res = await db.query(
     `SELECT s.id, s.code, s.name, s.department_id, d.code AS department_code,
-            s.program_id, p.name AS program_name, s.semester, s.credits, s.is_elective
+            s.program_id, p.name AS program_name, s.semester, s.credits, s.is_elective,
+            s.course_type, s.lecture_credits, s.practical_credits,
+            s.lecture_hours, s.practical_hours, s.has_practical,
+            s.ce_max, s.see_max, s.total_marks,
+            s.admission_batch, s.source_document
      FROM subjects s
      JOIN departments d ON d.id = s.department_id
      JOIN programs p ON p.id = s.program_id
      ${where}
-     ORDER BY p.name ASC, s.semester ASC, s.code ASC`,
+     ORDER BY s.admission_batch DESC NULLS LAST, p.name ASC, s.semester ASC, s.code ASC`,
     params
   );
-  return res.rows;
+  return res.rows.map((row) => ({
+    ...row,
+    profile_code: safeResolveProfileCode(row),
+  }));
 }
 
 async function createSubject(data, actor) {
+  const scheme = normalizeSubjectScheme(data);
   return db.withTransaction(async (client) => {
-    const res = await client.query(
-      `INSERT INTO subjects (code, name, department_id, program_id, semester, credits, is_elective)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING *`,
-      [data.code, data.name, data.departmentId, data.programId, data.semester, data.credits, Boolean(data.isElective)]
-    );
+    let res;
+    try {
+      res = await client.query(
+        `INSERT INTO subjects (
+           code, name, department_id, program_id, semester, credits, is_elective,
+           course_type, lecture_credits, practical_credits, lecture_hours, practical_hours,
+           has_practical, ce_max, see_max, total_marks, admission_batch, source_document
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         RETURNING *`,
+        [
+          data.code,
+          data.name,
+          data.departmentId,
+          data.programId,
+          data.semester,
+          scheme.credits,
+          Boolean(data.isElective),
+          scheme.courseType,
+          scheme.lectureCredits,
+          scheme.practicalCredits,
+          scheme.lectureHours,
+          scheme.practicalHours,
+          scheme.hasPractical,
+          scheme.ceMax,
+          scheme.seeMax,
+          scheme.totalMarks,
+          scheme.admissionBatch,
+          scheme.sourceDocument,
+        ]
+      );
+    } catch (err) {
+      if (err?.code === '23505') {
+        throw new AppError(
+          409,
+          'DUPLICATE_SUBJECT',
+          `Subject ${data.code} already exists for this program${scheme.admissionBatch ? ` (${scheme.admissionBatch} batch)` : ''}.`
+        );
+      }
+      throw err;
+    }
     const created = res.rows[0];
     await recordAudit(client, {
       actorUserId: actor.id,
@@ -510,23 +799,67 @@ async function createSubject(data, actor) {
       action: 'SUBJECT_CREATED',
       entityType: 'subjects',
       entityId: created.id,
-      details: { code: created.code, name: created.name, semester: created.semester },
+      details: {
+        code: created.code,
+        name: created.name,
+        semester: created.semester,
+        courseType: created.course_type,
+        profileCode: scheme.profileCode,
+        admissionBatch: created.admission_batch,
+      },
       ipAddress: actor.ipAddress,
     });
-    return created;
+    return { ...created, profile_code: scheme.profileCode };
   });
 }
 
 async function updateSubject(id, data, actor) {
+  const scheme = normalizeSubjectScheme(data);
   return db.withTransaction(async (client) => {
-    const res = await client.query(
-      `UPDATE subjects
-       SET code = $1, name = $2, department_id = $3, program_id = $4, semester = $5,
-           credits = $6, is_elective = $7, updated_at = NOW()
-       WHERE id = $8
-       RETURNING *`,
-      [data.code, data.name, data.departmentId, data.programId, data.semester, data.credits, Boolean(data.isElective), id]
-    );
+    let res;
+    try {
+      res = await client.query(
+        `UPDATE subjects
+         SET code = $1, name = $2, department_id = $3, program_id = $4, semester = $5,
+             credits = $6, is_elective = $7, course_type = $8,
+             lecture_credits = $9, practical_credits = $10,
+             lecture_hours = $11, practical_hours = $12,
+             has_practical = $13, ce_max = $14, see_max = $15, total_marks = $16,
+             admission_batch = $17, source_document = $18, updated_at = NOW()
+         WHERE id = $19
+         RETURNING *`,
+        [
+          data.code,
+          data.name,
+          data.departmentId,
+          data.programId,
+          data.semester,
+          scheme.credits,
+          Boolean(data.isElective),
+          scheme.courseType,
+          scheme.lectureCredits,
+          scheme.practicalCredits,
+          scheme.lectureHours,
+          scheme.practicalHours,
+          scheme.hasPractical,
+          scheme.ceMax,
+          scheme.seeMax,
+          scheme.totalMarks,
+          scheme.admissionBatch,
+          scheme.sourceDocument,
+          id,
+        ]
+      );
+    } catch (err) {
+      if (err?.code === '23505') {
+        throw new AppError(
+          409,
+          'DUPLICATE_SUBJECT',
+          `Subject ${data.code} already exists for this program${scheme.admissionBatch ? ` (${scheme.admissionBatch} batch)` : ''}.`
+        );
+      }
+      throw err;
+    }
     if (res.rowCount === 0) throw new AppError(404, 'NOT_FOUND', 'Subject not found.');
     const updated = res.rows[0];
     await recordAudit(client, {
@@ -535,10 +868,17 @@ async function updateSubject(id, data, actor) {
       action: 'SUBJECT_UPDATED',
       entityType: 'subjects',
       entityId: id,
-      details: { code: updated.code, name: updated.name, semester: updated.semester },
+      details: {
+        code: updated.code,
+        name: updated.name,
+        semester: updated.semester,
+        courseType: updated.course_type,
+        profileCode: scheme.profileCode,
+        admissionBatch: updated.admission_batch,
+      },
       ipAddress: actor.ipAddress,
     });
-    return updated;
+    return { ...updated, profile_code: scheme.profileCode };
   });
 }
 
@@ -811,10 +1151,17 @@ async function validateAllocationTarget(client, data) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Allocated facultyId must reference an active Faculty or HOD user.');
   }
 
-  const subRes = await client.query('SELECT id, program_id, semester FROM subjects WHERE id = $1', [data.subjectId]);
-  const divRes = await client.query('SELECT id, program_id, semester FROM divisions WHERE id = $1', [data.divisionId]);
+  const subRes = await client.query('SELECT id, program_id, semester, admission_batch FROM subjects WHERE id = $1', [data.subjectId]);
+  const divRes = await client.query('SELECT id, program_id, semester, admission_batch FROM divisions WHERE id = $1', [data.divisionId]);
   if (!subRes.rows[0] || !divRes.rows[0]) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Subject or division not found.');
+  }
+  if (!matchesBatch(divRes.rows[0].admission_batch, subRes.rows[0].admission_batch)) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      `Selected subject batch (${subRes.rows[0].admission_batch || 'unassigned'}) does not match division batch (${divRes.rows[0].admission_batch}).`
+    );
   }
 
   if (data.teachingGroupId) {
@@ -826,19 +1173,33 @@ async function validateAllocationTarget(client, data) {
       throw new AppError(400, 'VALIDATION_ERROR', 'teachingGroupId must belong to the selected divisionId.');
     }
   }
+
+  return { subject: subRes.rows[0], division: divRes.rows[0] };
 }
 
 async function createAllocation(data, actor) {
   return db.withTransaction(async (client) => {
-    await validateAllocationTarget(client, data);
+    const target = await validateAllocationTarget(client, data);
+    const term = await academicTermService.resolveTermForSemester(client, {
+      semester: target.division.semester,
+      academicYearId: data.academicYearId || null,
+    });
+    if (!term) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'No academic term is configured for this allocation. Set up the academic term first.'
+      );
+    }
 
     const res = await client.query(
       `INSERT INTO class_allocations
-         (academic_year_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
       [
-        data.academicYearId || null,
+        data.academicYearId || term.academicYearId || null,
+        term.id,
         data.facultyId,
         data.subjectId,
         data.divisionId,
@@ -857,6 +1218,8 @@ async function createAllocation(data, actor) {
       entityType: 'class_allocations',
       entityId: created.id,
       details: {
+        termId: term.id,
+        termType: term.termType,
         facultyId: created.faculty_id,
         subjectId: created.subject_id,
         divisionId: created.division_id,
@@ -871,16 +1234,28 @@ async function createAllocation(data, actor) {
 
 async function updateAllocation(id, data, actor) {
   return db.withTransaction(async (client) => {
-    await validateAllocationTarget(client, data);
+    const target = await validateAllocationTarget(client, data);
+    const term = await academicTermService.resolveTermForSemester(client, {
+      semester: target.division.semester,
+      academicYearId: data.academicYearId || null,
+    });
+    if (!term) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'No academic term is configured for this allocation. Set up the academic term first.'
+      );
+    }
 
     const res = await client.query(
       `UPDATE class_allocations
-       SET academic_year_id = $1, faculty_id = $2, subject_id = $3, division_id = $4,
-           teaching_group_id = $5, room_code = $6, weekly_hours = $7, updated_at = NOW()
-       WHERE id = $8
+       SET academic_year_id = $1, term_id = $2, faculty_id = $3, subject_id = $4, division_id = $5,
+           teaching_group_id = $6, room_code = $7, weekly_hours = $8, updated_at = NOW()
+       WHERE id = $9
        RETURNING *`,
       [
-        data.academicYearId || null,
+        data.academicYearId || term.academicYearId || null,
+        term.id,
         data.facultyId,
         data.subjectId,
         data.divisionId,
@@ -899,6 +1274,8 @@ async function updateAllocation(id, data, actor) {
       entityType: 'class_allocations',
       entityId: id,
       details: {
+        termId: term.id,
+        termType: term.termType,
         facultyId: updated.faculty_id,
         subjectId: updated.subject_id,
         divisionId: updated.division_id,
@@ -958,6 +1335,8 @@ module.exports = {
   createAcademicYear,
   updateAcademicYear,
   deleteAcademicYear,
+  listAcademicTerms,
+  activateAcademicTerm,
   listPrograms,
   createProgram,
   updateProgram,
@@ -968,6 +1347,7 @@ module.exports = {
   createTeachingGroup,
   deleteTeachingGroup,
   listSubjects,
+  normalizeSubjectScheme,
   createSubject,
   updateSubject,
   deleteSubject,

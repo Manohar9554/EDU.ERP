@@ -9,7 +9,25 @@ import {
 import { useAuth } from '../../context/authUtils';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
+import SegmentedControl from '../../shared/SegmentedControl';
+import {
+  TERM_OPTIONS,
+  semesterMatchesTerm,
+  semestersForTerm,
+  subjectGroupsForDivision,
+  termDisplayName,
+  termFromSemester,
+} from '../../lib/termUtils';
 import HodPageHeader from './HodPageHeader';
+
+const SORT_OPTIONS = [
+  { value: 'semester', label: 'Semester' },
+  { value: 'subject_code', label: 'Subject code' },
+  { value: 'subject_name', label: 'Subject name' },
+  { value: 'faculty_name', label: 'Faculty name' },
+  { value: 'division', label: 'Division' },
+  { value: 'weekly_hours', label: 'Weekly hours' },
+];
 
 function EmptyState({ title, detail, icon = 'layers' }) {
   return (
@@ -21,6 +39,10 @@ function EmptyState({ title, detail, icon = 'layers' }) {
       <p className="hod-empty__detail">{detail}</p>
     </div>
   );
+}
+
+function normalizeBatch(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
 export default function Assignments() {
@@ -36,26 +58,36 @@ export default function Assignments() {
     divisions: [],
     subjects: [],
     faculty: [],
+    terms: [],
+    activeTerm: null,
+    selectedTerm: null,
   });
   const [status, setStatus] = useState('loading');
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [banner, setBanner] = useState({ type: '', text: '' });
 
   // Filters
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [programFilter, setProgramFilter] = useState('all');
+  const [termFilter, setTermFilter] = useState('all');
   const [semesterFilter, setSemesterFilter] = useState('all');
   const [facultyFilter, setFacultyFilter] = useState('all');
+  const [sort, setSort] = useState('semester');
+  const [order, setOrder] = useState('asc');
 
   // Assign / Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
     academicYearId: '',
+    term: 'ODD',
     programId: '',
-    semester: 3,
+    semester: '',
     subjectId: '',
     divisionId: '',
+    batchGroup: '',
     teachingGroupId: '',
     facultyId: '',
     roomCode: '',
@@ -73,94 +105,169 @@ export default function Assignments() {
   const modalTitleId = useId();
   const endTitleId = useId();
 
-  const reload = useCallback(async () => {
-    setStatus((prev) => (prev === 'ready' ? prev : 'loading'));
-    setError('');
-    try {
-      const [allocRows, metaData] = await Promise.all([
-        loadHodAssignments(),
-        loadHodAssignmentMeta(),
-      ]);
-      setAllocations(allocRows);
-      setMeta({
-        academicYears: metaData.academicYears || [],
-        programs: metaData.programs || [],
-        divisions: metaData.divisions || [],
-        subjects: metaData.subjects || [],
-        faculty: metaData.faculty || [],
-      });
-      setStatus(allocRows.length ? 'ready' : 'empty');
-    } catch (err) {
-      setStatus('error');
-      setError(err?.message || 'Unable to load class assignments.');
-    }
-  }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const reload = useCallback(
+    async ({ initial = false } = {}) => {
+      if (initial) setStatus('loading');
+      setRefreshing(true);
+      setError('');
+      try {
+        const [metaData, allocRows] = await Promise.all([
+          loadHodAssignmentMeta(),
+          loadHodAssignments({
+            term: termFilter,
+            programId: programFilter !== 'all' ? programFilter : undefined,
+            semester: semesterFilter !== 'all' ? semesterFilter : undefined,
+            facultyId: facultyFilter !== 'all' ? facultyFilter : undefined,
+            query: debouncedQuery,
+            sort,
+            order,
+          }),
+        ]);
+
+        setAllocations(allocRows);
+        setMeta({
+          academicYears: metaData.academicYears || [],
+          programs: metaData.programs || [],
+          divisions: metaData.divisions || [],
+          subjects: metaData.subjects || [],
+          faculty: metaData.faculty || [],
+          terms: metaData.terms || [],
+          activeTerm: metaData.activeTerm || null,
+          selectedTerm: metaData.selectedTerm || null,
+        });
+        setStatus(allocRows.length ? 'ready' : 'empty');
+      } catch (err) {
+        setStatus('error');
+        setError(err?.message || 'Unable to load class assignments.');
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [termFilter, programFilter, semesterFilter, facultyFilter, debouncedQuery, sort, order]
+  );
 
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(() => {
-      if (!cancelled) reload();
+      if (!cancelled) reload({ initial: true });
     });
     return () => {
       cancelled = true;
     };
   }, [reload]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return allocations.filter((row) => {
-      if (programFilter !== 'all' && String(row.programId) !== String(programFilter)) return false;
-      if (semesterFilter !== 'all' && String(row.semester) !== String(semesterFilter)) return false;
-      if (facultyFilter !== 'all' && String(row.facultyId) !== String(facultyFilter)) return false;
-      if (!q) return true;
-      return [
-        row.subjectCode,
-        row.subjectName,
-        row.facultyName,
-        row.facultyCode,
-        row.divisionName,
-        row.teachingGroupCode,
-        row.roomCode,
-      ]
-        .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(q));
-    });
-  }, [allocations, query, programFilter, semesterFilter, facultyFilter]);
-
   const defaultAcademicYearId =
     meta.academicYears.find((y) => y.is_active)?.id || meta.academicYears[0]?.id || '';
 
+  const filterSemesters = useMemo(
+    () => semestersForTerm(termFilter === 'all' ? null : termFilter),
+    [termFilter]
+  );
+
+  const semesterFilterOptions = [
+    { value: 'all', label: 'All semesters' },
+    ...filterSemesters.map((n) => ({ value: String(n), label: `Semester ${n}` })),
+  ];
+
+  const hasActiveFilters =
+    query.trim().length > 0 ||
+    programFilter !== 'all' ||
+    termFilter !== 'all' ||
+    semesterFilter !== 'all' ||
+    facultyFilter !== 'all';
+
+  const subjectsForProgramSemester = useCallback(
+    (progId, sem, targetTerm = form.term) =>
+      meta.subjects.filter(
+        (s) =>
+          String(s.programId) === String(progId) &&
+          Number(s.semester) === Number(sem) &&
+          semesterMatchesTerm(s.semester, targetTerm)
+      ),
+    [meta.subjects, form.term]
+  );
+
   const pickDefaultsForProgramSem = useCallback(
-    (progId, sem) => {
-      const subs = meta.subjects.filter(
-        (s) => String(s.programId) === String(progId) && Number(s.semester) === Number(sem)
-      );
+    (progId, sem, targetTerm = 'ODD', preferredBatch = null) => {
       const divs = meta.divisions.filter(
-        (d) => String(d.programId) === String(progId) && Number(d.semester) === Number(sem)
+        (d) =>
+          String(d.programId) === String(progId) &&
+          Number(d.semester) === Number(sem) &&
+          semesterMatchesTerm(d.semester, targetTerm)
       );
       const firstDiv = divs[0] || null;
+      const groups = subjectGroupsForDivision(
+        subjectsForProgramSemester(progId, sem, targetTerm),
+        firstDiv
+      );
+      const holderBatch = normalizeBatch(firstDiv?.admissionBatch);
+      const chosenGroup =
+        groups.find((g) => preferredBatch && g.batch === preferredBatch) ||
+        groups.find((g) => holderBatch && g.batch === holderBatch) ||
+        groups[0] ||
+        null;
+
       return {
-        subjectId: subs[0]?.id || '',
+        subjectId: chosenGroup?.subjects?.[0]?.id || '',
         divisionId: firstDiv?.id || '',
+        batchGroup: chosenGroup?.key || '',
         teachingGroupId: '',
       };
     },
-    [meta.subjects, meta.divisions]
+    [meta.divisions, subjectsForProgramSemester]
+  );
+
+  const defaultSemesterForProgram = useCallback(
+    (progId, targetTerm = 'ODD') => {
+      const program = meta.programs.find((p) => String(p.id) === String(progId));
+      const allowed = semestersForTerm(targetTerm || 'ODD', program?.totalSemesters || 8);
+      const withBoth = allowed.find(
+        (sem) =>
+          meta.divisions.some(
+            (d) => String(d.programId) === String(progId) && Number(d.semester) === sem
+          ) &&
+          meta.subjects.some(
+            (s) => String(s.programId) === String(progId) && Number(s.semester) === sem
+          )
+      );
+      const withDivision = allowed.find((sem) =>
+        meta.divisions.some(
+          (d) => String(d.programId) === String(progId) && Number(d.semester) === sem
+        )
+      );
+      const withSubject = allowed.find((sem) =>
+        meta.subjects.some(
+          (s) => String(s.programId) === String(progId) && Number(s.semester) === sem
+        )
+      );
+      return withBoth || withDivision || withSubject || allowed[0] || 1;
+    },
+    [meta.programs, meta.divisions, meta.subjects]
   );
 
   const openAdd = () => {
+    const initialTerm =
+      termFilter === 'ODD' || termFilter === 'EVEN'
+        ? termFilter
+        : meta.activeTerm?.termType || 'ODD';
     const firstProg = meta.programs[0];
-    const defaultSem =
-      meta.subjects.find((s) => String(s.programId) === String(firstProg?.id))?.semester || 3;
-    const defaults = pickDefaultsForProgramSem(firstProg?.id || '', defaultSem);
+    const defaultSem = defaultSemesterForProgram(firstProg?.id || '', initialTerm);
+    const defaults = pickDefaultsForProgramSem(firstProg?.id || '', defaultSem, initialTerm);
 
     setEditing(null);
     setForm({
       academicYearId: defaultAcademicYearId,
+      term: initialTerm,
       programId: firstProg?.id || '',
       semester: defaultSem,
       subjectId: defaults.subjectId,
       divisionId: defaults.divisionId,
+      batchGroup: defaults.batchGroup,
       teachingGroupId: '',
       facultyId: meta.faculty[0]?.id || '',
       roomCode: '',
@@ -174,10 +281,12 @@ export default function Assignments() {
     setEditing(row);
     setForm({
       academicYearId: row.academicYearId || defaultAcademicYearId,
+      term: row.termType || termFromSemester(row.semester) || 'ODD',
       programId: row.programId,
       semester: row.semester,
       subjectId: row.subjectId,
       divisionId: row.divisionId,
+      batchGroup: row.subjectBatch || 'UNASSIGNED',
       teachingGroupId: row.teachingGroupId || '',
       facultyId: row.facultyId,
       roomCode: row.roomCode || '',
@@ -194,45 +303,77 @@ export default function Assignments() {
     setFormError('');
   };
 
-  const modalSubjects = useMemo(
-    () =>
-      meta.subjects.filter(
-        (s) =>
-          String(s.programId) === String(form.programId) &&
-          Number(s.semester) === Number(form.semester)
-      ),
-    [meta.subjects, form.programId, form.semester]
-  );
-
   const modalDivisions = useMemo(
     () =>
       meta.divisions.filter(
         (d) =>
           String(d.programId) === String(form.programId) &&
-          Number(d.semester) === Number(form.semester)
+          Number(d.semester) === Number(form.semester) &&
+          semesterMatchesTerm(d.semester, form.term)
       ),
-    [meta.divisions, form.programId, form.semester]
+    [meta.divisions, form.programId, form.semester, form.term]
   );
 
   const activeModalDivision =
     modalDivisions.find((d) => String(d.id) === String(form.divisionId)) || modalDivisions[0] || null;
+
   const modalTeachingGroups = activeModalDivision?.teachingGroups || [];
 
+  const modalSubjectGroups = useMemo(
+    () =>
+      subjectGroupsForDivision(
+        subjectsForProgramSemester(form.programId, form.semester, form.term),
+        activeModalDivision
+      ),
+    [subjectsForProgramSemester, form.programId, form.semester, form.term, activeModalDivision]
+  );
+
+  const selectedBatchGroup =
+    modalSubjectGroups.find((group) => group.key === form.batchGroup)?.key ||
+    modalSubjectGroups[0]?.key ||
+    '';
+
+  const modalSubjects =
+    modalSubjectGroups.find((group) => group.key === selectedBatchGroup)?.subjects || [];
+
   const maxProgramSemesters =
-    meta.programs.find((p) => String(p.id) === String(form.programId))?.totalSemesters || 6;
-  const modalSemesterOptions = Array.from({ length: maxProgramSemesters }, (_, idx) => ({
-    value: idx + 1,
-    label: `Semester ${idx + 1}`,
+    meta.programs.find((p) => String(p.id) === String(form.programId))?.totalSemesters || 8;
+  const modalSemesterOptions = semestersForTerm(form.term || 'ODD', maxProgramSemesters).map((n) => ({
+    value: n,
+    label: `Semester ${n}`,
   }));
+
+  const facultyHoursForModalTerm = useCallback(
+    (facultyMember) => {
+      if (!facultyMember) return 0;
+      const ayId = Number(form.academicYearId || defaultAcademicYearId || 0);
+      const key = `${ayId}:${form.term}`;
+      if (
+        facultyMember.termHoursByKey &&
+        Object.prototype.hasOwnProperty.call(facultyMember.termHoursByKey, key)
+      ) {
+        return Number(facultyMember.termHoursByKey[key] || 0);
+      }
+      if (ayId && facultyMember.termHoursByKey) {
+        return 0;
+      }
+      return Number(facultyMember.allocatedHours || 0);
+    },
+    [form.academicYearId, form.term, defaultAcademicYearId]
+  );
 
   const selectedFaculty = meta.faculty.find((f) => String(f.id) === String(form.facultyId)) || null;
   const workloadProjection = useMemo(() => {
     if (!selectedFaculty) return null;
+    const targetAyId = Number(form.academicYearId || defaultAcademicYearId || 0);
     const prevHours =
-      editing && String(editing.facultyId) === String(selectedFaculty.id)
+      editing &&
+      String(editing.facultyId) === String(selectedFaculty.id) &&
+      Number(editing.academicYearId || 0) === targetAyId &&
+      (editing.termType || termFromSemester(editing.semester)) === form.term
         ? Number(editing.weeklyHours || 0)
         : 0;
-    const current = Math.max(0, Number(selectedFaculty.allocatedHours || 0) - prevHours);
+    const current = Math.max(0, facultyHoursForModalTerm(selectedFaculty) - prevHours);
     const added = Math.max(0, Number(form.weeklyHours || 0));
     const max = Number(selectedFaculty.maxWeeklyHours || 18);
     const projected = current + added;
@@ -243,7 +384,7 @@ export default function Assignments() {
       overload: projected > max,
       pct: Math.min(100, Math.round((projected / Math.max(1, max)) * 100)),
     };
-  }, [selectedFaculty, editing, form.weeklyHours]);
+  }, [selectedFaculty, editing, form.weeklyHours, form.academicYearId, form.term, defaultAcademicYearId, facultyHoursForModalTerm]);
 
   const submitForm = async (event) => {
     event.preventDefault();
@@ -258,12 +399,19 @@ export default function Assignments() {
       setFormError('Select a valid subject, division, and faculty member.');
       return;
     }
+    if (!semesterMatchesTerm(form.semester, form.term)) {
+      setFormError(
+        `Semester ${form.semester} is a ${termDisplayName(form.semester % 2 === 1 ? 'ODD' : 'EVEN')}-term semester.`
+      );
+      return;
+    }
 
     setSubmitting(true);
     setFormError('');
     try {
       const payload = {
         academicYearId: form.academicYearId ? Number(form.academicYearId) : null,
+        term: form.term,
         facultyId: Number(form.facultyId),
         subjectId: Number(effectiveSubjectId),
         divisionId: Number(effectiveDivisionId),
@@ -280,10 +428,10 @@ export default function Assignments() {
       setBanner({
         type: wl?.overload ? 'warn' : 'safe',
         text: wl?.overload
-          ? `Assignment saved. Note: ${res.allocation.facultyName} is now at ${wl.projectedHours}/${wl.maxWeeklyHours} hrs/wk.`
+          ? `Assignment saved. Note: ${res.allocation.facultyName} is now at ${wl.projectedHours}/${wl.maxWeeklyHours} hrs/wk for the ${termDisplayName(form.term)} term.`
           : editing
             ? `Updated assignment for ${res.allocation.subjectCode}.`
-            : `Assigned ${res.allocation.facultyName} to ${res.allocation.subjectCode} (${res.allocation.divisionName}).`,
+            : `Assigned ${res.allocation.facultyName} to ${res.allocation.subjectCode} (${res.allocation.divisionName}) for the ${termDisplayName(form.term)} term.`,
       });
       setModalOpen(false);
       setEditing(null);
@@ -314,17 +462,12 @@ export default function Assignments() {
     }
   };
 
-  const semesterFilterOptions = [
-    { value: 'all', label: 'All semesters' },
-    ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `Semester ${n}` })),
-  ];
-
   return (
     <div className="erp-page">
       <HodPageHeader
         eyebrow="Teaching operations"
         title="Class Assignments"
-        description="Assign department faculty to subjects, divisions, and teaching groups"
+        description="Assign department faculty to subjects, divisions, and teaching groups for Odd or Even terms"
         actions={
           canCreate ? (
             <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">
@@ -363,6 +506,27 @@ export default function Assignments() {
           </label>
 
           <CustomSelect
+            label="Term filter"
+            inlineLabel
+            value={termFilter}
+            options={[
+              { value: 'all', label: 'All terms' },
+              { value: 'ODD', label: 'Odd term' },
+              { value: 'EVEN', label: 'Even term' },
+            ]}
+            onChange={(value) => {
+              setTermFilter(value);
+              if (
+                value !== 'all' &&
+                semesterFilter !== 'all' &&
+                !semesterMatchesTerm(semesterFilter, value)
+              ) {
+                setSemesterFilter('all');
+              }
+            }}
+          />
+
+          <CustomSelect
             label="Program filter"
             inlineLabel
             value={programFilter}
@@ -394,7 +558,34 @@ export default function Assignments() {
             ]}
             onChange={setFacultyFilter}
           />
+
+          <CustomSelect
+            label="Sort assignments"
+            inlineLabel
+            value={sort}
+            options={SORT_OPTIONS}
+            onChange={setSort}
+          />
+
+          <div className="hod-sort-group">
+            <button
+              type="button"
+              className="hod-sort-dir"
+              onClick={() => setOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+              aria-label={`Sort ${order === 'asc' ? 'descending' : 'ascending'}`}
+              title={order === 'asc' ? 'Ascending' : 'Descending'}
+            >
+              <Icon name={order === 'asc' ? 'trendUp' : 'trendDown'} size={15} />
+              <span>{order === 'asc' ? 'Asc' : 'Desc'}</span>
+            </button>
+          </div>
         </div>
+
+        {refreshing && allocations.length > 0 ? (
+          <p className="hod-updating-note" role="status">
+            Updating assignments…
+          </p>
+        ) : null}
 
         {status === 'loading' ? (
           <div className="grid gap-3" aria-busy="true" aria-label="Loading class assignments">
@@ -407,19 +598,19 @@ export default function Assignments() {
             <Icon name="warn" size={22} />
             <p className="hod-empty__title">Assignments unavailable</p>
             <p className="hod-empty__detail">{error}</p>
-            <button type="button" onClick={reload} className="hod-btn">
+            <button type="button" onClick={() => reload({ initial: true })} className="hod-btn">
               Try again
             </button>
           </div>
-        ) : filtered.length === 0 ? (
+        ) : allocations.length === 0 ? (
           <EmptyState
-            title={allocations.length === 0 ? 'No class assignments yet' : 'No matching assignments'}
+            title={hasActiveFilters ? 'No matching assignments' : 'No class assignments yet'}
             detail={
-              allocations.length === 0
-                ? 'Assign faculty to department subjects and divisions to populate the roster.'
-                : 'Try adjusting your search or filters.'
+              hasActiveFilters
+                ? 'Try adjusting the term, search, or filters.'
+                : 'Assign faculty to department subjects and divisions to populate the roster.'
             }
-            icon={allocations.length === 0 ? 'layers' : 'search'}
+            icon={hasActiveFilters ? 'search' : 'layers'}
           />
         ) : (
           <div className="hod-table-wrap">
@@ -430,20 +621,26 @@ export default function Assignments() {
                   <th>Program / Sem</th>
                   <th>Division / Group</th>
                   <th>Faculty</th>
-                  <th>Workload</th>
+                  <th>Term workload</th>
                   <th>Room</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((row) => (
+                {allocations.map((row) => (
                   <tr key={row.id}>
                     <td>
                       <div className="font-semibold text-[var(--ink-primary)]">{row.subjectName}</div>
                       <div className="hod-mono text-[var(--ink-muted)]">{row.subjectCode}</div>
                     </td>
                     <td className="tabular-nums">
-                      {row.programName} · Sem {row.semester}
+                      <div>
+                        {row.programName} · Sem {row.semester}
+                      </div>
+                      <div className="hod-mono text-[var(--ink-muted)]">
+                        {row.termLabel || '—'}
+                        {row.termAcademicYearLabel ? ` · ${row.termAcademicYearLabel}` : ''}
+                      </div>
                     </td>
                     <td>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -452,6 +649,11 @@ export default function Assignments() {
                           <span className="hod-status is-active hod-mono">{row.teachingGroupCode}</span>
                         ) : null}
                       </div>
+                      {row.divisionBatch ? (
+                        <div className="hod-mono text-[var(--ink-muted)]">Batch {row.divisionBatch}</div>
+                      ) : row.subjectBatch ? (
+                        <div className="hod-mono text-[var(--ink-muted)]">Batch {row.subjectBatch}</div>
+                      ) : null}
                     </td>
                     <td>
                       <div className="font-medium text-[var(--ink-primary)]">{row.facultyName}</div>
@@ -509,7 +711,8 @@ export default function Assignments() {
                   {editing ? `Edit ${editing.subjectCode} Assignment` : 'Assign Faculty to Class'}
                 </h2>
                 <p className="hod-item__detail">
-                  Select Academic Year, Program, Semester, Subject, Division/Group, and Faculty.
+                  Select Odd or Even term, academic year, program, semester, subject,
+                  division/group, and faculty.
                 </p>
               </div>
               <button type="button" onClick={closeModal} className="hod-icon-btn" aria-label="Close">
@@ -518,6 +721,32 @@ export default function Assignments() {
             </div>
 
             <form className="hod-form" onSubmit={submitForm}>
+              <div className="hod-field">
+                <span>Term (Odd = Sem 1/3/5 · Even = Sem 2/4/6)</span>
+                <SegmentedControl
+                  label="Term"
+                  value={form.term}
+                  options={TERM_OPTIONS}
+                  onChange={(nextTerm) => {
+                    const nextSemester = defaultSemesterForProgram(form.programId, nextTerm);
+                    const defaults = pickDefaultsForProgramSem(
+                      form.programId,
+                      nextSemester,
+                      nextTerm
+                    );
+                    setForm((prev) => ({
+                      ...prev,
+                      term: nextTerm,
+                      semester: nextSemester,
+                      subjectId: defaults.subjectId,
+                      divisionId: defaults.divisionId,
+                      batchGroup: defaults.batchGroup,
+                      teachingGroupId: '',
+                    }));
+                  }}
+                />
+              </div>
+
               <div className="hod-form-grid">
                 <CustomSelect
                   label="Academic Year"
@@ -534,12 +763,21 @@ export default function Assignments() {
                   value={form.programId}
                   options={meta.programs.map((p) => ({ value: p.id, label: p.name }))}
                   onChange={(value) => {
-                    const defaults = pickDefaultsForProgramSem(value, form.semester);
+                    const nextSemester = semesterMatchesTerm(form.semester, form.term)
+                      ? form.semester
+                      : defaultSemesterForProgram(value, form.term);
+                    const defaults = pickDefaultsForProgramSem(
+                      value,
+                      nextSemester,
+                      form.term
+                    );
                     setForm((prev) => ({
                       ...prev,
                       programId: value,
+                      semester: nextSemester,
                       subjectId: defaults.subjectId,
                       divisionId: defaults.divisionId,
+                      batchGroup: defaults.batchGroup,
                       teachingGroupId: '',
                     }));
                   }}
@@ -550,16 +788,67 @@ export default function Assignments() {
                   value={Number(form.semester)}
                   options={modalSemesterOptions}
                   onChange={(value) => {
-                    const defaults = pickDefaultsForProgramSem(form.programId, value);
+                    const nextTerm = termFromSemester(value) || form.term;
+                    const defaults = pickDefaultsForProgramSem(form.programId, value, nextTerm);
                     setForm((prev) => ({
                       ...prev,
+                      term: nextTerm,
                       semester: value,
                       subjectId: defaults.subjectId,
                       divisionId: defaults.divisionId,
+                      batchGroup: defaults.batchGroup,
                       teachingGroupId: '',
                     }));
                   }}
                 />
+
+                <CustomSelect
+                  label="Division"
+                  value={activeModalDivision?.id || ''}
+                  placeholder="No divisions in this semester"
+                  options={modalDivisions.map((d) => ({
+                    value: d.id,
+                    label: d.stream ? `${d.name} (${d.stream})` : d.name,
+                  }))}
+                  onChange={(value) => {
+                    const division = modalDivisions.find((d) => String(d.id) === String(value));
+                    const groups = subjectGroupsForDivision(
+                      subjectsForProgramSemester(form.programId, form.semester, form.term),
+                      division
+                    );
+                    const group =
+                      groups.find((g) => g.batch === normalizeBatch(division?.admissionBatch)) ||
+                      groups[0] ||
+                      null;
+                    setForm((prev) => ({
+                      ...prev,
+                      divisionId: value,
+                      batchGroup: group?.key || '',
+                      subjectId: group?.subjects?.[0]?.id || '',
+                      teachingGroupId: '',
+                    }));
+                  }}
+                />
+
+                {!normalizeBatch(activeModalDivision?.admissionBatch) &&
+                modalSubjectGroups.length > 1 ? (
+                  <CustomSelect
+                    label="Admission batch"
+                    value={selectedBatchGroup}
+                    options={modalSubjectGroups.map((group) => ({
+                      value: group.key,
+                      label: `${group.label} · ${group.subjects.length} subject${group.subjects.length === 1 ? '' : 's'}`,
+                    }))}
+                    onChange={(value) => {
+                      const group = modalSubjectGroups.find((g) => g.key === value);
+                      setForm((prev) => ({
+                        ...prev,
+                        batchGroup: value,
+                        subjectId: group?.subjects?.[0]?.id || '',
+                      }));
+                    }}
+                  />
+                ) : null}
 
                 <CustomSelect
                   label="Subject"
@@ -568,25 +857,12 @@ export default function Assignments() {
                       ? form.subjectId
                       : modalSubjects[0]?.id || ''
                   }
-                  placeholder="No subjects in semester"
+                  placeholder="No subjects for this batch"
                   options={modalSubjects.map((s) => ({
                     value: s.id,
-                    label: `${s.code} · ${s.name}`,
+                    label: `${s.code} · ${s.name}${s.admissionBatch ? ` · ${s.admissionBatch}` : ''}`,
                   }))}
                   onChange={(value) => setForm((prev) => ({ ...prev, subjectId: value }))}
-                />
-
-                <CustomSelect
-                  label="Division"
-                  value={activeModalDivision?.id || ''}
-                  placeholder="No divisions in semester"
-                  options={modalDivisions.map((d) => ({
-                    value: d.id,
-                    label: d.stream ? `${d.name} (${d.stream})` : d.name,
-                  }))}
-                  onChange={(value) =>
-                    setForm((prev) => ({ ...prev, divisionId: value, teachingGroupId: '' }))
-                  }
                 />
 
                 <CustomSelect
@@ -607,7 +883,7 @@ export default function Assignments() {
                   value={form.facultyId}
                   options={meta.faculty.map((f) => ({
                     value: f.id,
-                    label: `${f.name} (${f.shortCode}) · ${f.allocatedHours}/${f.maxWeeklyHours}h`,
+                    label: `${f.name} (${f.shortCode}) · ${facultyHoursForModalTerm(f)}/${f.maxWeeklyHours}h`,
                   }))}
                   onChange={(value) => setForm((prev) => ({ ...prev, facultyId: value }))}
                 />
@@ -640,13 +916,25 @@ export default function Assignments() {
                 </div>
               </div>
 
+              {normalizeBatch(activeModalDivision?.admissionBatch) ? (
+                <p className="hod-batch-note">
+                  Showing only <strong>{activeModalDivision.admissionBatch}</strong> subjects for{' '}
+                  {activeModalDivision.name}. Other batches stay out of this list.
+                </p>
+              ) : selectedBatchGroup && modalSubjectGroups.length > 0 ? (
+                <p className="hod-batch-note">
+                  Subject list is grouped by admission batch. Only the selected batch is shown.
+                </p>
+              ) : null}
+
               {workloadProjection ? (
                 <div
                   className={`hod-workload-box ${workloadProjection.overload ? 'is-overload' : ''}`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                     <span className="font-semibold text-[var(--ink-primary)]">
-                      {selectedFaculty.name} ({selectedFaculty.shortCode}) workload preview
+                      {selectedFaculty.name} ({selectedFaculty.shortCode}) ·{' '}
+                      {termDisplayName(form.term)} term workload
                     </span>
                     <span className="tabular-nums font-medium">
                       Current {workloadProjection.current}h → Projected{' '}
@@ -661,7 +949,8 @@ export default function Assignments() {
                   </div>
                   {workloadProjection.overload ? (
                     <p className="text-[12px] text-[var(--warn-fg)] m-0">
-                      Projected workload exceeds the {workloadProjection.max}-hour weekly capacity.
+                      Projected workload exceeds the {workloadProjection.max}-hour weekly capacity
+                      for this term.
                     </p>
                   ) : null}
                 </div>
@@ -680,7 +969,12 @@ export default function Assignments() {
                 <button
                   type="submit"
                   className="hod-btn hod-btn--primary"
-                  disabled={submitting || !modalSubjects.length || !modalDivisions.length}
+                  disabled={
+                    submitting ||
+                    !modalSubjects.length ||
+                    !modalDivisions.length ||
+                    Boolean(workloadProjection?.overload)
+                  }
                 >
                   {submitting ? 'Saving…' : editing ? 'Save assignment' : 'Confirm assignment'}
                 </button>

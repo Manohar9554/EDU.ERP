@@ -48,6 +48,7 @@ const PERMISSIONS = [
   { code: 'academic_year:create', resource: 'academic_year', action: 'create', description: 'Create academic years' },
   { code: 'academic_year:update', resource: 'academic_year', action: 'update', description: 'Update or activate academic years' },
   { code: 'academic_year:delete', resource: 'academic_year', action: 'delete', description: 'Delete academic years' },
+  { code: 'term:manage', resource: 'term', action: 'manage', description: 'Switch the active academic term' },
 
   { code: 'program:read', resource: 'program', action: 'read', description: 'View programs' },
   { code: 'program:create', resource: 'program', action: 'create', description: 'Create programs' },
@@ -118,6 +119,7 @@ const ROLE_PERMISSION_MAP = {
     'rbac:manage',
     'department:read', 'department:create', 'department:update', 'department:delete',
     'academic_year:read', 'academic_year:create', 'academic_year:update', 'academic_year:delete',
+    'term:manage',
     'program:read', 'program:create', 'program:update', 'program:delete',
     'division:read', 'division:create', 'division:update', 'division:delete',
     'subject:read', 'subject:create', 'subject:update', 'subject:delete',
@@ -153,6 +155,7 @@ const ROLE_PERMISSION_MAP = {
     'timetable:read', 'timetable:create', 'timetable:update', 'timetable:delete', 'timetable:publish',
     'attendance:read', 'attendance:mark', 'attendance:approve',
     'leave:read', 'leave:approve',
+    'drive:read', 'drive:manage',
   ],
   FACULTY: [
     'academic_year:read',
@@ -306,6 +309,65 @@ async function seed() {
     );
     const ayId = activeAyRes.rows[0].id;
 
+    // Ensure every academic year has its ODD/EVEN term pair, then give the
+    // workspace an active term when none exists yet.
+    await client.query(`
+      INSERT INTO academic_terms (academic_year_id, term_type, starts_on, ends_on)
+      SELECT
+        ay.id,
+        v.term_type,
+        CASE
+          WHEN ay.label ~ '^[0-9]{4}' THEN
+            CASE WHEN v.term_type = 'ODD'
+              THEN make_date(substr(ay.label, 1, 4)::int, 7, 1)
+              ELSE make_date(substr(ay.label, 1, 4)::int + 1, 1, 1)
+            END
+          ELSE ay.starts_on
+        END,
+        CASE
+          WHEN ay.label ~ '^[0-9]{4}' THEN
+            CASE WHEN v.term_type = 'ODD'
+              THEN make_date(substr(ay.label, 1, 4)::int, 12, 31)
+              ELSE make_date(substr(ay.label, 1, 4)::int + 1, 6, 30)
+            END
+          ELSE ay.ends_on
+        END
+      FROM academic_years ay
+      CROSS JOIN (VALUES ('ODD'), ('EVEN')) AS v(term_type)
+      ON CONFLICT (academic_year_id, term_type) DO NOTHING
+    `);
+
+    const activeTermCheck = await client.query(
+      'SELECT id FROM academic_terms WHERE is_active = TRUE LIMIT 1'
+    );
+    if (activeTermCheck.rowCount === 0) {
+      await client.query(`
+        UPDATE academic_terms t
+        SET is_active = TRUE,
+            updated_at = NOW()
+        WHERE t.id = (
+          SELECT t2.id
+          FROM academic_terms t2
+          JOIN academic_years ay ON ay.id = t2.academic_year_id
+          WHERE ay.is_active = TRUE
+            AND t2.term_type = CASE
+              WHEN EXTRACT(MONTH FROM CURRENT_DATE) BETWEEN 1 AND 6 THEN 'EVEN'
+              ELSE 'ODD'
+            END
+          ORDER BY t2.id
+          LIMIT 1
+        )
+      `);
+    }
+
+    const sem3TermRes = await client.query(
+      `SELECT id FROM academic_terms
+       WHERE academic_year_id = $1 AND term_type = 'ODD'
+       LIMIT 1`,
+      [ayId]
+    );
+    const sem3TermId = sem3TermRes.rows[0]?.id || null;
+
     const bcaRes = await client.query(
       `INSERT INTO programs (department_id, code, name, total_semesters)
        VALUES ($1, 'BCA', 'BCA', 6)
@@ -338,6 +400,8 @@ async function seed() {
        VALUES
          ($1, $2, 1, 'I-A (GEN)', 'General'),
          ($1, $2, 1, 'I-B (AI & ML)', 'AI & ML'),
+         ($1, $2, 2, 'II-A', 'Core'),
+         ($1, $2, 2, 'II-B', 'Core'),
          ($1, $2, 3, 'III-B', 'Core'),
          ($1, $2, 5, 'V-A', 'Electives')
        ON CONFLICT (program_id, semester, name) DO NOTHING`,
@@ -368,28 +432,60 @@ async function seed() {
         `UPDATE subjects
          SET code = 'U33F7LBG',
              name = 'Management Lessons from Bhagavad Gita',
-             is_elective = TRUE
+             is_elective = FALSE
          WHERE id = $1`,
         [legacyLbg.rows[0].id]
       );
     }
 
-    // Seed all 15 verified curriculum courses (CRS-001 to CRS-015: Sem 1 & Sem 3).
+    // Seed verified curriculum courses (Sem 1 2025-26 batch, Sem 2 & Sem 3 2024-25 batch).
     const masterSubjectIdByCode = new Map();
     for (const course of COURSE_MASTER) {
       const subRes = await client.query(
-        `INSERT INTO subjects (code, name, department_id, program_id, semester, credits, is_elective)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (code) DO UPDATE
+        `INSERT INTO subjects (
+           code, name, department_id, program_id, semester, credits, is_elective,
+           course_type, lecture_credits, practical_credits, lecture_hours, practical_hours,
+           has_practical, ce_max, see_max, total_marks, admission_batch, source_document
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         ON CONFLICT (program_id, admission_batch, code) DO UPDATE
            SET name = EXCLUDED.name,
                department_id = EXCLUDED.department_id,
-               program_id = EXCLUDED.program_id,
                semester = EXCLUDED.semester,
                credits = EXCLUDED.credits,
                is_elective = EXCLUDED.is_elective,
+               course_type = EXCLUDED.course_type,
+               lecture_credits = EXCLUDED.lecture_credits,
+               practical_credits = EXCLUDED.practical_credits,
+               lecture_hours = EXCLUDED.lecture_hours,
+               practical_hours = EXCLUDED.practical_hours,
+               has_practical = EXCLUDED.has_practical,
+               ce_max = EXCLUDED.ce_max,
+               see_max = EXCLUDED.see_max,
+               total_marks = EXCLUDED.total_marks,
+               source_document = EXCLUDED.source_document,
                updated_at = NOW()
          RETURNING id, code`,
-        [course.code, course.name, deptId, bcaId, course.semester, course.credits, course.isElective]
+        [
+          course.code,
+          course.name,
+          deptId,
+          bcaId,
+          course.semester,
+          course.credits,
+          course.isElective,
+          course.courseType,
+          course.lectureCredits,
+          course.practicalCredits,
+          course.lectureHours,
+          course.practicalHours,
+          Boolean(course.hasPractical),
+          course.ceMax,
+          course.seeMax,
+          course.totalMarks,
+          course.admissionBatch,
+          course.sourceDocument,
+        ]
       );
       masterSubjectIdByCode.set(subRes.rows[0].code, subRes.rows[0].id);
     }
@@ -481,14 +577,15 @@ async function seed() {
     );
 
     const stuProfileRes = await client.query(
-      `INSERT INTO student_profiles (user_id, roll_number, program_id, semester, division_id, teaching_group_id)
-       VALUES ($1, '25032211001', $2, 3, $3, $4)
+      `INSERT INTO student_profiles (user_id, roll_number, program_id, semester, division_id, teaching_group_id, admission_batch)
+       VALUES ($1, '25032211001', $2, 3, $3, $4, '2025-26')
        ON CONFLICT (user_id) DO UPDATE
          SET roll_number = EXCLUDED.roll_number,
              program_id = EXCLUDED.program_id,
              semester = EXCLUDED.semester,
              division_id = EXCLUDED.division_id,
-             teaching_group_id = EXCLUDED.teaching_group_id
+             teaching_group_id = EXCLUDED.teaching_group_id,
+             admission_batch = EXCLUDED.admission_batch
        RETURNING id`,
       [stuRes.rows[0].id, bcaId, divIIIAId, tgB1Id]
     );
@@ -500,15 +597,15 @@ async function seed() {
     );
     if (existingAlloc.rowCount === 0) {
       await client.query(
-        `INSERT INTO class_allocations (academic_year_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
-         VALUES ($1, $2, $3, $4, $5, 'L7', 4, $6)`,
-        [ayId, hodUserId, dbmId, divIIIAId, tgB1Id, adminRes.rows[0].id]
+        `INSERT INTO class_allocations (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, 'L7', 4, $7)`,
+        [ayId, sem3TermId, hodUserId, dbmId, divIIIAId, tgB1Id, adminRes.rows[0].id]
       );
     }
 
-    // ---- Demo attendance for Semester 3 (AY 2026-27) ----
+    // ---- Demo attendance for Semester 3 (2024-25 batch in AY 2026-27) ----
     const sem3SubjectsRes = await client.query(
-      `SELECT id, code FROM subjects WHERE program_id = $1 AND semester = 3 ORDER BY code`,
+      `SELECT id, code FROM subjects WHERE program_id = $1 AND semester = 3 AND admission_batch = '2024-25' ORDER BY code`,
       [bcaId]
     );
     const subjByCode = new Map(sem3SubjectsRes.rows.map((s) => [s.code, s.id]));
@@ -528,10 +625,10 @@ async function seed() {
       let allocId = allocCheck.rows[0]?.id;
       if (!allocId) {
         const insAlloc = await client.query(
-          `INSERT INTO class_allocations (academic_year_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          `INSERT INTO class_allocations (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING id`,
-          [ayId, facultyUserId, sId, divIIIAId, fp.groupId, fp.room, fp.hours, adminRes.rows[0].id]
+          [ayId, sem3TermId, facultyUserId, sId, divIIIAId, fp.groupId, fp.room, fp.hours, adminRes.rows[0].id]
         );
         allocId = insAlloc.rows[0].id;
       }
@@ -556,6 +653,20 @@ async function seed() {
         }
       }
     }
+
+    // Link any allocation created before the term model existed to the term
+    // that matches its academic year and semester parity. Never deletes rows.
+    await client.query(
+      `UPDATE class_allocations ca
+       SET term_id = t.id,
+           updated_at = NOW()
+       FROM divisions d, academic_terms t
+       WHERE ca.division_id = d.id
+         AND ca.term_id IS NULL
+         AND t.academic_year_id = COALESCE(ca.academic_year_id, $1)
+         AND t.term_type = CASE WHEN d.semester % 2 = 1 THEN 'ODD' ELSE 'EVEN' END`,
+      [ayId]
+    );
 
     const attendancePlan = {
       U33A1OOP: { days: [2, 4], rate: 0.84 },

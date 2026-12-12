@@ -9,7 +9,7 @@
     "start": "node server.js",
     "migrate": "node db/migrate.js",
     "seed": "node db/seeds/seed.js",
-    "test": "node --test tests/rateLimit.test.js tests/env.test.js tests/rbac.test.js tests/student.test.js tests/hod.test.js tests/facultyScore.test.js tests/materials.test.js tests/notifications.test.js"
+    "test": "node --test tests/rateLimit.test.js tests/env.test.js tests/rbac.test.js tests/student.test.js tests/hod.test.js tests/facultyScore.test.js tests/materials.test.js tests/notifications.test.js tests/academicTerm.test.js tests/adminSubject.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

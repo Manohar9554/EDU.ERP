@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   loadFacultyScoreSheet,
   loadFacultyScoreSubjects,
@@ -13,56 +13,117 @@ import SegmentedControl from '../../shared/SegmentedControl';
 import '../hod/hod.css';
 import './faculty.css';
 
-const SLABS = [
-  [90, 5],
-  [80, 4],
-  [75, 3],
-  [65, 2],
-  [50, 1],
-  [0, 0],
-];
-
-const TYPE_OPTIONS = [
-  { value: 'theory', label: 'Theory' },
-  { value: 'practical', label: 'Practical' },
-];
-
-const TOTAL_OPTIONS = [
-  { value: '100', label: '100 marks' },
-  { value: '50', label: '50 marks' },
-];
-
-function attMarks(pct) {
-  const n = Number(pct || 0);
-  return (SLABS.find(([min]) => n >= min) || [0, 0])[1];
-}
-
-function fieldsFor(type, total) {
-  const f = [
-    { k: 'assignment', label: 'Assignment', max: 5 },
-    { k: 'viva', label: 'Viva', max: 5 },
-  ];
-  if (type === 'practical') {
-    f.push({ k: 'journal', label: 'Journal', max: 5 });
-    f.push({ k: 'practical', label: 'Practical', max: 10 });
-  }
-  if (type === 'theory' && Number(total) === 100) {
-    f.push({ k: 'mcq', label: 'MCQ', max: 10 });
-  }
-  f.push({ k: 'int1', label: 'Internal 1', max: 20 });
-  f.push({ k: 'int2', label: 'Internal 2', max: 20 });
-  return f;
-}
-
-const num = (v) => (v === undefined || v === '' || v === 'AB' ? 0 : parseFloat(v) || 0);
-const isBad = (v, max) => v !== undefined && v !== '' && v !== 'AB' && parseFloat(v) > max;
+const round1 = (value) => Math.round((Number(value) + Number.EPSILON) * 10) / 10;
+const num = (v) => (v === undefined || v === null || v === '' || v === 'AB' ? 0 : parseFloat(v) || 0);
+const isEntered = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+const isBad = (v, max) =>
+  isEntered(v) && String(v).trim().toUpperCase() !== 'AB' &&
+  (!Number.isFinite(parseFloat(v)) || parseFloat(v) < 0 || parseFloat(v) > max);
 const good = (v, max) => (isBad(v, max) ? 0 : num(v));
 
-function calcRow(row, fields, attPct) {
-  const plain = fields.filter((f) => !f.k.startsWith('int')).reduce((a, f) => a + good(row[f.k], f.max), 0);
-  const best = Math.max(good(row.int1, 20), good(row.int2, 20));
-  const am = attMarks(attPct);
-  return { best, am, total: Math.round((plain + best + am) * 10) / 10 };
+function normalizeDraftComparable(v) {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim().toUpperCase();
+  if (s === '') return null;
+  if (s === 'A') return 'AB';
+  return s;
+}
+
+function shortPersonName(name = '') {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] || '';
+  return `${parts[0]} ${parts[1][0]}.`;
+}
+
+function attMarksFromConfig(pct, slabs = []) {
+  const n = Number(pct || 0);
+  const sorted = [...slabs].sort((a, b) => Number(b[0]) - Number(a[0]));
+  const match = sorted.find(([min]) => n >= Number(min));
+  return match ? Number(match[1]) : 0;
+}
+
+function calcRowFromComponents(row, components = [], attPct = 0, ceMax = 50) {
+  let sum = 0;
+  let best = 0;
+  let bestMax = 0;
+  let am = 0;
+  let suggestedAm = null;
+  let attMax = 0;
+  let totalInputs = 0;
+  const pendingKeys = [];
+
+  for (const comp of components) {
+    const maxMarks = Number(comp.maxMarks ?? comp.max_marks ?? 0);
+    const rule = comp.rule;
+    const ruleConfig = comp.ruleConfig ?? comp.rule_config ?? {};
+
+    if (rule === 'plain') {
+      totalInputs += 1;
+      if (!isEntered(row[comp.key])) pendingKeys.push(comp.key);
+      sum += good(row[comp.key], maxMarks);
+    } else if (rule === 'best_of') {
+      const inputs = Array.isArray(ruleConfig.inputs) ? ruleConfig.inputs : [];
+      for (const inp of inputs) {
+        totalInputs += 1;
+        if (!isEntered(row[inp.key])) pendingKeys.push(inp.key);
+      }
+      const scaleFrom = Number(ruleConfig.scaleFrom || inputs[0]?.max || maxMarks);
+      const scaleTo = Number(ruleConfig.scaleTo || maxMarks);
+      const rawBest = inputs.reduce(
+        (maxVal, inp) => Math.max(maxVal, good(row[inp.key], Number(inp.max))),
+        0
+      );
+      best = scaleFrom > 0 ? Math.min(maxMarks, round1((rawBest * scaleTo) / scaleFrom)) : 0;
+      bestMax += maxMarks;
+      sum += best;
+    } else if (rule === 'attendance_slab') {
+      totalInputs += 1;
+      const slabs = Array.isArray(ruleConfig.slabs) ? ruleConfig.slabs : [];
+      if (slabs.length > 0) {
+        suggestedAm = Math.min(maxMarks, attMarksFromConfig(attPct, slabs));
+      }
+      const entered = row[comp.key];
+      const hasVal = isEntered(entered);
+      if (!hasVal) pendingKeys.push(comp.key);
+      am = hasVal ? round1(good(entered, maxMarks)) : 0;
+      attMax += maxMarks;
+      sum += am;
+    }
+  }
+
+  const rawTotal = round1(sum);
+  const pendingCount = pendingKeys.length;
+  return {
+    best,
+    bestMax: bestMax || 20,
+    am,
+    suggestedAm,
+    attMax: attMax || 5,
+    rawTotal,
+    total: Math.min(Number(ceMax || rawTotal), rawTotal),
+    totalInputs,
+    pendingCount,
+    pendingKeys,
+    isComplete: pendingCount === 0,
+  };
+}
+
+function formatFormulaParts(components = []) {
+  return components
+    .map((comp) => {
+      const maxMarks = Number(comp.maxMarks ?? comp.max_marks ?? 0);
+      const ruleConfig = comp.ruleConfig ?? comp.rule_config ?? {};
+      if (comp.rule === 'best_of') {
+        const inputs = Array.isArray(ruleConfig.inputs) ? ruleConfig.inputs : [];
+        const inputMax = inputs[0]?.max || maxMarks;
+        const names = inputs.map((i) => i.label).join(' / ');
+        return Number(inputMax) !== maxMarks
+          ? `Best of ${names} (${inputMax} → ${maxMarks})`
+          : `Best of ${names} (${maxMarks})`;
+      }
+      return `${comp.label} (${maxMarks})`;
+    })
+    .join(' + ');
 }
 
 function downloadCsv(rows, filename) {
@@ -123,17 +184,52 @@ function parseCsv(text) {
   });
 }
 
+function SubjectCard({ subject, onOpen }) {
+  return (
+    <button type="button" className="fac-sub-card" onClick={() => onOpen(subject.allocationId)}>
+      <div className="fac-sub-card__top">
+        <span className="fac-sub-code">{subject.code}</span>
+        <span className={`hod-status ${subject.locked ? 'is-safe' : 'is-warn'}`}>
+          {subject.locked ? 'Submitted' : 'Draft'}
+          {subject.editCount > 0 ? ` · edited ×${subject.editCount}` : ''}
+        </span>
+      </div>
+      <h2 className="fac-sub-title">{subject.name}</h2>
+      <span className="fac-sub-meta">
+        {subject.programCode} Sem {subject.semester} · Div {subject.divisionName}
+        {subject.teachingGroupCode ? ` (${subject.teachingGroupCode})` : ''} · {subject.courseType} ·{' '}
+        {subject.hasPractical ? 'Practical' : 'Theory'} · CE {subject.ceMax}/{subject.totalMarks}
+      </span>
+      <div className="fac-sub-foot">
+        <span className="tabular-nums">
+          {subject.studentCount} student{subject.studentCount === 1 ? '' : 's'}
+        </span>
+        <span>Open marks →</span>
+      </div>
+    </button>
+  );
+}
+
+function termGroupLabel(subject) {
+  const year = subject.termAcademicYearLabel ? `${subject.termAcademicYearLabel} · ` : '';
+  return `${year}${subject.termLabel || 'Unassigned term'}`;
+}
+
 export default function FacultyScores() {
   const [listState, setListState] = useState({ status: 'loading', subjects: [], error: '' });
   const [selectedId, setSelectedId] = useState(null);
   const [sheetState, setSheetState] = useState({ status: 'idle', subject: null, students: [], error: '' });
 
-  const [subjectType, setSubjectType] = useState('theory');
-  const [subjectTotal, setSubjectTotal] = useState(100);
+  const [initialMarks, setInitialMarks] = useState({});
   const [draftMarks, setDraftMarks] = useState({});
-  const [confirmBlankSubmit, setConfirmBlankSubmit] = useState(false);
+  const [markMeta, setMarkMeta] = useState({});
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState(null);
+  const [entryMode, setEntryMode] = useState('queue');
+  const [queueDoneIds, setQueueDoneIds] = useState(() => new Set());
+  const [slidingSid, setSlidingSid] = useState(null);
+  const [studentQuery, setStudentQuery] = useState('');
+  const firstInputRef = useRef(null);
 
   const fetchSubjects = useCallback(async () => {
     setListState((s) => ({ ...s, status: s.subjects.length ? s.status : 'loading', error: '' }));
@@ -152,24 +248,54 @@ export default function FacultyScores() {
       students: payload.students || [],
       error: '',
     });
-    setSubjectType(payload.subject.type || 'theory');
-    setSubjectTotal(Number(payload.subject.total || 100));
-    const nextMarks = {};
+    const nextInit = {};
+    const nextDraft = {};
+    const nextMeta = {};
     for (const st of payload.students || []) {
-      nextMarks[st.studentProfileId] = { ...(st.marks || {}) };
+      const copy = {};
+      for (const [k, v] of Object.entries(st.marks || {})) {
+        copy[k] = v === null || v === undefined ? '' : String(v);
+      }
+      nextInit[st.studentProfileId] = { ...copy };
+      nextDraft[st.studentProfileId] = { ...copy };
+      nextMeta[st.studentProfileId] = { ...(st.meta || {}) };
     }
-    setDraftMarks(nextMarks);
-    setConfirmBlankSubmit(false);
+    const comps = payload.subject?.components || [];
+    const subjCeMax = Number(payload.subject?.ceMax || 50);
+    const doneSet = new Set();
+    for (const st of payload.students || []) {
+      const copy = nextDraft[st.studentProfileId] || {};
+      if (calcRowFromComponents(copy, comps, st.att, subjCeMax).isComplete) {
+        doneSet.add(st.studentProfileId);
+      }
+    }
+    setInitialMarks(nextInit);
+    setDraftMarks(nextDraft);
+    setMarkMeta(nextMeta);
+    setQueueDoneIds(doneSet);
+    setSlidingSid(null);
   }, []);
 
   const openSubject = useCallback(
     async (allocationId) => {
       setSelectedId(allocationId);
       setBanner(null);
-      setConfirmBlankSubmit(false);
+      setStudentQuery('');
+      setSlidingSid(null);
       setSheetState({ status: 'loading', subject: null, students: [], error: '' });
       try {
         const payload = await loadFacultyScoreSheet(allocationId);
+        const loadedStudents = payload.students || [];
+        const comps = payload.subject?.components || [];
+        const subjCeMax = Number(payload.subject?.ceMax || 50);
+        const hasPending = loadedStudents.some((st) => {
+          const row = {};
+          for (const [k, v] of Object.entries(st.marks || {})) {
+            row[k] = v === null || v === undefined ? '' : String(v);
+          }
+          return !calcRowFromComponents(row, comps, st.att, subjCeMax).isComplete;
+        });
+        setEntryMode(!payload.subject?.locked && hasPending ? 'queue' : 'reedit');
         hydrateSheet(payload);
       } catch (err) {
         setSheetState({
@@ -184,6 +310,13 @@ export default function FacultyScores() {
   );
 
   useEffect(() => {
+    if (entryMode === 'queue' && slidingSid && firstInputRef.current) {
+      firstInputRef.current.focus();
+      firstInputRef.current.select?.();
+    }
+  }, [entryMode, slidingSid]);
+
+  useEffect(() => {
     Promise.resolve().then(() => {
       fetchSubjects();
     });
@@ -193,47 +326,116 @@ export default function FacultyScores() {
   const students = sheetState.students;
   const isLocked = Boolean(subject?.locked);
 
-  const effectiveTotal = subjectType === 'theory' ? subjectTotal : 100;
-  const fields = useMemo(() => fieldsFor(subjectType, effectiveTotal), [subjectType, effectiveTotal]);
-  const internalMax = useMemo(
-    () => fields.filter((f) => !f.k.startsWith('int')).reduce((a, f) => a + f.max, 0) + 20 + 5,
+  const components = useMemo(() => subject?.components || [], [subject]);
+  const fields = useMemo(() => subject?.inputFields || [], [subject]);
+  const nonAttendanceFields = useMemo(
+    () => fields.filter((f) => f.rule !== 'attendance_slab'),
     [fields]
   );
+  const attendanceField = useMemo(
+    () => fields.find((f) => f.rule === 'attendance_slab') || null,
+    [fields]
+  );
+  const ceMax = Number(subject?.ceMax || 50);
+
+  const bestMeta = useMemo(() => {
+    const comp = components.find((c) => c.rule === 'best_of');
+    const att = components.find((c) => c.rule === 'attendance_slab');
+    return {
+      bestLabel: comp?.label || 'Internal Assessment',
+      bestMax: Number(comp?.maxMarks ?? 20),
+      attMax: Number(att?.maxMarks ?? 5),
+    };
+  }, [components]);
+
+  const serverSummaryByKey = useMemo(() => {
+    const map = new Map();
+    for (const s of subject?.componentSummary || []) {
+      map.set(s.key, s);
+    }
+    return map;
+  }, [subject]);
+
+  const liveSummaryByKey = useMemo(() => {
+    const map = new Map();
+    for (const f of fields) {
+      let enteredCount = 0;
+      for (const st of students) {
+        if (isEntered((draftMarks[st.studentProfileId] || {})[f.k])) {
+          enteredCount += 1;
+        }
+      }
+      const totalCount = students.length;
+      const pendingCount = Math.max(0, totalCount - enteredCount);
+      const srv = serverSummaryByKey.get(f.k);
+      map.set(f.k, {
+        enteredCount,
+        pendingCount,
+        totalCount,
+        status:
+          totalCount > 0 && pendingCount === 0
+            ? 'ENTERED'
+            : enteredCount > 0
+              ? 'PARTIAL'
+              : 'PENDING',
+        lastEditedBy: srv?.lastEditedBy || null,
+        lastEditedAt: srv?.lastEditedAt || null,
+      });
+    }
+    return map;
+  }, [fields, students, draftMarks, serverSummaryByKey]);
 
   const stats = useMemo(() => {
     if (!students.length) {
-      return { filled: 0, cells: 0, blanks: 0, bad: 0, avg: 0, highest: 0, lowest: 0 };
+      return {
+        filled: 0,
+        cells: 0,
+        pendingCells: 0,
+        partialStudents: 0,
+        bad: 0,
+        exceeded: 0,
+        avg: 0,
+        highest: 0,
+        lowest: 0,
+      };
     }
     let filled = 0;
     let bad = 0;
-    const totals = students.map((st) => {
+    let exceeded = 0;
+    let partialStudents = 0;
+    const totals = [];
+    for (const st of students) {
       const row = draftMarks[st.studentProfileId] || {};
-      fields.forEach((f) => {
+      for (const f of fields) {
         const v = row[f.k];
-        if (v !== undefined && v !== '') filled++;
-        if (isBad(v, f.max)) bad++;
-      });
-      return calcRow(row, fields, st.att).total;
-    });
+        if (isEntered(v)) filled += 1;
+        if (isBad(v, f.max)) bad += 1;
+      }
+      const calc = calcRowFromComponents(row, components, st.att, ceMax);
+      if (!calc.isComplete) partialStudents += 1;
+      if (calc.rawTotal > ceMax) exceeded += 1;
+      totals.push(calc.total);
+    }
     const cells = students.length * fields.length;
     const sum = totals.reduce((a, b) => a + b, 0);
     return {
       filled,
       cells,
-      blanks: cells - filled,
+      pendingCells: cells - filled,
+      partialStudents,
       bad,
+      exceeded,
       avg: totals.length ? sum / totals.length : 0,
-      highest: totals.length ? Math.max(...totals) : 0,
-      lowest: totals.length ? Math.min(...totals) : 0,
+      highest: Math.max(...totals),
+      lowest: Math.min(...totals),
     };
-  }, [students, draftMarks, fields]);
+  }, [students, draftMarks, fields, components, ceMax]);
 
   const setCell = (studentProfileId, fieldKey, raw) => {
     if (isLocked) return;
     let v = raw.toUpperCase();
     if (v === 'A') v = 'AB';
     if (!(v === '' || v === 'AB' || /^\d{0,2}(\.\d?)?$/.test(v))) return;
-    setConfirmBlankSubmit(false);
     setDraftMarks((prev) => ({
       ...prev,
       [studentProfileId]: {
@@ -241,23 +443,116 @@ export default function FacultyScores() {
         [fieldKey]: v,
       },
     }));
+    if (v === '') {
+      setQueueDoneIds((prev) => {
+        if (!prev.has(studentProfileId)) return prev;
+        const next = new Set(prev);
+        next.delete(studentProfileId);
+        return next;
+      });
+    }
   };
 
-  const buildEntriesPayload = () =>
-    students.map((st) => ({
-      studentProfileId: st.studentProfileId,
-      marks: draftMarks[st.studentProfileId] || {},
-    }));
+  const pendingStudents = useMemo(
+    () => students.filter((st) => !queueDoneIds.has(st.studentProfileId)),
+    [students, queueDoneIds]
+  );
+
+  const filteredReeditStudents = useMemo(() => {
+    const q = studentQuery.trim().toLowerCase();
+    if (!q) return students;
+    const exactSuffix = [];
+    const rollMatches = [];
+    const nameMatches = [];
+    for (const st of students) {
+      const roll = String(st.roll || '').toLowerCase();
+      const name = String(st.name || '').toLowerCase();
+      if (roll.endsWith(q)) {
+        exactSuffix.push(st);
+      } else if (roll.includes(q)) {
+        rollMatches.push(st);
+      } else if (name.includes(q)) {
+        nameMatches.push(st);
+      }
+    }
+    return [...exactSuffix, ...rollMatches, ...nameMatches];
+  }, [students, studentQuery]);
+
+  const activeQueueStudent = pendingStudents[0] || null;
+  const upNextStudents = pendingStudents.slice(1, 5);
+  const displayedStudents = useMemo(() => {
+    if (entryMode === 'queue') {
+      return activeQueueStudent ? [activeQueueStudent] : [];
+    }
+    return filteredReeditStudents;
+  }, [entryMode, activeQueueStudent, filteredReeditStudents]);
+
+  const canAdvanceRow = useCallback(
+    (st) => {
+      if (!st || isLocked) return false;
+      const row = draftMarks[st.studentProfileId] || {};
+      const c = calcRowFromComponents(row, components, st.att, ceMax);
+      const hasBad = fields.some((f) => isBad(row[f.k], f.max));
+      return c.isComplete && !hasBad && c.rawTotal <= ceMax;
+    },
+    [isLocked, draftMarks, components, ceMax, fields]
+  );
+
+  const commitQueueStudent = useCallback(
+    (sid) => {
+      const idx = pendingStudents.findIndex((s) => s.studentProfileId === sid);
+      const nextSt = pendingStudents.find((s, i) => i > idx && s.studentProfileId !== sid) || null;
+      setQueueDoneIds((prev) => {
+        const next = new Set(prev);
+        next.add(sid);
+        return next;
+      });
+      setSlidingSid(nextSt ? nextSt.studentProfileId : null);
+    },
+    [pendingStudents]
+  );
+
+  // Partial saves send ONLY changed component keys so saving one component never overwrites another.
+  const buildPartialEntriesPayload = () => {
+    const entries = [];
+    for (const st of students) {
+      const sid = st.studentProfileId;
+      const init = initialMarks[sid] || {};
+      const cur = draftMarks[sid] || {};
+      const changed = {};
+      for (const f of fields) {
+        const prevNorm = normalizeDraftComparable(init[f.k]);
+        const nextNorm = normalizeDraftComparable(cur[f.k]);
+        if (prevNorm !== nextNorm) {
+          changed[f.k] = nextNorm;
+        }
+      }
+      if (Object.keys(changed).length > 0) {
+        entries.push({ studentProfileId: sid, marks: changed });
+      }
+    }
+    return entries;
+  };
+
+  const validateBeforeSave = () => {
+    if (stats.bad > 0) {
+      setBanner({ tone: 'bad', text: 'Fix the invalid red cells before saving.' });
+      return false;
+    }
+    if (stats.exceeded > 0) {
+      setBanner({ tone: 'bad', text: `CE total cannot exceed ${ceMax}.` });
+      return false;
+    }
+    return true;
+  };
 
   const handleSaveDraft = async () => {
-    if (!subject || isLocked) return;
+    if (!subject || isLocked || !validateBeforeSave()) return;
     setSaving(true);
     setBanner(null);
     try {
       const updated = await saveFacultyScoreDraft(subject.allocationId, {
-        type: subjectType,
-        total: effectiveTotal,
-        entries: buildEntriesPayload(),
+        entries: buildPartialEntriesPayload(),
       });
       hydrateSheet(updated);
       fetchSubjects();
@@ -270,18 +565,12 @@ export default function FacultyScores() {
   };
 
   const handleSaveAndNotify = async () => {
-    if (!subject || isLocked) return;
-    if (stats.bad > 0) {
-      setBanner({ tone: 'bad', text: 'Fix the invalid red cells before notifying students.' });
-      return;
-    }
+    if (!subject || isLocked || !validateBeforeSave()) return;
     setSaving(true);
     setBanner(null);
     try {
       const updated = await saveAndNotifyFacultyScores(subject.allocationId, {
-        type: subjectType,
-        total: effectiveTotal,
-        entries: buildEntriesPayload(),
+        entries: buildPartialEntriesPayload(),
       });
       hydrateSheet(updated);
       fetchSubjects();
@@ -298,22 +587,19 @@ export default function FacultyScores() {
   };
 
   const handleSubmit = async () => {
-    if (!subject || isLocked) return;
-    if (stats.bad > 0) {
-      setBanner({ tone: 'bad', text: 'Fix the invalid red cells first.' });
-      return;
-    }
-    if (stats.blanks > 0 && !confirmBlankSubmit) {
-      setConfirmBlankSubmit(true);
+    if (!subject || isLocked || !validateBeforeSave()) return;
+    if (stats.pendingCells > 0) {
+      setBanner({
+        tone: 'bad',
+        text: `Cannot submit while ${stats.pendingCells} component cell(s) are Pending across ${stats.partialStudents} student(s). Complete all components before submitting for HOD verification.`,
+      });
       return;
     }
     setSaving(true);
     setBanner(null);
     try {
       const updated = await submitFacultyScoreSheet(subject.allocationId, {
-        type: subjectType,
-        total: effectiveTotal,
-        entries: buildEntriesPayload(),
+        entries: buildPartialEntriesPayload(),
       });
       hydrateSheet(updated);
       fetchSubjects();
@@ -322,8 +608,8 @@ export default function FacultyScores() {
         tone: 'safe',
         text:
           count > 0
-            ? `Marks submitted, locked, and ${count} student(s) notified.`
-            : 'Marks submitted and locked.',
+            ? `Marks submitted for HOD verification, locked, and ${count} student(s) notified.`
+            : 'Marks submitted for HOD verification and locked.',
       });
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Unable to submit marks.' });
@@ -352,17 +638,18 @@ export default function FacultyScores() {
     if (!subject || !students.length) return;
     const rows = students.map((st) => {
       const row = draftMarks[st.studentProfileId] || {};
-      const c = calcRow(row, fields, st.att);
+      const c = calcRowFromComponents(row, components, st.att, ceMax);
       const out = { Roll: st.roll, Name: st.name };
-      fields.forEach((f) => {
-        out[f.label] = row[f.k] ?? '';
+      nonAttendanceFields.forEach((f) => {
+        out[f.label] = isEntered(row[f.k]) ? row[f.k] : 'Pending';
       });
       return {
         ...out,
-        'Best Internal (20)': c.best,
+        [`Best Internal (${bestMeta.bestMax})`]: c.best,
         'Attendance %': st.att,
-        'Attendance Marks (5)': c.am,
-        [`Internal Total (${internalMax})`]: c.total,
+        [attendanceField ? attendanceField.label : 'Attendance']:
+          attendanceField && isEntered(row[attendanceField.k]) ? row[attendanceField.k] : 'Pending',
+        [`CE Total (${ceMax})`]: c.isComplete ? c.total : `${c.total} (Partial)`,
       };
     });
     downloadCsv(rows, `${subject.code}_marks.csv`);
@@ -387,20 +674,37 @@ export default function FacultyScores() {
         if (!st) return;
         const cur = { ...(next[st.studentProfileId] || {}) };
         fields.forEach((f) => {
-          if (r[f.label] !== undefined && r[f.label] !== '') {
-            cur[f.k] = String(r[f.label]).trim().toUpperCase();
+          const rawCell = r[f.label];
+          if (rawCell !== undefined && String(rawCell).trim() !== '' && String(rawCell).trim().toLowerCase() !== 'pending') {
+            cur[f.k] = String(rawCell).trim().toUpperCase();
           }
         });
         next[st.studentProfileId] = cur;
         matched++;
       });
       setDraftMarks(next);
-      setConfirmBlankSubmit(false);
       setBanner({ tone: 'safe', text: `Imported ${matched} of ${rows.length} rows into draft.` });
     } catch {
       setBanner({ tone: 'bad', text: 'Could not read CSV file.' });
     }
   };
+
+  const activeSubjects = listState.subjects.filter((sub) => sub.termIsActive);
+  const previousSubjects = listState.subjects.filter((sub) => !sub.termIsActive);
+  const previousTermGroups = [];
+  const previousSeen = new Map();
+  for (const sub of previousSubjects) {
+    const key = sub.termId == null ? 'none' : String(sub.termId);
+    if (!previousSeen.has(key)) {
+      const group = { key, label: termGroupLabel(sub), subjects: [] };
+      previousSeen.set(key, group);
+      previousTermGroups.push(group);
+    }
+    previousSeen.get(key).subjects.push(sub);
+  }
+  const activeTermDetail = activeSubjects[0]
+    ? termGroupLabel(activeSubjects[0])
+    : null;
 
   // View 1: Subject Cards Grid
   if (!selectedId) {
@@ -432,7 +736,7 @@ export default function FacultyScores() {
         <PageHeader
           eyebrow="Faculty workspace"
           title="Internal Scores"
-          description="Only subjects assigned to you are shown. Select a subject to enter internal marks."
+          description="Only subjects assigned to you are shown. Pattern and CE totals are set by the teaching scheme."
         />
 
         {listState.subjects.length === 0 ? (
@@ -443,36 +747,51 @@ export default function FacultyScores() {
             </p>
           </section>
         ) : (
-          <div className="fac-sub-grid">
-            {listState.subjects.map((sub) => (
-              <button
-                key={sub.allocationId}
-                type="button"
-                className="fac-sub-card"
-                onClick={() => openSubject(sub.allocationId)}
-              >
-                <div className="fac-sub-card__top">
-                  <span className="fac-sub-code">{sub.code}</span>
-                  <span className={`hod-status ${sub.locked ? 'is-safe' : 'is-warn'}`}>
-                    {sub.locked ? 'Submitted' : 'Draft'}
-                    {sub.editCount > 0 ? ` · edited ×${sub.editCount}` : ''}
+          <>
+            {activeSubjects.length > 0 ? (
+              <section className="fac-term-section" aria-labelledby="fac-active-term">
+                <div className="fac-term-head">
+                  <h2 id="fac-active-term" className="erp-section-title">
+                    Active term
+                  </h2>
+                  <span className="fac-term-meta">{activeTermDetail}</span>
+                </div>
+                <div className="fac-sub-grid">
+                  {activeSubjects.map((sub) => (
+                    <SubjectCard key={sub.allocationId} subject={sub} onOpen={openSubject} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {previousSubjects.length > 0 ? (
+              <section className="fac-term-section" aria-labelledby="fac-previous-terms">
+                <div className="fac-term-head">
+                  <h2 id="fac-previous-terms" className="erp-section-title">
+                    Previous terms
+                  </h2>
+                  <span className="fac-term-meta tabular-nums">
+                    {previousSubjects.length} subject{previousSubjects.length === 1 ? '' : 's'}
                   </span>
                 </div>
-                <h2 className="fac-sub-title">{sub.name}</h2>
-                <span className="fac-sub-meta">
-                  {sub.programCode} Sem {sub.semester} · Div {sub.divisionName}
-                  {sub.teachingGroupCode ? ` (${sub.teachingGroupCode})` : ''} ·{' '}
-                  {sub.type === 'theory' ? 'Theory' : 'Practical'}
-                </span>
-                <div className="fac-sub-foot">
-                  <span className="tabular-nums">
-                    {sub.studentCount} student{sub.studentCount === 1 ? '' : 's'}
-                  </span>
-                  <span>Open marks →</span>
-                </div>
-              </button>
-            ))}
-          </div>
+                {previousTermGroups.map((group) => (
+                  <div className="fac-term-group" key={group.key}>
+                    <div className="fac-term-head">
+                      <h3 className="fac-term-title">{group.label}</h3>
+                      <span className="fac-term-meta tabular-nums">
+                        {group.subjects.length} subject{group.subjects.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div className="fac-sub-grid">
+                      {group.subjects.map((sub) => (
+                        <SubjectCard key={sub.allocationId} subject={sub} onOpen={openSubject} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+          </>
         )}
       </div>
     );
@@ -506,6 +825,33 @@ export default function FacultyScores() {
     );
   }
 
+  const renderCompHeaderMeta = (field) => {
+    const summary = liveSummaryByKey.get(field.k);
+    if (!summary) return null;
+    const toneClass =
+      summary.status === 'ENTERED'
+        ? 'is-safe'
+        : summary.status === 'PARTIAL'
+          ? 'is-warn'
+          : 'is-pending';
+    const label =
+      summary.status === 'ENTERED'
+        ? 'Entered'
+        : summary.status === 'PARTIAL'
+          ? `${summary.enteredCount}/${summary.totalCount}`
+          : 'Pending';
+    return (
+      <div className="fac-col-meta">
+        <span className={`fac-comp-chip ${toneClass}`}>{label}</span>
+        {summary.lastEditedBy && (
+          <span className="fac-col-editor" title={`Last edited by ${summary.lastEditedBy}`}>
+            {shortPersonName(summary.lastEditedBy)}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="erp-page hod-page">
       <button
@@ -514,7 +860,6 @@ export default function FacultyScores() {
         onClick={() => {
           setSelectedId(null);
           setBanner(null);
-          setConfirmBlankSubmit(false);
         }}
       >
         <Icon name="arrowLeft" size={16} />
@@ -529,7 +874,10 @@ export default function FacultyScores() {
             <span className="hod-mono">{subject.code}</span> · {subject.programCode} Sem {subject.semester} · Div{' '}
             {subject.divisionName}
             {subject.teachingGroupCode ? ` (${subject.teachingGroupCode})` : ''} ·{' '}
-            {subjectType === 'theory' ? 'Theory' : 'Practical'} · {students.length} student
+            {subject.termType
+              ? `${subject.termAcademicYearLabel || 'Academic year'} ${subject.termLabel}`
+              : 'Term not set'}{' '}
+            · {subject.hasPractical ? 'Practical' : 'Theory'} · {students.length} student
             {students.length === 1 ? '' : 's'}
           </>
         }
@@ -550,42 +898,23 @@ export default function FacultyScores() {
         </div>
       )}
 
-      {/* Subject Type & Total Marks Configuration */}
+      {/* Read-only Teaching & Examination Scheme Metadata */}
       <section className="erp-card hod-section">
         <div className="fac-config-bar">
-          <div className="fac-config-group">
-            <span className="hod-subtext">Subject pattern:</span>
-            <SegmentedControl
-              label="Subject type"
-              value={subjectType}
-              options={TYPE_OPTIONS}
-              onChange={(val) => {
-                if (!isLocked) {
-                  setSubjectType(val);
-                  setConfirmBlankSubmit(false);
-                }
-              }}
-            />
-
-            {subjectType === 'theory' && (
-              <>
-                <span className="hod-subtext">Subject total:</span>
-                <SegmentedControl
-                  label="Subject total"
-                  value={String(subjectTotal)}
-                  options={TOTAL_OPTIONS}
-                  onChange={(val) => {
-                    if (!isLocked) {
-                      setSubjectTotal(Number(val));
-                      setConfirmBlankSubmit(false);
-                    }
-                  }}
-                />
-                <span className="hod-subtext">
-                  {subjectTotal === 100 ? 'MCQ (10) included' : 'No MCQ for 50-mark subjects'}
-                </span>
-              </>
-            )}
+          <div className="fac-config-group" aria-label="Subject examination scheme">
+            <span className="fac-scheme-chip">{subject.courseType}</span>
+            <span className="fac-scheme-chip">
+              {subject.hasPractical ? 'Practical' : 'Theory'}
+            </span>
+            <span className="fac-scheme-chip tabular-nums">
+              CE {subject.ceMax} + SEE {subject.seeMax} = {subject.totalMarks}
+            </span>
+            <span className="fac-scheme-chip tabular-nums">
+              {subject.credits} credits ({subject.lectureHours}L + {subject.practicalHours}P hrs/wk)
+            </span>
+            <span className={`fac-scheme-chip ${stats.pendingCells === 0 ? 'is-accent' : ''}`}>
+              {stats.pendingCells === 0 ? 'All components entered' : `${stats.pendingCells} pending cell(s)`}
+            </span>
           </div>
 
           <div className="hod-row-actions">
@@ -602,7 +931,7 @@ export default function FacultyScores() {
         </div>
 
         <p className="fac-formula-note">
-          Internal = other components + best of Internal 1 / 2 (20) + attendance (5) = <strong>{internalMax}</strong>.
+          CE ({ceMax}) = {formatFormulaParts(components)} = <strong>{ceMax}</strong>. Any faculty covering this class may enter components; saving updates only changed cells without overwriting other components.
         </p>
       </section>
 
@@ -639,73 +968,305 @@ export default function FacultyScores() {
           <p>No active students are assigned to this division/batch yet.</p>
         </section>
       ) : (
-        <div className="fac-score-scroll">
-          <table className="fac-score-table">
-            <thead>
-              <tr>
-                <th className="is-sticky">Student</th>
-                {fields.map((f) => (
-                  <th key={f.k}>
-                    {f.label}
-                    <small>/{f.max}</small>
-                  </th>
-                ))}
-                <th className="is-calc">
-                  Best IT
-                  <small>/20</small>
-                </th>
-                <th className="is-calc">
-                  Att %<small>→ /5</small>
-                </th>
-                <th className="is-calc">
-                  Internal
-                  <small>/{internalMax}</small>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {students.map((st) => {
-                const row = draftMarks[st.studentProfileId] || {};
-                const c = calcRow(row, fields, st.att);
-                return (
-                  <tr key={st.studentProfileId}>
-                    <td className="is-sticky">
-                      <span className="fac-stu-roll">{st.roll}</span>
-                      <span className="fac-stu-name">{st.name}</span>
-                    </td>
-                    {fields.map((f) => (
-                      <td key={f.k}>
-                        <input
-                          inputMode="decimal"
-                          disabled={isLocked}
-                          className={`fac-score-input ${isBad(row[f.k], f.max) ? 'is-bad' : ''}`}
-                          value={row[f.k] ?? ''}
-                          placeholder="–"
-                          aria-label={`${st.name} ${f.label}`}
-                          onChange={(e) => setCell(st.studentProfileId, f.k, e.target.value)}
-                        />
-                      </td>
+        <>
+          <div className="fac-mode-bar">
+            <SegmentedControl
+              label="Score entry mode"
+              value={entryMode}
+              options={[
+                { value: 'queue', label: `Marking queue (${pendingStudents.length})` },
+                { value: 'reedit', label: `Re-edit (${students.length})` },
+              ]}
+              onChange={(nextMode) => {
+                setEntryMode(nextMode);
+                setSlidingSid(null);
+              }}
+            />
+
+            {entryMode === 'reedit' ? (
+              <label className="hod-search fac-student-search">
+                <Icon name="search" size={16} />
+                <input
+                  type="search"
+                  value={studentQuery}
+                  onChange={(e) => setStudentQuery(e.target.value)}
+                  placeholder="Search last 3 digits (e.g. 046), roll no, or name"
+                  aria-label="Search students by last 3 digits of enrollment number, full roll, or name"
+                />
+                {studentQuery ? (
+                  <button
+                    type="button"
+                    className="fac-search-clear"
+                    onClick={() => setStudentQuery('')}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </label>
+            ) : (
+              <div className="fac-queue-meta tabular-nums">
+                <span>
+                  {activeQueueStudent
+                    ? `${students.length - pendingStudents.length + 1} of ${students.length} · ${pendingStudents.length} remaining`
+                    : `${students.length} of ${students.length} complete`}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {entryMode === 'reedit' && studentQuery.trim() ? (
+            <p className="fac-note" style={{ marginTop: 0 }}>
+              Showing {filteredReeditStudents.length} of {students.length} student
+              {students.length === 1 ? '' : 's'} matching &ldquo;{studentQuery.trim()}&rdquo;.
+            </p>
+          ) : null}
+
+          {displayedStudents.length === 0 ? (
+            entryMode === 'queue' ? (
+              <section className="erp-card hod-state">
+                <h2 className="erp-card-title">All students marked</h2>
+                <p>
+                  Every student in this class has all components entered. Switch to{' '}
+                  <strong>Re-edit</strong> to review or update any student&apos;s marks by name or last 3 digits.
+                </p>
+                <div className="fac-actions" style={{ justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="hod-btn hod-btn--primary"
+                    onClick={() => setEntryMode('reedit')}
+                  >
+                    <span>Open Re-edit list ({students.length})</span>
+                    <Icon name="arrowRight" size={16} />
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <section className="erp-card hod-state">
+                <h2 className="erp-card-title">No students match &ldquo;{studentQuery.trim()}&rdquo;</h2>
+                <p>Try searching by the last 3 enrollment digits (for example 046), roll number, or student name.</p>
+                <div className="fac-actions" style={{ justifyContent: 'center' }}>
+                  <button type="button" className="hod-btn" onClick={() => setStudentQuery('')}>
+                    Clear search
+                  </button>
+                </div>
+              </section>
+            )
+          ) : (
+            <div className="fac-score-scroll">
+              <table className="fac-score-table">
+                <thead>
+                  <tr>
+                    <th className="is-sticky">Student</th>
+                    {nonAttendanceFields.map((f) => (
+                      <th key={f.k}>
+                        {f.label}
+                        <small>/{f.max}</small>
+                        {renderCompHeaderMeta(f)}
+                      </th>
                     ))}
-                    <td className="is-calc tabular-nums">{c.best}</td>
-                    <td className="is-calc tabular-nums">
-                      {st.att}% <small>→ {c.am}</small>
-                    </td>
-                    <td className="is-calc is-total tabular-nums">{c.total}</td>
+                    <th className="is-calc">
+                      Best IA
+                      <small>/{bestMeta.bestMax}</small>
+                    </th>
+                    <th>
+                      {attendanceField?.label || 'Attendance'}
+                      <small>Att % · /{attendanceField?.max ?? bestMeta.attMax}</small>
+                      {attendanceField && renderCompHeaderMeta(attendanceField)}
+                    </th>
+                    <th className="is-calc">
+                      CE Total
+                      <small>/{ceMax}</small>
+                    </th>
+                    {entryMode === 'queue' && !isLocked ? <th>Queue</th> : null}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody>
+                  {displayedStudents.map((st, rowIdx) => {
+                    const sid = st.studentProfileId;
+                    const row = draftMarks[sid] || {};
+                    const metaRow = markMeta[sid] || {};
+                    const c = calcRowFromComponents(row, components, st.att, ceMax);
+                    const attKey = attendanceField?.k || 'attendance';
+                    const attMax = attendanceField?.max ?? bestMeta.attMax;
+                    const attVal = row[attKey] ?? '';
+                    const attHasVal = isEntered(attVal);
+                    const attMeta = metaRow[attKey];
+                    const showSuggested = !isLocked && !attHasVal && c.suggestedAm !== null && c.suggestedAm !== undefined;
+                    const rowReadyForNext = entryMode === 'queue' && canAdvanceRow(st);
+                    const isFirstQueueRow = entryMode === 'queue' && rowIdx === 0;
+
+                    return (
+                      <tr
+                        key={sid}
+                        className={entryMode === 'queue' && slidingSid === sid ? 'fac-row-slide-up' : undefined}
+                        onBlur={(e) => {
+                          if (entryMode !== 'queue' || isLocked) return;
+                          if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
+                          if (e.relatedTarget?.closest?.('.fac-actions, .fac-mode-bar, .fac-toolbar')) return;
+                          if (canAdvanceRow(st)) {
+                            commitQueueStudent(sid);
+                          }
+                        }}
+                      >
+                        <td className="is-sticky">
+                          <span className="fac-stu-roll">{st.roll}</span>
+                          <span className="fac-stu-name">{st.name}</span>
+                        </td>
+                        {nonAttendanceFields.map((f, colIdx) => {
+                          const val = row[f.k] ?? '';
+                          const cellEntered = isEntered(val);
+                          const cellMeta = metaRow[f.k];
+                          return (
+                            <td key={f.k}>
+                              <div className="fac-cell-stack">
+                                <input
+                                  ref={isFirstQueueRow && colIdx === 0 ? firstInputRef : undefined}
+                                  inputMode="decimal"
+                                  disabled={isLocked}
+                                  className={`fac-score-input ${isBad(val, f.max) ? 'is-bad' : ''} ${
+                                    !cellEntered ? 'is-pending' : ''
+                                  }`}
+                                  value={val}
+                                  placeholder="Pending"
+                                  aria-label={`${st.name} ${f.label}`}
+                                  onChange={(e) => setCell(sid, f.k, e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && rowReadyForNext) {
+                                      e.preventDefault();
+                                      commitQueueStudent(sid);
+                                    }
+                                  }}
+                                />
+                                <span
+                                  className={`fac-cell-note ${cellEntered ? 'is-entered' : 'is-pending'}`}
+                                  title={cellMeta?.updatedBy ? `Last edited by ${cellMeta.updatedBy}` : undefined}
+                                >
+                                  {!cellEntered
+                                    ? 'Pending'
+                                    : cellMeta?.updatedBy
+                                      ? shortPersonName(cellMeta.updatedBy)
+                                      : 'Entered'}
+                                </span>
+                              </div>
+                            </td>
+                          );
+                        })}
+                        <td className="is-calc tabular-nums">{c.best}</td>
+                        <td>
+                          <div className="fac-att-cell">
+                            <span className="fac-att-ref tabular-nums" title="Recorded class attendance">
+                              {st.att}%
+                            </span>
+                            <div className="fac-cell-stack">
+                              <input
+                                inputMode="decimal"
+                                disabled={isLocked}
+                                className={`fac-score-input ${isBad(attVal, attMax) ? 'is-bad' : ''} ${
+                                  !attHasVal ? 'is-pending' : ''
+                                }`}
+                                value={attVal}
+                                placeholder="Pending"
+                                aria-label={`${st.name} Attendance mark (out of ${attMax})`}
+                                onChange={(e) => setCell(sid, attKey, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && rowReadyForNext) {
+                                    e.preventDefault();
+                                    commitQueueStudent(sid);
+                                  }
+                                }}
+                              />
+                              <span
+                                className={`fac-cell-note ${attHasVal ? 'is-entered' : 'is-pending'}`}
+                                title={attMeta?.updatedBy ? `Last edited by ${attMeta.updatedBy}` : undefined}
+                              >
+                                {!attHasVal
+                                  ? 'Pending'
+                                  : attMeta?.updatedBy
+                                    ? shortPersonName(attMeta.updatedBy)
+                                    : 'Entered'}
+                              </span>
+                            </div>
+                            {showSuggested && (
+                              <button
+                                type="button"
+                                className="fac-suggest-btn"
+                                title="Apply suggested attendance mark"
+                                onClick={() => setCell(sid, attKey, String(c.suggestedAm))}
+                              >
+                                Suggested: {c.suggestedAm}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="is-calc is-total tabular-nums">
+                          <span>{c.total}</span>
+                          {!c.isComplete ? (
+                            <small className="fac-ce-partial" title={`${c.pendingCount} component(s) pending`}>
+                              Partial
+                            </small>
+                          ) : (
+                            <small className="fac-ce-complete">Complete</small>
+                          )}
+                        </td>
+                        {entryMode === 'queue' && !isLocked ? (
+                          <td>
+                            <button
+                              type="button"
+                              className={`hod-btn hod-btn--sm ${rowReadyForNext ? 'hod-btn--primary' : ''}`}
+                              disabled={!rowReadyForNext}
+                              title={
+                                rowReadyForNext
+                                  ? 'Confirm student and slide up next pending student'
+                                  : 'Fill all Pending components to advance'
+                              }
+                              onClick={() => commitQueueStudent(sid)}
+                            >
+                              <span>{pendingStudents.length > 1 ? 'Mark & Next' : 'Finish'}</span>
+                              <Icon name="arrowRight" size={14} />
+                            </button>
+                          </td>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {entryMode === 'queue' && upNextStudents.length > 0 ? (
+            <div className="fac-queue-preview" aria-label="Upcoming students in queue">
+              <div className="fac-queue-preview__list">
+                <span>Up next ({pendingStudents.length - 1} waiting):</span>
+                {upNextStudents.map((nextSt) => (
+                  <span key={nextSt.studentProfileId} className="fac-queue-pill tabular-nums">
+                    <strong>{nextSt.roll}</strong>
+                    <span>{nextSt.name}</span>
+                  </span>
+                ))}
+                {pendingStudents.length - 1 > upNextStudents.length ? (
+                  <span className="fac-term-meta tabular-nums">
+                    +{pendingStudents.length - 1 - upNextStudents.length} more
+                  </span>
+                ) : null}
+              </div>
+              <button type="button" className="hod-btn hod-btn--sm" onClick={() => setEntryMode('reedit')}>
+                View all ({students.length})
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
 
       <p className="hod-subtext">
-        Type marks or import from CSV. <strong>AB</strong> = absent (0). Best of the two internals is picked automatically. Attendance marks come from recorded class attendance. External marks are entered by the exam section.
+        Type marks or import from CSV. <strong>0</strong> is saved as an entered zero; blank cells stay <strong>Pending</strong>. Best of IA-1 / IA-2 is computed automatically; attendance marks (0–{bestMeta.attMax}) are entered beside recorded class attendance %. Only records with all components entered can be submitted for HOD verification.
       </p>
 
-      {confirmBlankSubmit && !isLocked && (
-        <div className="hod-banner is-warn" role="alert">
-          <span>{stats.blanks} blank cell(s) will count as 0. Submit anyway?</span>
+      {stats.pendingCells > 0 && !isLocked && (
+        <div className="hod-banner is-warn" role="status">
+          <span>
+            {stats.pendingCells} component cell(s) are still Pending across {stats.partialStudents} student(s) (shown as Partial). Complete all components before submitting for HOD verification.
+          </span>
         </div>
       )}
 
@@ -723,19 +1284,15 @@ export default function FacultyScores() {
               <Icon name="bell" size={15} />
               <span>Save &amp; Notify</span>
             </button>
-            <button type="button" className="hod-btn hod-btn--primary" disabled={saving} onClick={handleSubmit}>
-              {confirmBlankSubmit ? 'Yes, submit' : 'Submit'}
+            <button
+              type="button"
+              className="hod-btn hod-btn--primary"
+              disabled={saving || stats.pendingCells > 0}
+              title={stats.pendingCells > 0 ? 'Complete all Pending components before submitting' : undefined}
+              onClick={handleSubmit}
+            >
+              Submit for Verification
             </button>
-            {confirmBlankSubmit && (
-              <button
-                type="button"
-                className="hod-btn hod-btn--ghost"
-                disabled={saving}
-                onClick={() => setConfirmBlankSubmit(false)}
-              >
-                Cancel
-              </button>
-            )}
           </>
         )}
       </div>

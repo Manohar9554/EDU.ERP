@@ -24,6 +24,9 @@ router.post('/academic-years', requirePermission('academic_year:create'), adminC
 router.put('/academic-years/:id', requirePermission('academic_year:update'), adminController.updateAcademicYear);
 router.delete('/academic-years/:id', requirePermission('academic_year:delete'), adminController.deleteAcademicYear);
 
+router.get('/terms', requirePermission('term:manage'), adminController.listAcademicTerms);
+router.put('/terms/active', requirePermission('term:manage'), adminController.activateAcademicTerm);
+
 router.get('/programs', requirePermission('program:read'), adminController.listPrograms);
 router.post('/programs', requirePermission('program:create'), adminController.createProgram);
 router.put('/programs/:id', requirePermission('program:update'), adminController.updateProgram);

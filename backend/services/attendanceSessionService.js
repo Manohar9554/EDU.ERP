@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
+const { matchesBatch, sqlBatchMatches } = require('../utils/batchScope');
 const { resolveDepartmentId } = require('./hodFacultyService');
 const { notifyAttendanceAlertIfNeeded } = require('./notificationService');
 
@@ -271,7 +272,7 @@ async function getAttendanceOverview(hodUserId) {
       `SELECT ats.*,
               ts.day_of_week AS slot_day_of_week, ts.start_time AS slot_start_time,
               ts.end_time AS slot_end_time, ts.room_code AS slot_room_code,
-              s.code AS subject_code, s.name AS subject_name,
+              s.code AS subject_code, s.name AS subject_name, s.admission_batch AS subject_admission_batch,
               d.name AS division_name, d.semester, p.code AS program_code,
               tg.code AS teaching_group_code,
               u.name AS faculty_name,
@@ -283,7 +284,8 @@ async function getAttendanceOverview(hodUserId) {
                JOIN users su ON su.id = sp.user_id
                WHERE sp.division_id = ats.division_id
                  AND su.is_active = TRUE
-                 AND (ats.teaching_group_id IS NULL OR sp.teaching_group_id = ats.teaching_group_id)) AS roster_count
+                 AND (ats.teaching_group_id IS NULL OR sp.teaching_group_id = ats.teaching_group_id)
+                 AND ${sqlBatchMatches('sp.admission_batch', 's.admission_batch')}) AS roster_count
        FROM attendance_sessions ats
        LEFT JOIN timetable_slots ts ON ts.id = ats.timetable_slot_id
        JOIN subjects s ON s.id = ats.subject_id
@@ -308,7 +310,10 @@ async function getAttendanceOverview(hodUserId) {
        JOIN programs p ON p.id = sp.program_id
        LEFT JOIN divisions d ON d.id = sp.division_id
        JOIN attendance_records ar ON ar.student_profile_id = sp.id
-       WHERE p.department_id = $1 AND u.is_active = TRUE
+       JOIN subjects s ON s.id = ar.subject_id
+       WHERE p.department_id = $1
+         AND u.is_active = TRUE
+         AND ${sqlBatchMatches('sp.admission_batch', 's.admission_batch')}
        GROUP BY sp.id, sp.roll_number, u.name, d.name, sp.semester
        HAVING COUNT(*) FILTER (WHERE ar.status IN ('P', 'A')) > 0
           AND (COUNT(*) FILTER (WHERE ar.status = 'P')::numeric * 100.0 /
@@ -402,7 +407,7 @@ async function getFacultyAttendanceWorkspace(facultyUserId) {
       `SELECT ats.*,
               ts.day_of_week AS slot_day_of_week, ts.start_time AS slot_start_time,
               ts.end_time AS slot_end_time, ts.room_code AS slot_room_code,
-              s.code AS subject_code, s.name AS subject_name,
+              s.code AS subject_code, s.name AS subject_name, s.admission_batch AS subject_admission_batch,
               d.name AS division_name, d.semester, p.code AS program_code,
               tg.code AS teaching_group_code,
               u.name AS faculty_name,
@@ -414,7 +419,8 @@ async function getFacultyAttendanceWorkspace(facultyUserId) {
                JOIN users su ON su.id = sp.user_id
                WHERE sp.division_id = ats.division_id
                  AND su.is_active = TRUE
-                 AND (ats.teaching_group_id IS NULL OR sp.teaching_group_id = ats.teaching_group_id)) AS roster_count
+                 AND (ats.teaching_group_id IS NULL OR sp.teaching_group_id = ats.teaching_group_id)
+                 AND ${sqlBatchMatches('sp.admission_batch', 's.admission_batch')}) AS roster_count
        FROM attendance_sessions ats
        LEFT JOIN timetable_slots ts ON ts.id = ats.timetable_slot_id
        JOIN subjects s ON s.id = ats.subject_id
@@ -689,7 +695,7 @@ async function getSessionDetailForScope(scope, sessionId) {
     `SELECT ats.*,
             ts.day_of_week AS slot_day_of_week, ts.start_time AS slot_start_time,
             ts.end_time AS slot_end_time, ts.room_code AS slot_room_code,
-            s.code AS subject_code, s.name AS subject_name,
+            s.code AS subject_code, s.name AS subject_name, s.admission_batch AS subject_admission_batch,
             d.name AS division_name, d.semester, p.code AS program_code,
             tg.code AS teaching_group_code,
             u.name AS faculty_name
@@ -731,8 +737,9 @@ async function getSessionDetailForScope(scope, sessionId) {
      WHERE sp.division_id = $4
        AND u.is_active = TRUE
        AND ($5::int IS NULL OR sp.teaching_group_id = $5)
+       AND ${sqlBatchMatches('sp.admission_batch', '$6::text')}
      ORDER BY sp.roll_number ASC`,
-    [row.id, row.subject_id, formatted.sessionDate, row.division_id, row.teaching_group_id]
+    [row.id, row.subject_id, formatted.sessionDate, row.division_id, row.teaching_group_id, row.subject_admission_batch || null]
   );
 
   const roster = rosterRes.rows.map((r) => ({
@@ -762,12 +769,16 @@ async function getSessionDetailForScope(scope, sessionId) {
 }
 
 async function closeSessionForScope(scope, sessionId, { markUnscannedAbsent = false } = {}, ipAddress = null) {
-  const scopeFilter = scope.ownerOnly ? 'faculty_user_id = $2' : 'department_id = $2';
+  const scopeFilter = scope.ownerOnly ? 'ats.faculty_user_id = $2' : 'ats.department_id = $2';
   const scopeParam = scope.ownerOnly ? scope.actorUserId : scope.departmentId;
 
   await db.withTransaction(async (client) => {
     const res = await client.query(
-      `SELECT * FROM attendance_sessions WHERE id = $1 AND ${scopeFilter} FOR UPDATE`,
+      `SELECT ats.*, s.admission_batch AS subject_admission_batch
+       FROM attendance_sessions ats
+       JOIN subjects s ON s.id = ats.subject_id
+       WHERE ats.id = $1 AND ${scopeFilter}
+       FOR UPDATE OF ats`,
       [sessionId, scopeParam]
     );
     if (res.rowCount === 0) {
@@ -791,11 +802,12 @@ async function closeSessionForScope(scope, sessionId, { markUnscannedAbsent = fa
          WHERE sp.division_id = $1
            AND u.is_active = TRUE
            AND ($2::int IS NULL OR sp.teaching_group_id = $2)
+           AND ${sqlBatchMatches('sp.admission_batch', '$4::text')}
            AND NOT EXISTS (
              SELECT 1 FROM attendance_session_scans ass
              WHERE ass.session_id = $3 AND ass.student_profile_id = sp.id
            )`,
-        [session.division_id, session.teaching_group_id, sessionId]
+        [session.division_id, session.teaching_group_id, sessionId, session.subject_admission_batch || null]
       );
 
       const dateStr = formatLocalDate(session.session_date);
@@ -860,12 +872,16 @@ async function saveManualAttendanceForScope(scope, sessionId, records, ipAddress
     }
   }
 
-  const scopeFilter = scope.ownerOnly ? 'faculty_user_id = $2' : 'department_id = $2';
+  const scopeFilter = scope.ownerOnly ? 'ats.faculty_user_id = $2' : 'ats.department_id = $2';
   const scopeParam = scope.ownerOnly ? scope.actorUserId : scope.departmentId;
 
   await db.withTransaction(async (client) => {
     const sessionRes = await client.query(
-      `SELECT * FROM attendance_sessions WHERE id = $1 AND ${scopeFilter} FOR UPDATE`,
+      `SELECT ats.*, s.admission_batch AS subject_admission_batch
+       FROM attendance_sessions ats
+       JOIN subjects s ON s.id = ats.subject_id
+       WHERE ats.id = $1 AND ${scopeFilter}
+       FOR UPDATE OF ats`,
       [sessionId, scopeParam]
     );
     if (sessionRes.rowCount === 0) {
@@ -880,8 +896,9 @@ async function saveManualAttendanceForScope(scope, sessionId, records, ipAddress
        JOIN users u ON u.id = sp.user_id
        WHERE sp.division_id = $1
          AND u.is_active = TRUE
-         AND ($2::int IS NULL OR sp.teaching_group_id = $2)`,
-      [session.division_id, session.teaching_group_id]
+         AND ($2::int IS NULL OR sp.teaching_group_id = $2)
+         AND ${sqlBatchMatches('sp.admission_batch', '$3::text')}`,
+      [session.division_id, session.teaching_group_id, session.subject_admission_batch || null]
     );
     const eligibleIds = new Set(eligibleRes.rows.map((r) => r.id));
 
@@ -1002,7 +1019,7 @@ async function submitStudentQrScan(studentUserId, body, ipAddress = null) {
   const deviceHash = hashDeviceId(body.deviceId, sessionId);
 
   const studentRes = await db.query(
-    `SELECT sp.id, sp.division_id, sp.teaching_group_id, sp.roll_number
+    `SELECT sp.id, sp.division_id, sp.teaching_group_id, sp.roll_number, sp.admission_batch
      FROM student_profiles sp
      JOIN users u ON u.id = sp.user_id
      WHERE sp.user_id = $1 AND u.is_active = TRUE`,
@@ -1014,7 +1031,7 @@ async function submitStudentQrScan(studentUserId, body, ipAddress = null) {
   const student = studentRes.rows[0];
 
   const sessionRes = await db.query(
-    `SELECT ats.*, s.code AS subject_code, s.name AS subject_name
+    `SELECT ats.*, s.code AS subject_code, s.name AS subject_name, s.admission_batch AS subject_admission_batch
      FROM attendance_sessions ats
      JOIN subjects s ON s.id = ats.subject_id
      WHERE ats.id = $1`,
@@ -1038,6 +1055,9 @@ async function submitStudentQrScan(studentUserId, body, ipAddress = null) {
   }
   if (session.teaching_group_id && student.teaching_group_id !== session.teaching_group_id) {
     throw new AppError(403, 'NOT_ENROLLED_IN_CLASS', 'You are not assigned to this lab/elective batch.');
+  }
+  if (!matchesBatch(student.admission_batch, session.subject_admission_batch)) {
+    throw new AppError(403, 'NOT_ENROLLED_IN_CLASS', 'Your admission batch does not match this subject.');
   }
 
   const validToken = verifyQrToken(

@@ -1,5 +1,12 @@
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
+const { normalizeBatch, sqlBatchMatches, sqlParamBatchMatches } = require('../utils/batchScope');
+const {
+  resolveProfileCode,
+  extractInputFields,
+  evaluateProfileScore,
+  loadAssessmentProfile,
+} = require('./assessmentProfileService');
 
 const ATTENDANCE_SLABS = [
   [90, 5],
@@ -98,11 +105,27 @@ function detectChangedComponentsForStudent(prevMarks = {}, nextMarks = {}, field
 
 async function notifyMarksForSheet(
   client,
-  { actorUserId, alloc, sheetId, subjectType, subjectTotal, nextStatus, previousMarksMap, entries, notifyMode }
+  {
+    actorUserId,
+    alloc,
+    sheetId,
+    subjectType,
+    subjectTotal,
+    profileCode,
+    ceMax,
+    fields: providedFields,
+    nextStatus,
+    previousMarksMap,
+    entries,
+    notifyMode,
+  }
 ) {
   if (notifyMode !== 'SAVE_NOTIFY' && notifyMode !== 'SUBMIT') return 0;
 
-  const fields = activeFieldsFor(subjectType, subjectTotal);
+  const fields = Array.isArray(providedFields) && providedFields.length
+    ? providedFields
+    : activeFieldsFor(subjectType, subjectTotal);
+  const labelMap = Object.fromEntries(fields.map((f) => [f.k, f.label]));
   const fieldKeys = fields.map((f) => f.k);
   const isFinal = notifyMode === 'SUBMIT';
   let created = 0;
@@ -134,9 +157,21 @@ async function notifyMarksForSheet(
       changedKeys = filledKeys;
     }
 
-    const title = formatMarksNotificationTitle(changedKeys, isFinal);
+    const labels = changedKeys.map((k) => labelMap[k] || COMPONENT_LABELS[k] || k);
+    const verb = isFinal ? 'submitted' : 'updated';
+    const title =
+      labels.length === 0
+        ? isFinal
+          ? 'Internal marks finalized'
+          : 'Internal marks updated'
+        : labels.length === 1
+          ? `${labels[0]} marks ${verb}`
+          : labels.length === 2
+            ? `${labels[0]} & ${labels[1]} marks ${verb}`
+            : `${labels[0]}, ${labels[1]} & ${labels.length - 2} more ${verb}`;
+
     const highlightedKey = changedKeys[0];
-    const highlightedLabel = COMPONENT_LABELS[highlightedKey] || highlightedKey;
+    const highlightedLabel = labelMap[highlightedKey] || COMPONENT_LABELS[highlightedKey] || highlightedKey;
     const highlightedVal = entry.cleanMarks[highlightedKey];
     const message = `${alloc.subject_code} · ${alloc.subject_name} (${highlightedLabel}: ${highlightedVal})`;
 
@@ -156,6 +191,8 @@ async function notifyMarksForSheet(
           sheetId,
           subjectType,
           subjectTotal,
+          profileCode: profileCode || null,
+          ceMax: ceMax || null,
           sheetStatus: nextStatus,
           changedComponents: changedKeys,
           highlightedComponent: highlightedKey,
@@ -238,19 +275,22 @@ async function notifyMaterialUploaded(
   client,
   { actorUserId, departmentId, programId, semester, subjectId, materialId, title, unitFolder, materialType, fileName }
 ) {
-  const [subjRes, studentsRes] = await Promise.all([
-    client.query(`SELECT code, name FROM subjects WHERE id = $1`, [subjectId]),
-    client.query(
-      `SELECT sp.id
-       FROM student_profiles sp
-       JOIN users u ON u.id = sp.user_id
-       WHERE sp.program_id = $1 AND sp.semester >= $2 AND u.is_active = TRUE`,
-      [programId, semester]
-    ),
-  ]);
-
-  if (subjRes.rowCount === 0 || studentsRes.rowCount === 0) return 0;
+  const subjRes = await client.query(`SELECT code, name, admission_batch FROM subjects WHERE id = $1`, [subjectId]);
+  if (subjRes.rowCount === 0) return 0;
   const subj = subjRes.rows[0];
+
+  const studentsRes = await client.query(
+    `SELECT sp.id
+     FROM student_profiles sp
+     JOIN users u ON u.id = sp.user_id
+     WHERE sp.program_id = $1
+       AND sp.semester >= $2
+       AND u.is_active = TRUE
+       AND ${sqlBatchMatches('sp.admission_batch', '$3::text')}`,
+    [programId, semester, subj.admission_batch || null]
+  );
+
+  if (studentsRes.rowCount === 0) return 0;
   const notifTitle = `New material: ${title}`;
   const notifMessage = `${subj.code} · Sem ${semester} · ${unitFolder} (${fileName})`;
   const payload = JSON.stringify({
@@ -273,12 +313,18 @@ async function notifyMaterialUploaded(
   return studentsRes.rowCount;
 }
 
-async function resolveStudentProfileId(userId) {
-  const res = await db.query(`SELECT id FROM student_profiles WHERE user_id = $1`, [userId]);
+async function resolveStudentScope(userId) {
+  const res = await db.query(
+    `SELECT id, admission_batch FROM student_profiles WHERE user_id = $1`,
+    [userId]
+  );
   if (res.rowCount === 0) {
     throw new AppError(404, 'STUDENT_PROFILE_NOT_FOUND', 'Student profile not found.');
   }
-  return res.rows[0].id;
+  return {
+    studentProfileId: res.rows[0].id,
+    admissionBatch: normalizeBatch(res.rows[0].admission_batch),
+  };
 }
 
 function formatNotificationItem(row) {
@@ -302,9 +348,12 @@ function formatNotificationItem(row) {
 }
 
 async function listStudentNotifications(userId, { category = 'all' } = {}) {
-  const studentProfileId = await resolveStudentProfileId(userId);
-  const params = [studentProfileId];
-  const where = ['sn.student_profile_id = $1'];
+  const { studentProfileId, admissionBatch } = await resolveStudentScope(userId);
+  const params = [studentProfileId, admissionBatch];
+  const where = [
+    'sn.student_profile_id = $1',
+    `(sn.subject_id IS NULL OR ${sqlParamBatchMatches(2, 's.admission_batch')})`,
+  ];
 
   const catUpper = String(category || 'all').toUpperCase();
   if (catUpper === 'MARKS' || catUpper === 'ATTENDANCE' || catUpper === 'MATERIAL') {
@@ -327,9 +376,12 @@ async function listStudentNotifications(userId, { category = 'all' } = {}) {
     ),
     db.query(
       `SELECT COUNT(*)::int AS unread
-       FROM student_notifications
-       WHERE student_profile_id = $1 AND is_read = FALSE`,
-      [studentProfileId]
+       FROM student_notifications sn
+       LEFT JOIN subjects s ON s.id = sn.subject_id
+       WHERE sn.student_profile_id = $1
+         AND sn.is_read = FALSE
+         AND (sn.subject_id IS NULL OR ${sqlParamBatchMatches(2, 's.admission_batch')})`,
+      [studentProfileId, admissionBatch]
     ),
   ]);
 
@@ -340,7 +392,7 @@ async function listStudentNotifications(userId, { category = 'all' } = {}) {
 }
 
 async function markNotificationRead(userId, notificationId) {
-  const studentProfileId = await resolveStudentProfileId(userId);
+  const { studentProfileId } = await resolveStudentScope(userId);
   const res = await db.query(
     `UPDATE student_notifications
      SET is_read = TRUE, read_at = COALESCE(read_at, NOW())
@@ -355,18 +407,26 @@ async function markNotificationRead(userId, notificationId) {
 }
 
 async function markAllNotificationsRead(userId) {
-  const studentProfileId = await resolveStudentProfileId(userId);
+  const { studentProfileId, admissionBatch } = await resolveStudentScope(userId);
   const res = await db.query(
-    `UPDATE student_notifications
+    `UPDATE student_notifications sn
      SET is_read = TRUE, read_at = COALESCE(read_at, NOW())
-     WHERE student_profile_id = $1 AND is_read = FALSE`,
-    [studentProfileId]
+     FROM (
+       SELECT sn2.id
+       FROM student_notifications sn2
+       LEFT JOIN subjects s ON s.id = sn2.subject_id
+       WHERE sn2.student_profile_id = $1
+         AND sn2.is_read = FALSE
+         AND (sn2.subject_id IS NULL OR ${sqlParamBatchMatches(2, 's.admission_batch')})
+     ) scoped
+     WHERE sn.id = scoped.id`,
+    [studentProfileId, admissionBatch]
   );
   return { updatedCount: res.rowCount };
 }
 
 async function getStudentNotificationDetail(userId, notificationId) {
-  const studentProfileId = await resolveStudentProfileId(userId);
+  const { studentProfileId, admissionBatch } = await resolveStudentScope(userId);
 
   const notifRes = await db.query(
     `SELECT sn.*, s.code AS subject_code, s.name AS subject_name, s.semester AS subject_semester,
@@ -374,8 +434,10 @@ async function getStudentNotificationDetail(userId, notificationId) {
      FROM student_notifications sn
      LEFT JOIN subjects s ON s.id = sn.subject_id
      LEFT JOIN users u ON u.id = sn.actor_user_id
-     WHERE sn.id = $1 AND sn.student_profile_id = $2`,
-    [notificationId, studentProfileId]
+     WHERE sn.id = $1
+       AND sn.student_profile_id = $2
+       AND (sn.subject_id IS NULL OR ${sqlParamBatchMatches(3, 's.admission_batch')})`,
+    [notificationId, studentProfileId, admissionBatch]
   );
 
   if (notifRes.rowCount === 0) {
@@ -438,49 +500,70 @@ async function getStudentNotificationDetail(userId, notificationId) {
 
   // MARKS: Return ONLY this single subject's component marks for the logged-in student
   const allocationId = notif.allocation_id || notif.payload?.allocationId;
-  const sheetRes = await db.query(
-    `SELECT fss.*, u.name AS faculty_name,
-            fse.assignment_mark, fse.viva_mark, fse.journal_mark, fse.practical_mark,
-            fse.mcq_mark, fse.int1_mark, fse.int2_mark
-     FROM faculty_score_sheets fss
-     JOIN users u ON u.id = fss.faculty_id
-     LEFT JOIN faculty_score_entries fse
-       ON fse.sheet_id = fss.id AND fse.student_profile_id = $1
-     WHERE ($2::int IS NOT NULL AND fss.allocation_id = $2)
-        OR ($2::int IS NULL AND fss.subject_id = $3)
-     ORDER BY fss.updated_at DESC
-     LIMIT 1`,
-    [studentProfileId, allocationId || null, notif.subject_id]
-  );
+  const [subjRes, sheetRes, compMarksRes, attRes] = await Promise.all([
+    db.query(
+      `SELECT id, code, name, semester, course_type, has_practical, ce_max, see_max, total_marks
+       FROM subjects WHERE id = $1`,
+      [notif.subject_id]
+    ),
+    db.query(
+      `SELECT fss.*, u.name AS faculty_name
+       FROM faculty_score_sheets fss
+       JOIN users u ON u.id = fss.faculty_id
+       WHERE ($1::int IS NOT NULL AND fss.allocation_id = $1)
+          OR ($1::int IS NULL AND fss.subject_id = $2)
+       ORDER BY fss.updated_at DESC
+       LIMIT 1`,
+      [allocationId || null, notif.subject_id]
+    ),
+    db.query(
+      `SELECT component_key, raw_value
+       FROM student_subject_component_marks
+       WHERE student_profile_id = $1 AND subject_id = $2`,
+      [studentProfileId, notif.subject_id]
+    ),
+    db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'P')::int AS present_classes,
+         COUNT(*) FILTER (WHERE status IN ('P', 'A'))::int AS total_classes
+       FROM attendance_records
+       WHERE student_profile_id = $1 AND subject_id = $2`,
+      [studentProfileId, notif.subject_id]
+    ),
+  ]);
 
+  const subjectRow = subjRes.rows[0];
   const sheet = sheetRes.rows[0];
-  const subjectType = sheet?.subject_type || notif.payload?.subjectType || 'theory';
-  const subjectTotal = Number(sheet?.subject_total || notif.payload?.subjectTotal || 100);
-  const fields = activeFieldsFor(subjectType, subjectTotal);
+  const marks = {};
+  for (const r of compMarksRes.rows) {
+    marks[r.component_key] = r.raw_value || '';
+  }
 
-  const marks = {
-    assignment: sheet?.assignment_mark || '',
-    viva: sheet?.viva_mark || '',
-    journal: sheet?.journal_mark || '',
-    practical: sheet?.practical_mark || '',
-    mcq: sheet?.mcq_mark || '',
-    int1: sheet?.int1_mark || '',
-    int2: sheet?.int2_mark || '',
-  };
-
-  const attRes = await db.query(
-    `SELECT
-       COUNT(*) FILTER (WHERE status = 'P')::int AS present_classes,
-       COUNT(*) FILTER (WHERE status IN ('P', 'A'))::int AS total_classes
-     FROM attendance_records
-     WHERE student_profile_id = $1 AND subject_id = $2`,
-    [studentProfileId, notif.subject_id]
-  );
   const present = Number(attRes.rows[0]?.present_classes || 0);
   const total = Number(attRes.rows[0]?.total_classes || 0);
   const attPct = total > 0 ? Math.round((present * 100) / total) : 0;
 
-  const calc = calcSubjectBreakdown(marks, fields, attPct);
+  let fields;
+  let calc;
+  let subjectType;
+  let subjectTotal;
+  let ceMax;
+
+  if (subjectRow) {
+    const profileCode = resolveProfileCode(subjectRow);
+    const { profile, components } = await loadAssessmentProfile(db, profileCode);
+    fields = extractInputFields(components);
+    calc = evaluateProfileScore(marks, components, attPct, subjectRow.ce_max);
+    subjectType = subjectRow.has_practical ? 'practical' : 'theory';
+    subjectTotal = Number(subjectRow.total_marks);
+    ceMax = Number(subjectRow.ce_max || profile.ceMax);
+  } else {
+    subjectType = sheet?.subject_type || notif.payload?.subjectType || 'theory';
+    subjectTotal = Number(sheet?.subject_total || notif.payload?.subjectTotal || 100);
+    fields = activeFieldsFor(subjectType, subjectTotal);
+    calc = calcSubjectBreakdown(marks, fields, attPct);
+    ceMax = calc.internalMax;
+  }
 
   return {
     notification: base,
@@ -493,6 +576,7 @@ async function getStudentNotificationDetail(userId, notificationId) {
       facultyName: sheet?.faculty_name || notif.actor_name,
       subjectType,
       subjectTotal,
+      ceMax,
       sheetStatus: sheet?.status || notif.payload?.sheetStatus || 'DRAFT',
       updatedAt: sheet?.updated_at || notif.created_at,
       changedComponents: notif.payload?.changedComponents || [],

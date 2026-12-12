@@ -15,10 +15,10 @@ College ERP academic portal built with React 19, Vite, Express, and PostgreSQL. 
 | --- | --- | --- |
 | Public Landing (`/`) & Sign In (`/login`) | Done | Editorial landing page, back navigation, and login via institutional email **or** student enrollment number |
 | Authentication & Security | Done | In-memory JWT access tokens, rotating `HttpOnly` refresh cookies, per-IP & per-account rate limiting, security headers, transactional `audit_logs` |
-| RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN`, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Admin RBAC matrix editor, academics, users, allocations, audit logs |
-| HOD Workspace (`/hod/*`) | Done | Department KPIs, faculty accounts & workload limits, cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence |
-| Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans), Manual roll call, Internal Scores (`Theory`/`Practical` slab math, CSV import/export, `Save Draft` / `Save & Notify` / `Submit`), Study Materials (`multer` upload, unit folders, edit/delete) |
-| Student Portal (`/portal`, `/student/*`) | Done | Hub snapshot cards, Attendance (Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (SGPA/CGPA, comparison, PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect) |
+| RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN`, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Active Academic Term switcher (Odd/Even term enforcement), Admin RBAC matrix editor, subject exam-pattern & `admission_batch` management (`theory-50` / `theory-100` / `practical`, `L+P` credits/hours, `MAJOR`–`VAC`), academics, users, allocations, audit logs |
+| HOD Workspace (`/hod/*`) | Done | Department KPIs, attention carousel, faculty accounts & per-term workload caps, batch-aware cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence, HOD study-materials oversight |
+| Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans), Manual roll call, Scheme-derived Internal Scores (configurable `theory-50` CE 25, `theory-100` CE 50, `practical` CE 50 profiles, unified component marks, `Pending` vs `0` & `Partial`/`Complete` gating, per-component editor audit trail, **Marking Queue** slide-up flow, **Re-edit** search by last 3 digits/roll/name, CSV import/export, `Save Draft` / `Save & Notify` / `Submit`), Assignment-scoped Study Materials (`multer` upload, unit folders, edit/delete) |
+| Student Portal (`/portal`, `/student/*`) | Done | Hub snapshot cards, batch-aware subject filtering, Attendance (Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (SGPA/CGPA, comparison, PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect) |
 | Principal Portal | Placeholder | Defined in RBAC matrix (`analytics:principal:read`, `approval:hod_requests`); renders `/portal` summary |
 
 ## How the System Works
@@ -44,7 +44,7 @@ flowchart LR
   end
 
   subgraph Storage["Persistence"]
-    PG["PostgreSQL (Migrations 001-010 + audit_logs)"]
+    PG["PostgreSQL (Migrations 001-020 + audit_logs)"]
     Disk["Local File Storage (backend/uploads)"]
   end
 
@@ -62,16 +62,16 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  Admin["Super Admin (/admin)"] -->|"Provisions Departments, Programs, Subjects, Divisions, Users & RBAC"| HOD["HOD (/hod)"]
-  HOD -->|"Manages Faculty Accounts, Workload Caps & Class Allocations"| Timetable["Weekly Timetable (Clash Check + Publish)"]
+  Admin["Super Admin (/admin)"] -->|"Provisions Departments, Academic Terms, Scheme-Based Subjects, Divisions, Users & RBAC"| HOD["HOD (/hod)"]
+  HOD -->|"Manages Faculty Accounts, Term Workload Caps & Batch-Scoped Allocations"| Timetable["Weekly Timetable (Clash Check + Publish)"]
   HOD -->|"Configures Campus GPS Coordinates & Radius"| Geo["Department Geofence"]
 
   Timetable -->|"Scheduled Periods"| Faculty["Faculty (/faculty)"]
   Geo -->|"GPS Bounds"| Faculty
 
   Faculty -->|"Launches Live QR or Manual Session"| AttFlow["Attendance Sessions & Scans"]
-  Faculty -->|"Enters Assignment, Viva, Practical, MCQ, Internal 1/2"| ScoreFlow["Internal Scores (Save Draft / Save & Notify / Submit)"]
-  Faculty -->|"Uploads PDFs, Notes & Slides by Unit Folder"| MatFlow["Study Materials (multer)"]
+  Faculty -->|"Enters Component Marks via Queue / Re-edit Search"| ScoreFlow["Internal Scores (Scheme CE Profiles + Audit)"]
+  Faculty -->|"Uploads Notes by Assigned Subject & Unit Folder"| MatFlow["Study Materials (Assignment-Scoped multer)"]
 
   AttFlow -->|"QR Verified -> Present Locked; Manual A -> Alert"| Student["Student (/student)"]
   ScoreFlow -->|"Save & Notify / Submit -> Single-Subject Marks Notification"| Student
@@ -151,12 +151,12 @@ EDU.ERP/
 │   ├── config/                          # PostgreSQL Pool + startup env validation
 │   ├── controllers/                     # Auth, Admin, HOD, Faculty, Student, Materials, Notifications
 │   ├── db/
-│   │   ├── migrations/                  # 001–010 SQL migrations
-│   │   └── seeds/                       # Roles, permissions, baseline academic structure & users
+│   │   ├── migrations/                  # 001–020 SQL migrations
+│   │   └── seeds/                       # Roles, permissions, Ganpat BCA schemes & baseline users
 │   ├── middleware/                      # Auth, RBAC, uploadMaterial, rateLimit, securityHeaders, errorHandler
 │   ├── routes/                          # auth, admin, hod, faculty, student
-│   ├── services/                        # Business logic, timezone-safe attendance, QR/GPS, notifications, audit
-│   ├── tests/                           # 8 test suites (35 unit tests via Node test runner)
+│   ├── services/                        # Business logic, scheme profiles, terms, attendance QR/GPS, materials, notifications, audit
+│   ├── tests/                           # 10 test suites (51 unit tests via Node test runner)
 │   ├── uploads/                         # Uploaded study materials (git-ignored)
 │   ├── .env.example
 │   └── server.js
@@ -226,9 +226,9 @@ Re-running `npm run seed` restores these baseline credentials and the full RBAC 
 ### Backend (`backend/`)
 - `npm run dev` — start with `nodemon` on `PORT`
 - `npm start` — start Express API server
-- `npm run migrate` — apply SQL migrations (`001`–`010`)
-- `npm run seed` — seed roles, permissions, department/academic data, timetable, scores, attendance, results
-- `npm test` — run all 35 unit tests across 8 suites via `node --test`
+- `npm run migrate` — apply SQL migrations (`001`–`020`)
+- `npm run seed` — seed roles, permissions, department/academic data, Ganpat BCA curriculum schemes, timetable, scores, attendance, results
+- `npm test` — run all 51 unit tests across 10 suites via `node --test`
 
 ## Security & Attendance Integrity
 

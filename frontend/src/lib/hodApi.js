@@ -20,16 +20,22 @@ export function updateHodFaculty(id, data) {
   return apiFetch(`/api/hod/faculty/${id}`, { method: 'PUT', body: data });
 }
 
-export function loadHodAssignmentMeta() {
-  return apiFetch('/api/hod/assignments/meta');
+export function loadHodAssignmentMeta(term = null) {
+  const params = new URLSearchParams();
+  if (term) params.set('term', String(term).toLowerCase());
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return apiFetch(`/api/hod/assignments/meta${suffix}`);
 }
 
 export async function loadHodAssignments(filters = {}) {
   const params = new URLSearchParams();
+  if (filters.term && filters.term !== 'all') params.set('term', String(filters.term).toLowerCase());
   if (filters.programId) params.set('programId', String(filters.programId));
   if (filters.semester) params.set('semester', String(filters.semester));
   if (filters.facultyId) params.set('facultyId', String(filters.facultyId));
   if (filters.query && filters.query.trim()) params.set('q', filters.query.trim());
+  if (filters.sort) params.set('sort', String(filters.sort));
+  if (filters.order) params.set('order', String(filters.order));
   const suffix = params.toString() ? `?${params.toString()}` : '';
   const payload = await apiFetch(`/api/hod/assignments${suffix}`);
   return payload.allocations || [];

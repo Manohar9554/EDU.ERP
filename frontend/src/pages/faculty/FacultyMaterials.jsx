@@ -23,6 +23,14 @@ const TYPE_OPTIONS = [
 ];
 
 const TYPE_LABELS = Object.fromEntries(TYPE_OPTIONS.map((t) => [t.value, t.label]));
+const NO_ASSIGNED_SUBJECTS_MSG = 'No subjects are assigned to you yet. Ask your HOD to assign subjects.';
+
+function formatMaterialError(err, fallback) {
+  if (err?.code === 'SUBJECT_NOT_ASSIGNED') {
+    return 'This subject is not assigned to you. Ask your HOD to assign it before uploading or editing materials.';
+  }
+  return err?.message || fallback;
+}
 
 function formatBytes(bytes) {
   const b = Number(bytes || 0);
@@ -120,7 +128,11 @@ export default function FacultyMaterials() {
       { value: '', label: 'All subjects' },
       ...meta.subjects
         .filter((s) => !semFilter || String(s.semester) === semFilter)
-        .map((s) => ({ value: String(s.id), label: `${s.code} · ${s.name}` })),
+        .map((s) => ({
+          value: String(s.id),
+          label: `${s.code} · ${s.name}`,
+          group: `Semester ${s.semester}`,
+        })),
     ],
     [meta.subjects, semFilter]
   );
@@ -138,23 +150,27 @@ export default function FacultyMaterials() {
       .filter((s) => !form.semester || String(s.semester) === form.semester)
       .map((s) => ({
         value: String(s.id),
-        label: `${s.code} · ${s.name}${s.isAssigned ? ' (Assigned)' : ''}`,
+        label: `${s.code} · ${s.name}`,
+        group: `Semester ${s.semester}`,
       }));
   }, [meta.subjects, form.semester]);
 
   const formSemesters = useMemo(() => {
     const sems = [...new Set(meta.subjects.map((s) => s.semester))].sort((a, b) => a - b);
-    return sems.map((s) => ({ value: String(s), label: `Semester ${s}` }));
+    return [
+      { value: '', label: 'All assigned semesters' },
+      ...sems.map((s) => ({ value: String(s), label: `Semester ${s}` })),
+    ];
   }, [meta.subjects]);
 
   const openUploadModal = () => {
     const activeYear = meta.academicYears.find((y) => y.isActive) || meta.academicYears[0];
-    const preferredSubject = meta.subjects.find((s) => s.isAssigned) || meta.subjects[0];
+    const preferredSubject = meta.subjects[0] || null;
     setEditingItem(null);
     setFormError('');
     setForm({
       academicYearId: activeYear ? String(activeYear.id) : '',
-      semester: preferredSubject ? String(preferredSubject.semester) : '',
+      semester: '',
       subjectId: preferredSubject ? String(preferredSubject.id) : '',
       unitFolder: 'Unit 1',
       materialType: 'NOTES',
@@ -183,6 +199,10 @@ export default function FacultyMaterials() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (meta.subjects.length === 0) {
+      setFormError(NO_ASSIGNED_SUBJECTS_MSG);
+      return;
+    }
     if (!editingItem && !form.file) {
       setFormError('Choose a file to upload.');
       return;
@@ -214,7 +234,7 @@ export default function FacultyMaterials() {
       setModalOpen(false);
       await fetchMaterials();
     } catch (err) {
-      setFormError(err.message || 'Unable to save study material.');
+      setFormError(formatMaterialError(err, 'Unable to save study material.'));
     } finally {
       setSaving(false);
     }
@@ -229,7 +249,7 @@ export default function FacultyMaterials() {
       setBanner({ tone: 'safe', text: `Removed "${deleteTarget.title}".` });
       await fetchMaterials();
     } catch (err) {
-      setBanner({ tone: 'bad', text: err.message || 'Unable to delete material.' });
+      setBanner({ tone: 'bad', text: formatMaterialError(err, 'Unable to delete material.') });
     } finally {
       setDeleting(false);
     }
@@ -289,6 +309,12 @@ export default function FacultyMaterials() {
           <button type="button" className="hod-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
             <Icon name="close" size={14} />
           </button>
+        </div>
+      )}
+
+      {meta.subjects.length === 0 && (
+        <div className="hod-banner is-warn" role="status">
+          <span>{NO_ASSIGNED_SUBJECTS_MSG}</span>
         </div>
       )}
 
@@ -448,18 +474,24 @@ export default function FacultyMaterials() {
                   label="Semester"
                   value={form.semester}
                   options={formSemesters}
-                  placeholder="Select semester"
+                  placeholder="All assigned semesters"
                   onChange={(v) => setForm((f) => ({ ...f, semester: v, subjectId: '' }))}
                 />
               </div>
 
-              <CustomSelect
-                label="Subject"
-                value={form.subjectId}
-                options={formSubjects}
-                placeholder="Select subject"
-                onChange={(v) => setForm((f) => ({ ...f, subjectId: v }))}
-              />
+              {meta.subjects.length === 0 ? (
+                <p className="hod-form-error" role="status">
+                  {NO_ASSIGNED_SUBJECTS_MSG}
+                </p>
+              ) : (
+                <CustomSelect
+                  label="Subject"
+                  value={form.subjectId}
+                  options={formSubjects}
+                  placeholder="Select assigned subject"
+                  onChange={(v) => setForm((f) => ({ ...f, subjectId: v }))}
+                />
+              )}
 
               <div className="hod-grid-2">
                 <label className="hod-field">
@@ -533,7 +565,11 @@ export default function FacultyMaterials() {
                 <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="hod-btn hod-btn--primary" disabled={saving}>
+                <button
+                  type="submit"
+                  className="hod-btn hod-btn--primary"
+                  disabled={saving || meta.subjects.length === 0}
+                >
                   {saving ? 'Saving…' : editingItem ? 'Save Changes' : 'Upload Material'}
                 </button>
               </div>

@@ -336,32 +336,48 @@ export default function NotificationCenter({
                 </div>
 
                 <div className="ntf-comp-grid">
-                  {detailData.fields.map((f) => {
-                    const val = detailData.marks?.[f.k];
-                    const isChanged = (detailData.changedComponents || []).includes(f.k);
-                    return (
-                      <div key={f.k} className={`ntf-comp-card ${isChanged ? 'is-changed' : ''}`}>
-                        <span>{f.label}</span>
-                        <strong>{val !== undefined && val !== '' ? val : '–'}</strong>
-                        <small>out of {f.max}</small>
-                      </div>
-                    );
-                  })}
+                  {detailData.fields
+                    .filter((f) => f.k !== 'attendance')
+                    .map((f) => {
+                      const val = detailData.marks?.[f.k];
+                      const hasVal = val !== undefined && val !== null && val !== '';
+                      const isChanged = (detailData.changedComponents || []).includes(f.k);
+                      return (
+                        <div key={f.k} className={`ntf-comp-card ${isChanged ? 'is-changed' : ''}`}>
+                          <span>{f.label}</span>
+                          <strong>{hasVal ? val : 'Pending'}</strong>
+                          <small>out of {f.max}</small>
+                        </div>
+                      );
+                    })}
                   <div className="ntf-comp-card">
                     <span>Best Internal</span>
                     <strong>{detailData.calc.best}</strong>
-                    <small>out of 20</small>
+                    <small>out of {detailData.calc.bestMax ?? 20}</small>
                   </div>
-                  <div className="ntf-comp-card">
+                  <div
+                    className={`ntf-comp-card ${
+                      (detailData.changedComponents || []).includes('attendance') ? 'is-changed' : ''
+                    }`}
+                  >
                     <span>Attendance ({detailData.attPct}%)</span>
-                    <strong>{detailData.calc.am}</strong>
-                    <small>out of 5</small>
+                    <strong>
+                      {detailData.marks?.attendance !== undefined &&
+                      detailData.marks?.attendance !== null &&
+                      detailData.marks?.attendance !== ''
+                        ? detailData.calc.am
+                        : 'Pending'}
+                    </strong>
+                    <small>out of {detailData.calc.attMax ?? 5}</small>
                   </div>
                 </div>
 
                 <div className="ntf-total-bar">
                   <div className="ntf-total-bar__label">
-                    <strong>Current Internal Total</strong>
+                    <strong>
+                      Current Internal Total
+                      {detailData.calc.isComplete === false ? ' (Partial)' : ''}
+                    </strong>
                     <span>Only marks for {detailData.subjectCode} are shown here</span>
                   </div>
                   <span className="ntf-total-bar__val tabular-nums">

@@ -6,6 +6,7 @@ const {
   optionalString,
   requireInt,
 } = require('../utils/validate');
+const { normalizeTermFilter } = require('../utils/academicTerm');
 
 function parseId(value, field = 'id') {
   const num = Number(value);
@@ -24,21 +25,33 @@ function actorMeta(req) {
 }
 
 const getMeta = asyncHandler(async (req, res) => {
-  res.json(await hodAssignmentService.getMeta(req.user.id));
+  const term = req.query.term ? normalizeTermFilter(req.query.term) : null;
+  res.json(await hodAssignmentService.getMeta(req.user.id, { term }));
 });
 
 const listAllocations = asyncHandler(async (req, res) => {
   const programId = req.query.programId ? parseId(req.query.programId, 'programId') : null;
   const semester = req.query.semester ? parseId(req.query.semester, 'semester') : null;
   const facultyId = req.query.facultyId ? parseId(req.query.facultyId, 'facultyId') : null;
-  const query = typeof req.query.q === 'string' ? req.query.q : '';
+  const query =
+    typeof req.query.q === 'string'
+      ? req.query.q
+      : typeof req.query.query === 'string'
+        ? req.query.query
+        : '';
+  const term = normalizeTermFilter(req.query.term);
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'semester';
+  const order = typeof req.query.order === 'string' ? req.query.order : 'asc';
 
   res.json(
     await hodAssignmentService.listAllocations(req.user.id, {
+      term,
       programId,
       semester,
       facultyId,
       query,
+      sort,
+      order,
     })
   );
 });
@@ -47,6 +60,7 @@ const createAllocation = asyncHandler(async (req, res) => {
   const body = ensureObject(req.body);
   const data = {
     academicYearId: optionalInt(body, 'academicYearId'),
+    term: optionalString(body, 'term', { max: 8, upper: true }),
     facultyId: requireInt(body, 'facultyId'),
     subjectId: requireInt(body, 'subjectId'),
     divisionId: requireInt(body, 'divisionId'),
@@ -65,6 +79,7 @@ const updateAllocation = asyncHandler(async (req, res) => {
   const data = {};
 
   if (body.academicYearId !== undefined) data.academicYearId = optionalInt(body, 'academicYearId');
+  if (body.term !== undefined) data.term = optionalString(body, 'term', { max: 8, upper: true });
   if (body.facultyId !== undefined) data.facultyId = requireInt(body, 'facultyId');
   if (body.subjectId !== undefined) data.subjectId = requireInt(body, 'subjectId');
   if (body.divisionId !== undefined) data.divisionId = requireInt(body, 'divisionId');

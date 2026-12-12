@@ -111,6 +111,16 @@ const deleteAcademicYear = asyncHandler(async (req, res) => {
   res.json(await adminService.deleteAcademicYear(id, actorMeta(req)));
 });
 
+const listAcademicTerms = asyncHandler(async (_req, res) => {
+  res.json({ terms: await adminService.listAcademicTerms() });
+});
+
+const activateAcademicTerm = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  const termId = requireInt(body, 'termId');
+  res.json({ term: await adminService.activateAcademicTerm(termId, actorMeta(req)) });
+});
+
 const listPrograms = asyncHandler(async (_req, res) => {
   res.json({ programs: await adminService.listPrograms() });
 });
@@ -190,35 +200,47 @@ const deleteTeachingGroup = asyncHandler(async (req, res) => {
 const listSubjects = asyncHandler(async (req, res) => {
   const programId = req.query.programId ? parseIdParam(req.query.programId) : null;
   const semester = req.query.semester ? parseIdParam(req.query.semester) : null;
-  res.json({ subjects: await adminService.listSubjects({ programId, semester }) });
+  const admissionBatch = optionalString(req.query, 'admissionBatch', { max: 16 });
+  res.json({ subjects: await adminService.listSubjects({ programId, semester, admissionBatch }) });
 });
 
-const createSubject = asyncHandler(async (req, res) => {
-  const body = ensureObject(req.body);
-  const data = {
+function parseSubjectPayload(body) {
+  return {
     code: requireString(body, 'code', { min: 2, max: 24, upper: true }),
     name: requireString(body, 'name', { min: 2, max: 120 }),
     departmentId: requireInt(body, 'departmentId'),
     programId: requireInt(body, 'programId'),
     semester: requireInt(body, 'semester', { min: 1, max: 12 }),
-    credits: body.credits === undefined ? 4 : requireInt(body, 'credits', { min: 0, max: 12 }),
+    credits: optionalInt(body, 'credits', { min: 0, max: 12 }),
     isElective: body.isElective === undefined ? false : requireBoolean(body, 'isElective'),
+    examPattern: optionalString(body, 'examPattern', { max: 24 }) || optionalString(body, 'profileCode', { max: 24 }),
+    courseType: optionalString(body, 'courseType', { max: 16, upper: true }) || 'MAJOR',
+    lectureCredits: optionalInt(body, 'lectureCredits', { min: 0, max: 12 }),
+    practicalCredits: optionalInt(body, 'practicalCredits', { min: 0, max: 12 }),
+    lectureHours: optionalInt(body, 'lectureHours', { min: 0, max: 24 }),
+    practicalHours: optionalInt(body, 'practicalHours', { min: 0, max: 24 }),
+    hasPractical:
+      body.hasPractical === undefined || body.hasPractical === null
+        ? undefined
+        : requireBoolean(body, 'hasPractical'),
+    ceMax: optionalInt(body, 'ceMax', { min: 25, max: 50 }),
+    seeMax: optionalInt(body, 'seeMax', { min: 25, max: 50 }),
+    totalMarks: optionalInt(body, 'totalMarks', { min: 50, max: 100 }),
+    admissionBatch: optionalString(body, 'admissionBatch', { max: 16 }),
+    sourceDocument: optionalString(body, 'sourceDocument', { max: 120 }),
   };
+}
+
+const createSubject = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  const data = parseSubjectPayload(body);
   res.status(201).json({ subject: await adminService.createSubject(data, actorMeta(req)) });
 });
 
 const updateSubject = asyncHandler(async (req, res) => {
   const id = parseIdParam(req.params.id);
   const body = ensureObject(req.body);
-  const data = {
-    code: requireString(body, 'code', { min: 2, max: 24, upper: true }),
-    name: requireString(body, 'name', { min: 2, max: 120 }),
-    departmentId: requireInt(body, 'departmentId'),
-    programId: requireInt(body, 'programId'),
-    semester: requireInt(body, 'semester', { min: 1, max: 12 }),
-    credits: body.credits === undefined ? 4 : requireInt(body, 'credits', { min: 0, max: 12 }),
-    isElective: body.isElective === undefined ? false : requireBoolean(body, 'isElective'),
-  };
+  const data = parseSubjectPayload(body);
   res.json({ subject: await adminService.updateSubject(id, data, actorMeta(req)) });
 });
 
@@ -334,6 +356,8 @@ module.exports = {
   createAcademicYear,
   updateAcademicYear,
   deleteAcademicYear,
+  listAcademicTerms,
+  activateAcademicTerm,
   listPrograms,
   createProgram,
   updateProgram,

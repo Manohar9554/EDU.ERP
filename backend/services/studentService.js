@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
+const { normalizeBatch, sqlParamBatchMatches } = require('../utils/batchScope');
 
 const FAIL_GRADES = new Set(['F', 'FF', 'AB', 'ABSENT', 'I', 'W']);
 
@@ -53,6 +54,7 @@ async function fetchStudentProfile(userId) {
        sp.program_id,
        sp.division_id,
        sp.teaching_group_id,
+       sp.admission_batch,
        u.name,
        u.email,
        p.code AS program_code,
@@ -61,6 +63,7 @@ async function fetchStudentProfile(userId) {
        dep.code AS department_code,
        dep.name AS department_name,
        d.name AS division_name,
+       d.admission_batch AS division_admission_batch,
        tg.code AS teaching_group_code,
        ay.label AS academic_year_label,
        to_char(ay.starts_on, 'YYYY-MM-DD') AS academic_year_starts_on,
@@ -96,6 +99,7 @@ function serializeProfile(row) {
     semester: row.semester,
     totalSemesters: row.total_semesters,
     division: row.division_name || null,
+    admissionBatch: normalizeBatch(row.admission_batch),
     teachingGroup: row.teaching_group_code || null,
     academicYear: row.academic_year_label || null,
     academicYearStartsOn: row.academic_year_starts_on,
@@ -136,6 +140,7 @@ async function getProfile(userId) {
 
 async function getAttendance(userId) {
   const profile = await fetchStudentProfile(userId);
+  const studentBatch = normalizeBatch(profile.admission_batch);
 
   const recordsRes = await db.query(
     `SELECT
@@ -146,8 +151,9 @@ async function getAttendance(userId) {
      FROM attendance_records ar
      JOIN subjects sub ON sub.id = ar.subject_id
      WHERE ar.student_profile_id = $1
+       AND ${sqlParamBatchMatches(2, 'sub.admission_batch')}
      ORDER BY ar.attendance_date, sub.code`,
-    [profile.id]
+    [profile.id, studentBatch]
   );
 
   const term = await resolveTerm(profile);
@@ -325,6 +331,7 @@ async function getResults(userId, filters = {}) {
 
 async function getOverview(userId) {
   const profile = await fetchStudentProfile(userId);
+  const studentBatch = normalizeBatch(profile.admission_batch);
 
   const attendanceRes = await db.query(
     `SELECT
@@ -333,8 +340,10 @@ async function getOverview(userId) {
        (COUNT(DISTINCT ar.subject_id))::int AS courses
      FROM attendance_records ar
      JOIN subjects sub ON sub.id = ar.subject_id
-     WHERE ar.student_profile_id = $1 AND sub.semester = $2`,
-    [profile.id, profile.semester]
+     WHERE ar.student_profile_id = $1
+       AND sub.semester = $2
+       AND ${sqlParamBatchMatches(3, 'sub.admission_batch')}`,
+    [profile.id, profile.semester, studentBatch]
   );
 
   const attendance = attendanceRes.rows[0] || { total: 0, attended: 0, courses: 0 };
@@ -347,11 +356,14 @@ async function getOverview(userId) {
   const materialsRes = await db.query(
     `SELECT
        COUNT(*)::int AS total,
-       COUNT(*) FILTER (WHERE semester = $2)::int AS current_sem_count,
-       COUNT(*) FILTER (WHERE semester < $2)::int AS prev_sem_count
-     FROM study_materials
-     WHERE program_id = $1 AND semester <= $2`,
-    [profile.program_id, profile.semester]
+       COUNT(*) FILTER (WHERE sm.semester = $2)::int AS current_sem_count,
+       COUNT(*) FILTER (WHERE sm.semester < $2)::int AS prev_sem_count
+     FROM study_materials sm
+     JOIN subjects s ON s.id = sm.subject_id
+     WHERE sm.program_id = $1
+       AND sm.semester <= $2
+       AND ${sqlParamBatchMatches(3, 's.admission_batch')}`,
+    [profile.program_id, profile.semester, studentBatch]
   );
   const materialsCounts = materialsRes.rows[0] || { total: 0, current_sem_count: 0, prev_sem_count: 0 };
 

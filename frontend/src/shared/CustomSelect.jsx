@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import Icon from './icons';
 
 /**
@@ -153,26 +153,39 @@ export default function CustomSelect({
           {normalized.map((opt, idx) => {
             const isSelected = opt.value === value;
             const isHighlighted = idx === activeIdx;
+            const showGroup =
+              Boolean(opt.group) && (idx === 0 || normalized[idx - 1]?.group !== opt.group);
             return (
-              <li
-                key={String(opt.value)}
-                role="option"
-                aria-selected={isSelected}
-                onMouseEnter={() => setActiveIdx(idx)}
-                onClick={() => selectIndex(idx)}
-                className={`min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-[var(--radius-chip)] text-[14px] flex items-center justify-between gap-2 cursor-pointer ${
-                  isHighlighted
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'text-[var(--ink-primary)]'
-                } ${isSelected ? 'font-semibold' : 'font-normal'}`}
-              >
-                <span className="truncate">{opt.label}</span>
-                {isSelected && (
-                  <span className="text-[var(--accent)] shrink-0">
-                    <Icon name="check" size={14} />
-                  </span>
+              <Fragment key={String(opt.value)}>
+                {showGroup && (
+                  <li
+                    role="presentation"
+                    className={`px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] select-none ${
+                      idx === 0 ? 'pt-1.5' : 'pt-2.5 mt-1 border-t border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {opt.group}
+                  </li>
                 )}
-              </li>
+                <li
+                  role="option"
+                  aria-selected={isSelected}
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onClick={() => selectIndex(idx)}
+                  className={`min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-[var(--radius-chip)] text-[14px] flex items-center justify-between gap-2 cursor-pointer ${
+                    isHighlighted
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--ink-primary)]'
+                  } ${isSelected ? 'font-semibold' : 'font-normal'}`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {isSelected && (
+                    <span className="text-[var(--accent)] shrink-0">
+                      <Icon name="check" size={14} />
+                    </span>
+                  )}
+                </li>
+              </Fragment>
             );
           })}
         </ul>

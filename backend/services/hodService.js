@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { sqlBatchMatches } = require('../utils/batchScope');
 
 const DEFAULTER_THRESHOLD = 0.75;
 
@@ -100,8 +101,10 @@ async function getDashboard(userId) {
          COUNT(*)::int AS total
        FROM attendance_records ar
        JOIN student_profiles sp ON sp.id = ar.student_profile_id
+       JOIN subjects s ON s.id = ar.subject_id
        JOIN programs p ON p.id = sp.program_id
-       WHERE p.department_id = $1 AND ar.status IN ('P', 'A')`,
+       WHERE p.department_id = $1 AND ar.status IN ('P', 'A')
+         AND ${sqlBatchMatches('sp.admission_batch', 's.admission_batch')}`,
       [deptId]
     ),
     db.query(
@@ -110,9 +113,11 @@ async function getDashboard(userId) {
               COUNT(*)::int AS total
        FROM attendance_records ar
        JOIN student_profiles sp ON sp.id = ar.student_profile_id
+       JOIN subjects s ON s.id = ar.subject_id
        JOIN users u ON u.id = sp.user_id
        JOIN programs p ON p.id = sp.program_id
        WHERE p.department_id = $1 AND ar.status IN ('P', 'A')
+         AND ${sqlBatchMatches('sp.admission_batch', 's.admission_batch')}
        GROUP BY sp.id, u.name, sp.roll_number
        HAVING (COUNT(*) FILTER (WHERE ar.status = 'P'))::numeric / COUNT(*) < $2
        ORDER BY sp.roll_number`,

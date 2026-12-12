@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
+const { matchesBatch } = require('../utils/batchScope');
 const { resolveDepartmentId } = require('./hodFacultyService');
 const hodAssignmentService = require('./hodAssignmentService');
 
@@ -233,11 +234,11 @@ async function validateAndResolveSlotInput(client, departmentId, body) {
 
   const [subjRes, divRes, facRes] = await Promise.all([
     client.query(
-      'SELECT id, program_id, semester, department_id FROM subjects WHERE id = $1 AND department_id = $2',
+      'SELECT id, code, program_id, semester, department_id, admission_batch FROM subjects WHERE id = $1 AND department_id = $2',
       [subjectId, departmentId]
     ),
     client.query(
-      `SELECT d.id, d.program_id, d.semester, p.department_id
+      `SELECT d.id, d.program_id, d.semester, d.admission_batch, p.department_id
        FROM divisions d
        JOIN programs p ON p.id = d.program_id
        WHERE d.id = $1 AND p.department_id = $2`,
@@ -269,6 +270,13 @@ async function validateAndResolveSlotInput(client, departmentId, body) {
       400,
       'PROGRAM_MISMATCH',
       'Selected subject and division must belong to the same program and semester.'
+    );
+  }
+  if (!matchesBatch(div.admission_batch, subj.admission_batch)) {
+    throw new AppError(
+      400,
+      'PROGRAM_MISMATCH',
+      `Selected subject (${subj.admission_batch || 'unassigned'}) does not match division batch (${div.admission_batch}).`
     );
   }
 

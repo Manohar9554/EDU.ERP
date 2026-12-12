@@ -4,6 +4,8 @@ const hodAssignmentController = require('../controllers/hodAssignmentController'
 const hodAttendanceController = require('../controllers/hodAttendanceController');
 const hodFacultyController = require('../controllers/hodFacultyController');
 const hodTimetableController = require('../controllers/hodTimetableController');
+const materialsController = require('../controllers/materialsController');
+const { handleMaterialUpload } = require('../middleware/uploadMaterial');
 const { authenticate } = require('../middleware/authMiddleware');
 const { requirePermission, requireRole } = require('../middleware/roleMiddleware');
 
@@ -35,5 +37,11 @@ router.post('/timetable', requirePermission('timetable:create'), hodTimetableCon
 router.put('/timetable/:id', requirePermission('timetable:update'), hodTimetableController.updateSlot);
 router.delete('/timetable/:id', requirePermission('timetable:delete'), hodTimetableController.deleteSlot);
 router.post('/timetable/publish', requirePermission('timetable:publish'), hodTimetableController.publishTimetable);
+
+router.get('/materials', requirePermission('drive:read'), materialsController.listFacultyMaterials);
+router.post('/materials', requirePermission('drive:manage'), handleMaterialUpload('file'), materialsController.uploadFacultyMaterial);
+router.put('/materials/:id', requirePermission('drive:manage'), handleMaterialUpload('file'), materialsController.updateFacultyMaterial);
+router.delete('/materials/:id', requirePermission('drive:manage'), materialsController.deleteFacultyMaterial);
+router.get('/materials/:id/download', requirePermission('drive:read'), materialsController.downloadFacultyMaterial);
 
 module.exports = router;

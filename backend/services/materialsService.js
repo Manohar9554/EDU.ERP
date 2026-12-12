@@ -4,6 +4,7 @@ const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { MATERIALS_UPLOAD_DIR } = require('../middleware/uploadMaterial');
 const { recordAudit } = require('../utils/audit');
+const { matchesBatch, normalizeBatch, sqlParamBatchMatches } = require('../utils/batchScope');
 const { notifyMaterialUploaded } = require('./notificationService');
 
 const VALID_TYPES = new Set(['NOTES', 'LAB', 'SYLLABUS', 'PAPER', 'ASSIGNMENT', 'REFERENCE']);
@@ -55,20 +56,96 @@ function formatMaterialRow(row, currentSemester = null) {
   };
 }
 
-async function resolveFacultyDepartment(facultyUserId) {
+function normalizeActorOptions(ipOrOpts = null) {
+  if (ipOrOpts && typeof ipOrOpts === 'object') {
+    const actorRole = String(ipOrOpts.actorRole || 'FACULTY').toUpperCase();
+    return {
+      ipAddress: ipOrOpts.ipAddress || null,
+      actorRole,
+      isHod: actorRole === 'HOD',
+    };
+  }
+  return {
+    ipAddress: ipOrOpts || null,
+    actorRole: 'FACULTY',
+    isHod: false,
+  };
+}
+
+async function recordMaterialDeniedAudit({
+  actorUserId,
+  actorRole = 'FACULTY',
+  entityId = null,
+  details = {},
+  ipAddress = null,
+}) {
+  try {
+    await recordAudit(db, {
+      actorUserId,
+      actorRole,
+      action: 'MATERIAL_UPLOAD_DENIED',
+      entityType: 'study_material',
+      entityId,
+      details,
+      ipAddress,
+    });
+  } catch {
+    // Never mask the authorization error if denied-attempt logging fails transiently.
+  }
+}
+
+async function resolveDepartmentForActor(actorUserId, isHod = false) {
+  if (isHod) {
+    const hodRes = await db.query(
+      `SELECT id FROM departments WHERE hod_user_id = $1 ORDER BY id LIMIT 1`,
+      [actorUserId]
+    );
+    if (hodRes.rowCount > 0) return hodRes.rows[0].id;
+  }
+
   const res = await db.query(
     `SELECT department_id FROM faculty_profiles WHERE user_id = $1`,
-    [facultyUserId]
+    [actorUserId]
   );
   if (res.rowCount === 0) {
-    throw new AppError(403, 'FACULTY_PROFILE_MISSING', 'No faculty profile is linked to this account.');
+    throw new AppError(403, 'FACULTY_PROFILE_MISSING', 'No department profile is linked to this account.');
   }
   return res.rows[0].department_id;
 }
 
+/**
+ * Authorizes a faculty member against active class_allocations for the subject in
+ * the active academic year and active term.
+ */
+async function assertFacultyAssignedToSubject(facultyUserId, subjectId, client = db) {
+  const sid = Number(subjectId);
+  if (!Number.isInteger(sid) || sid <= 0) {
+    throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
+  }
+
+  const res = await client.query(
+    `SELECT ca.id
+     FROM class_allocations ca
+     JOIN academic_terms t ON t.id = ca.term_id
+     JOIN academic_years ay ON ay.id = COALESCE(ca.academic_year_id, t.academic_year_id)
+     WHERE ca.faculty_id = $1
+       AND ca.subject_id = $2
+       AND ay.is_active = TRUE
+       AND t.is_active = TRUE
+     LIMIT 1`,
+    [facultyUserId, sid]
+  );
+
+  if (res.rowCount === 0) {
+    throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
+  }
+  return res.rows[0];
+}
+
 async function resolveStudentProfile(studentUserId) {
   const res = await db.query(
-    `SELECT sp.id, sp.program_id, sp.semester, p.department_id, p.code AS program_code, p.name AS program_name
+    `SELECT sp.id, sp.program_id, sp.semester, sp.admission_batch,
+            p.department_id, p.code AS program_code, p.name AS program_name
      FROM student_profiles sp
      JOIN programs p ON p.id = sp.program_id
      WHERE sp.user_id = $1`,
@@ -112,10 +189,35 @@ function buildFilterClause(params, filters, baseClauses) {
   return where;
 }
 
-async function getFacultyMaterialsWorkspace(facultyUserId, filters = {}) {
-  const departmentId = await resolveFacultyDepartment(facultyUserId);
+async function getFacultyMaterialsWorkspace(actorUserId, filters = {}, ipOrOpts = null) {
+  const { isHod } = normalizeActorOptions(ipOrOpts);
+  const departmentId = await resolveDepartmentForActor(actorUserId, isHod);
   const params = [departmentId];
   const where = buildFilterClause(params, filters, ['sm.department_id = $1']);
+
+  const subjectsQuery = isHod
+    ? db.query(
+        `SELECT s.id, s.code, s.name, s.semester, s.program_id, s.admission_batch, p.code AS program_code
+         FROM subjects s
+         JOIN programs p ON p.id = s.program_id
+         WHERE s.department_id = $1
+         ORDER BY s.semester ASC, s.code ASC`,
+        [departmentId]
+      )
+    : db.query(
+        `SELECT DISTINCT s.id, s.code, s.name, s.semester, s.program_id, s.admission_batch, p.code AS program_code
+         FROM subjects s
+         JOIN programs p ON p.id = s.program_id
+         JOIN class_allocations ca ON ca.subject_id = s.id
+         JOIN academic_terms t ON t.id = ca.term_id
+         JOIN academic_years ay ON ay.id = COALESCE(ca.academic_year_id, t.academic_year_id)
+         WHERE s.department_id = $1
+           AND ca.faculty_id = $2
+           AND ay.is_active = TRUE
+           AND t.is_active = TRUE
+         ORDER BY s.semester ASC, s.code ASC`,
+        [departmentId, actorUserId]
+      );
 
   const [materialsRes, yearsRes, subjectsRes, foldersRes] = await Promise.all([
     db.query(
@@ -136,23 +238,14 @@ async function getFacultyMaterialsWorkspace(facultyUserId, filters = {}) {
     db.query(
       `SELECT id, label, is_active FROM academic_years ORDER BY starts_on DESC NULLS LAST, id DESC`
     ),
-    db.query(
-      `SELECT s.id, s.code, s.name, s.semester, s.program_id, p.code AS program_code,
-              EXISTS (
-                SELECT 1 FROM class_allocations ca
-                WHERE ca.subject_id = s.id AND ca.faculty_id = $2
-              ) AS is_assigned
-       FROM subjects s
-       JOIN programs p ON p.id = s.program_id
-       WHERE s.department_id = $1
-       ORDER BY is_assigned DESC, s.semester ASC, s.code ASC`,
-      [departmentId, facultyUserId]
-    ),
+    subjectsQuery,
     db.query(
       `SELECT DISTINCT unit_folder FROM study_materials WHERE department_id = $1 ORDER BY unit_folder ASC`,
       [departmentId]
     ),
   ]);
+
+  const assignedSubjectIds = new Set(subjectsRes.rows.map((s) => Number(s.id)));
 
   return {
     meta: {
@@ -168,23 +261,27 @@ async function getFacultyMaterialsWorkspace(facultyUserId, filters = {}) {
         semester: Number(s.semester),
         programId: s.program_id,
         programCode: s.program_code,
-        isAssigned: Boolean(s.is_assigned),
+        admissionBatch: s.admission_batch || null,
       })),
       folders: foldersRes.rows.map((f) => f.unit_folder),
     },
     materials: materialsRes.rows.map((row) => ({
       ...formatMaterialRow(row),
-      canEdit: Number(row.uploaded_by) === Number(facultyUserId),
+      canEdit:
+        isHod ||
+        (Number(row.uploaded_by) === Number(actorUserId) &&
+          assignedSubjectIds.has(Number(row.subject_id))),
     })),
   };
 }
 
-async function createMaterial(facultyUserId, body, file, ipAddress = null) {
+async function createMaterial(actorUserId, body, file, ipOrOpts = null) {
   if (!file) {
     throw new AppError(400, 'FILE_REQUIRED', 'Please choose a study material file to upload.');
   }
 
-  const departmentId = await resolveFacultyDepartment(facultyUserId);
+  const { ipAddress, actorRole, isHod } = normalizeActorOptions(ipOrOpts);
+  const departmentId = await resolveDepartmentForActor(actorUserId, isHod);
   const subjectId = Number(body.subjectId);
   const academicYearId = body.academicYearId ? Number(body.academicYearId) : null;
   const title = String(body.title || '').trim().slice(0, 180);
@@ -207,11 +304,18 @@ async function createMaterial(facultyUserId, body, file, ipAddress = null) {
 
   try {
     const createdId = await db.withTransaction(async (client) => {
+      if (!isHod) {
+        await assertFacultyAssignedToSubject(actorUserId, subjectId, client);
+      }
+
       const subjRes = await client.query(
         `SELECT id, program_id, semester, department_id FROM subjects WHERE id = $1 AND department_id = $2`,
         [subjectId, departmentId]
       );
       if (subjRes.rowCount === 0) {
+        if (!isHod) {
+          throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
+        }
         throw new AppError(404, 'SUBJECT_NOT_FOUND', 'Subject not found in your department.');
       }
       const subj = subjRes.rows[0];
@@ -237,13 +341,13 @@ async function createMaterial(facultyUserId, body, file, ipAddress = null) {
           file.filename,
           file.mimetype || 'application/octet-stream',
           Number(file.size || 0),
-          facultyUserId,
+          actorUserId,
         ]
       );
 
       const materialId = insRes.rows[0].id;
       await notifyMaterialUploaded(client, {
-        actorUserId: facultyUserId,
+        actorUserId,
         departmentId,
         programId: subj.program_id,
         semester: subj.semester,
@@ -255,8 +359,8 @@ async function createMaterial(facultyUserId, body, file, ipAddress = null) {
         fileName: displayFile,
       });
       await recordAudit(client, {
-        actorUserId: facultyUserId,
-        actorRole: 'FACULTY',
+        actorUserId,
+        actorRole,
         action: 'MATERIAL_UPLOADED',
         entityType: 'study_material',
         entityId: materialId,
@@ -280,13 +384,33 @@ async function createMaterial(facultyUserId, body, file, ipAddress = null) {
     return { material: { ...formatMaterialRow(rowRes.rows[0]), canEdit: true } };
   } catch (err) {
     safeDeleteStoredFile(file.filename);
+    if (err instanceof AppError && err.status === 403) {
+      await recordMaterialDeniedAudit({
+        actorUserId,
+        actorRole,
+        entityId: null,
+        details: {
+          operation: 'CREATE',
+          departmentId,
+          subjectId,
+          unitFolder,
+          title,
+          reason: err.code,
+          message: err.message,
+        },
+        ipAddress,
+      });
+    }
     throw err;
   }
 }
 
-async function updateMaterial(facultyUserId, materialId, body, newFile = null, ipAddress = null) {
-  const departmentId = await resolveFacultyDepartment(facultyUserId);
+async function updateMaterial(actorUserId, materialId, body, newFile = null, ipOrOpts = null) {
+  const { ipAddress, actorRole, isHod } = normalizeActorOptions(ipOrOpts);
+  const departmentId = await resolveDepartmentForActor(actorUserId, isHod);
   let oldStoredToDelete = null;
+  let existingSubjectId = null;
+  let targetSubjectId = body.subjectId ? Number(body.subjectId) : null;
 
   try {
     await db.withTransaction(async (client) => {
@@ -298,11 +422,20 @@ async function updateMaterial(facultyUserId, materialId, body, newFile = null, i
         throw new AppError(404, 'MATERIAL_NOT_FOUND', 'Study material not found.');
       }
       const existing = existingRes.rows[0];
-      if (Number(existing.uploaded_by) !== Number(facultyUserId)) {
-        throw new AppError(403, 'FORBIDDEN', 'You can only update study materials that you uploaded.');
+      existingSubjectId = existing.subject_id;
+      const subjectId = body.subjectId ? Number(body.subjectId) : existing.subject_id;
+      targetSubjectId = subjectId;
+
+      if (!isHod) {
+        if (Number(existing.uploaded_by) !== Number(actorUserId)) {
+          throw new AppError(403, 'FORBIDDEN', 'You can only update study materials that you uploaded.');
+        }
+        await assertFacultyAssignedToSubject(actorUserId, existing.subject_id, client);
+        if (subjectId !== Number(existing.subject_id)) {
+          await assertFacultyAssignedToSubject(actorUserId, subjectId, client);
+        }
       }
 
-      const subjectId = body.subjectId ? Number(body.subjectId) : existing.subject_id;
       const academicYearId =
         body.academicYearId !== undefined
           ? body.academicYearId
@@ -330,6 +463,9 @@ async function updateMaterial(facultyUserId, materialId, body, newFile = null, i
         [subjectId, departmentId]
       );
       if (subjRes.rowCount === 0) {
+        if (!isHod) {
+          throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
+        }
         throw new AppError(404, 'SUBJECT_NOT_FOUND', 'Subject not found in your department.');
       }
       const subj = subjRes.rows[0];
@@ -377,8 +513,8 @@ async function updateMaterial(facultyUserId, materialId, body, newFile = null, i
       );
 
       await recordAudit(client, {
-        actorUserId: facultyUserId,
-        actorRole: 'FACULTY',
+        actorUserId,
+        actorRole,
         action: 'MATERIAL_UPDATED',
         entityType: 'study_material',
         entityId: materialId,
@@ -405,48 +541,93 @@ async function updateMaterial(facultyUserId, materialId, body, newFile = null, i
     return { material: { ...formatMaterialRow(rowRes.rows[0]), canEdit: true } };
   } catch (err) {
     if (newFile) safeDeleteStoredFile(newFile.filename);
+    if (err instanceof AppError && err.status === 403) {
+      await recordMaterialDeniedAudit({
+        actorUserId,
+        actorRole,
+        entityId: materialId,
+        details: {
+          operation: 'UPDATE',
+          departmentId,
+          materialId,
+          existingSubjectId,
+          targetSubjectId,
+          reason: err.code,
+          message: err.message,
+        },
+        ipAddress,
+      });
+    }
     throw err;
   }
 }
 
-async function deleteMaterial(facultyUserId, materialId, ipAddress = null) {
-  const departmentId = await resolveFacultyDepartment(facultyUserId);
+async function deleteMaterial(actorUserId, materialId, ipOrOpts = null) {
+  const { ipAddress, actorRole, isHod } = normalizeActorOptions(ipOrOpts);
+  const departmentId = await resolveDepartmentForActor(actorUserId, isHod);
   let deletedStoredName = null;
+  let existingSubjectId = null;
 
-  await db.withTransaction(async (client) => {
-    const existingRes = await client.query(
-      `SELECT id, uploaded_by, title, stored_name FROM study_materials WHERE id = $1 AND department_id = $2 FOR UPDATE`,
-      [materialId, departmentId]
-    );
-    if (existingRes.rowCount === 0) {
-      throw new AppError(404, 'MATERIAL_NOT_FOUND', 'Study material not found.');
-    }
-    const existing = existingRes.rows[0];
-    if (Number(existing.uploaded_by) !== Number(facultyUserId)) {
-      throw new AppError(403, 'FORBIDDEN', 'You can only delete study materials that you uploaded.');
-    }
-    deletedStoredName = existing.stored_name;
+  try {
+    await db.withTransaction(async (client) => {
+      const existingRes = await client.query(
+        `SELECT id, uploaded_by, subject_id, title, stored_name FROM study_materials WHERE id = $1 AND department_id = $2 FOR UPDATE`,
+        [materialId, departmentId]
+      );
+      if (existingRes.rowCount === 0) {
+        throw new AppError(404, 'MATERIAL_NOT_FOUND', 'Study material not found.');
+      }
+      const existing = existingRes.rows[0];
+      existingSubjectId = existing.subject_id;
 
-    await client.query(`DELETE FROM study_materials WHERE id = $1`, [materialId]);
-    await recordAudit(client, {
-      actorUserId: facultyUserId,
-      actorRole: 'FACULTY',
-      action: 'MATERIAL_DELETED',
-      entityType: 'study_material',
-      entityId: materialId,
-      details: { departmentId, title: existing.title },
-      ipAddress,
+      if (!isHod) {
+        if (Number(existing.uploaded_by) !== Number(actorUserId)) {
+          throw new AppError(403, 'FORBIDDEN', 'You can only delete study materials that you uploaded.');
+        }
+        await assertFacultyAssignedToSubject(actorUserId, existing.subject_id, client);
+      }
+      deletedStoredName = existing.stored_name;
+
+      await client.query(`DELETE FROM study_materials WHERE id = $1`, [materialId]);
+      await recordAudit(client, {
+        actorUserId,
+        actorRole,
+        action: 'MATERIAL_DELETED',
+        entityType: 'study_material',
+        entityId: materialId,
+        details: { departmentId, subjectId: existing.subject_id, title: existing.title },
+        ipAddress,
+      });
     });
-  });
 
-  if (deletedStoredName) {
-    safeDeleteStoredFile(deletedStoredName);
+    if (deletedStoredName) {
+      safeDeleteStoredFile(deletedStoredName);
+    }
+    return { deletedId: materialId };
+  } catch (err) {
+    if (err instanceof AppError && err.status === 403) {
+      await recordMaterialDeniedAudit({
+        actorUserId,
+        actorRole,
+        entityId: materialId,
+        details: {
+          operation: 'DELETE',
+          departmentId,
+          materialId,
+          subjectId: existingSubjectId,
+          reason: err.code,
+          message: err.message,
+        },
+        ipAddress,
+      });
+    }
+    throw err;
   }
-  return { deletedId: materialId };
 }
 
-async function getFacultyDownloadTarget(facultyUserId, materialId) {
-  const departmentId = await resolveFacultyDepartment(facultyUserId);
+async function getFacultyDownloadTarget(actorUserId, materialId, ipOrOpts = null) {
+  const { isHod } = normalizeActorOptions(ipOrOpts);
+  const departmentId = await resolveDepartmentForActor(actorUserId, isHod);
   const res = await db.query(
     `SELECT id, file_name, stored_name, mime_type FROM study_materials WHERE id = $1 AND department_id = $2`,
     [materialId, departmentId]
@@ -464,8 +645,13 @@ async function getFacultyDownloadTarget(facultyUserId, materialId) {
 
 async function getStudentMaterialsWorkspace(studentUserId, filters = {}) {
   const profile = await resolveStudentProfile(studentUserId);
-  const params = [profile.program_id, profile.semester];
-  const baseClauses = ['sm.program_id = $1', 'sm.semester <= $2'];
+  const studentBatch = normalizeBatch(profile.admission_batch);
+  const params = [profile.program_id, profile.semester, studentBatch];
+  const baseClauses = [
+    'sm.program_id = $1',
+    'sm.semester <= $2',
+    sqlParamBatchMatches(3, 's.admission_batch'),
+  ];
 
   if (filters.scope === 'current') {
     baseClauses.push('sm.semester = $2');
@@ -494,33 +680,36 @@ async function getStudentMaterialsWorkspace(studentUserId, filters = {}) {
     db.query(
       `SELECT DISTINCT ay.id, ay.label, ay.starts_on
        FROM study_materials sm
+       JOIN subjects s ON s.id = sm.subject_id
        JOIN academic_years ay ON ay.id = sm.academic_year_id
-       WHERE sm.program_id = $1 AND sm.semester <= $2
+       WHERE sm.program_id = $1 AND sm.semester <= $2 AND ${sqlParamBatchMatches(3, 's.admission_batch')}
        ORDER BY ay.starts_on DESC NULLS LAST, ay.id DESC`,
-      [profile.program_id, profile.semester]
+      [profile.program_id, profile.semester, studentBatch]
     ),
     db.query(
-      `SELECT id, code, name, semester
-       FROM subjects
-       WHERE program_id = $1 AND semester <= $2
-       ORDER BY semester DESC, code ASC`,
-      [profile.program_id, profile.semester]
+      `SELECT id, code, name, semester, admission_batch
+       FROM subjects s
+       WHERE s.program_id = $1 AND s.semester <= $2 AND ${sqlParamBatchMatches(3, 's.admission_batch')}
+       ORDER BY s.semester DESC, s.code ASC`,
+      [profile.program_id, profile.semester, studentBatch]
     ),
     db.query(
-      `SELECT DISTINCT unit_folder
-       FROM study_materials
-       WHERE program_id = $1 AND semester <= $2
-       ORDER BY unit_folder ASC`,
-      [profile.program_id, profile.semester]
+      `SELECT DISTINCT sm.unit_folder
+       FROM study_materials sm
+       JOIN subjects s ON s.id = sm.subject_id
+       WHERE sm.program_id = $1 AND sm.semester <= $2 AND ${sqlParamBatchMatches(3, 's.admission_batch')}
+       ORDER BY sm.unit_folder ASC`,
+      [profile.program_id, profile.semester, studentBatch]
     ),
     db.query(
       `SELECT
          COUNT(*)::int AS total,
-         COUNT(*) FILTER (WHERE semester = $2)::int AS current_sem_count,
-         COUNT(*) FILTER (WHERE semester < $2)::int AS prev_sem_count
-       FROM study_materials
-       WHERE program_id = $1 AND semester <= $2`,
-      [profile.program_id, profile.semester]
+         COUNT(*) FILTER (WHERE sm.semester = $2)::int AS current_sem_count,
+         COUNT(*) FILTER (WHERE sm.semester < $2)::int AS prev_sem_count
+       FROM study_materials sm
+       JOIN subjects s ON s.id = sm.subject_id
+       WHERE sm.program_id = $1 AND sm.semester <= $2 AND ${sqlParamBatchMatches(3, 's.admission_batch')}`,
+      [profile.program_id, profile.semester, studentBatch]
     ),
   ]);
 
@@ -532,6 +721,7 @@ async function getStudentMaterialsWorkspace(studentUserId, filters = {}) {
       programCode: profile.program_code,
       programName: profile.program_name,
       currentSemester: Number(profile.semester),
+      admissionBatch: studentBatch,
     },
     counts: {
       total: Number(counts.total || 0),
@@ -556,15 +746,22 @@ async function getStudentMaterialsWorkspace(studentUserId, filters = {}) {
 async function getStudentDownloadTarget(studentUserId, materialId) {
   const profile = await resolveStudentProfile(studentUserId);
   const res = await db.query(
-    `SELECT id, program_id, semester, file_name, stored_name, mime_type
-     FROM study_materials WHERE id = $1`,
+    `SELECT sm.id, sm.program_id, sm.semester, sm.file_name, sm.stored_name, sm.mime_type,
+            s.admission_batch AS subject_admission_batch
+     FROM study_materials sm
+     JOIN subjects s ON s.id = sm.subject_id
+     WHERE sm.id = $1`,
     [materialId]
   );
   if (res.rowCount === 0) {
     throw new AppError(404, 'MATERIAL_NOT_FOUND', 'Study material not found.');
   }
   const row = res.rows[0];
-  if (Number(row.program_id) !== Number(profile.program_id) || Number(row.semester) > Number(profile.semester)) {
+  if (
+    Number(row.program_id) !== Number(profile.program_id) ||
+    Number(row.semester) > Number(profile.semester) ||
+    !matchesBatch(profile.admission_batch, row.subject_admission_batch)
+  ) {
     throw new AppError(403, 'FORBIDDEN', 'You only have access to materials for your program up to your current semester.');
   }
   const filePath = path.resolve(MATERIALS_UPLOAD_DIR, path.basename(row.stored_name));
@@ -579,6 +776,7 @@ module.exports = {
   sanitizeUnitFolder,
   sanitizeDisplayFileName,
   formatMaterialRow,
+  assertFacultyAssignedToSubject,
   getFacultyMaterialsWorkspace,
   createMaterial,
   updateMaterial,
