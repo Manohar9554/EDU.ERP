@@ -1,32 +1,31 @@
 # EDU.ERP
 
-College ERP academic portal: a React single-page application backed by a PostgreSQL + Express REST API with role-based access control (RBAC), Super Admin provisioning, Head of Department (HOD) workspace, Faculty classroom/lab execution, and Student academic portals.
+College ERP academic portal built with React 19, Vite, Express, and PostgreSQL. Features role-based access control (RBAC), Super Admin provisioning, Head of Department (HOD) workspace, Faculty classroom/lab execution (QR + GPS attendance, Internal Scores, Study Materials), and a Student Portal (Attendance + QR check-in, Exam Results + PDF marksheets, Materials + backlog revision, and Notifications).
 
 ## Workspaces
 
 | Workspace | Stack | Status |
 | --- | --- | --- |
-| `frontend/` | React 19, Vite 8, Tailwind CSS v4, React Router 7, Recharts, jsPDF | Working SPA |
-| `backend/` | Node.js, Express 4, PostgreSQL (`pg`), JWT, bcryptjs, Multer, RBAC | Working REST API |
+| `frontend/` | React 19, Vite 8, Tailwind CSS v4, React Router 7, Recharts, jsPDF, `qrcode`, `jsqr` | Working SPA |
+| `backend/` | Node.js, Express 4, PostgreSQL (`pg`), JWT, `bcryptjs`, Multer, RBAC | Working REST API |
 
 ## Feature Status
 
-| Area | Status |
-| --- | --- |
-| Public Landing Page (`/`) & Login (`/login`) | Done — editorial landing page with live workspace preview, role entry flow, and back navigation |
-| Authentication (JWT access token + rotating HttpOnly refresh cookie) | Done |
-| RBAC: 5 roles, granular permission flags, admin matrix editor | Done |
-| Admin Console (`/admin/*`): overview, academics, users, allocations, audit trail | Done |
-| HOD Workspace (`/hod/*`): dashboard KPIs, faculty accounts, class assignments, timetable with clash checks & publish workflow, department attendance monitoring & geofence | Done |
-| Faculty Portal (`/faculty/*`): period-by-period QR (rotating token + GPS geofence, no IP restriction) & manual attendance, Internal Scores (Theory/Practical rules, CSV import/export, `Save Draft` / `Save & Notify` / `Submit`), Study Materials (`multer` upload, unit folders, update/delete) | Done |
-| Student Portal (`/portal`, `/student/*`): Hub, Attendance & QR Check-In, Exam Results & PDF Marksheet, Study Materials (current + previous semesters for backlog revision), Notification Center (Marks single-subject popup, Absent/`< 75%` attendance alerts, Materials redirect) | Done |
-| Principal Portal | Placeholder (`/portal`, permissions defined in RBAC matrix) |
+| Area | Status | Details |
+| --- | --- | --- |
+| Public Landing (`/`) & Sign In (`/login`) | Done | Editorial landing page, role preview switcher, back navigation, and login via institutional email **or** student enrollment number |
+| Authentication & Security | Done | In-memory JWT access tokens, rotating `HttpOnly` refresh cookies, per-IP & per-account rate limiting, security headers, transactional `audit_logs` |
+| RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN`, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Admin RBAC matrix editor, academics, users, allocations, audit logs |
+| HOD Workspace (`/hod/*`) | Done | Department KPIs, faculty accounts & workload limits, cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence |
+| Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans), Manual roll call, Internal Scores (`Theory`/`Practical` slab math, CSV import/export, `Save Draft` / `Save & Notify` / `Submit`), Study Materials (`multer` upload, unit folders, edit/delete) |
+| Student Portal (`/portal`, `/student/*`) | Done | Hub snapshot cards, Attendance (Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (SGPA/CGPA, comparison, PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect) |
+| Principal Portal | Placeholder | Defined in RBAC matrix (`analytics:principal:read`, `approval:hod_requests`); renders `/portal` summary |
 
 ## Tech Stack
 
-- **Frontend:** React 19, Vite 8, Tailwind CSS v4, React Router 7, Recharts, jsPDF, `qrcode`
-- **Backend:** Express 4, PostgreSQL (via `pg`), `bcryptjs`, `jsonwebtoken`, `multer`
-- **Security:** in-memory access tokens, HttpOnly refresh cookies with rotation, permission middleware, audit logs inside transactions, login rate limiting
+- **Frontend:** React 19, Vite 8 (`@vitejs/plugin-react`, `@tailwindcss/vite`, `@vitejs/plugin-basic-ssl`), React Router 7, Recharts, jsPDF + `jspdf-autotable`, `qrcode`, `jsqr`
+- **Backend:** Express 4, PostgreSQL (`pg`), `bcryptjs`, `jsonwebtoken`, `multer`, `cookie-parser`, `cors`, `dotenv`
+- **Brand & Design System:** Custom architectural `BrandLogo` SVG mark + `favicon.svg`, `Plus Jakarta Sans` + `JetBrains Mono`, shared light/dark theme tokens, accessible shared `PortalShell`, `PageHeader`, `CustomSelect`, `SegmentedControl`, and `ConfirmDialog` components
 
 ## Repository Structure
 
@@ -34,46 +33,49 @@ College ERP academic portal: a React single-page application backed by a Postgre
 EDU.ERP/
 ├── frontend/
 │   ├── .env.example                     # VITE_API_URL template
-│   ├── index.html
-│   ├── vite.config.js
+│   ├── index.html                       # Document metadata & color-scheme bootstrap
+│   ├── public/favicon.svg               # SVG app icon matching BrandLogo
+│   ├── vite.config.js                   # Dev (5173), HTTPS dev (5174), Preview (5175), /api proxy
 │   └── src/
 │       ├── main.jsx                     # BrowserRouter + AuthProvider
 │       ├── App.jsx                      # Public + protected role-based route tree
+│       ├── App.css & index.css          # Shared design tokens, light/dark themes, shell layout
 │       ├── components/                  # ProtectedRoute
-│       ├── context/                     # AuthContext + role helpers
-│       ├── data/                        # Student profile display fallback
+│       ├── context/                     # AuthContext + role routing helpers
+│       ├── data/                        # Display fallback profile
 │       ├── lib/
-│       │   ├── api.js                   # Fetch wrapper, token refresh, session expiry
-│       │   ├── hodApi.js                # HOD workspace API client
+│       │   ├── api.js                   # Fetch wrapper, auto same-origin LAN/HTTPS resolution, refresh
+│       │   ├── hodApi.js                # HOD API client
 │       │   ├── facultyApi.js            # Faculty attendance, scores, materials API client
-│       │   └── studentApi.js            # Student overview, attendance, results, materials, notifications
+│       │   └── studentApi.js            # Student overview, attendance, QR scan, results, materials, notifications
 │       ├── models/
-│       │   ├── Attendance/              # Attendance dashboard + QR Check-In modal
-│       │   ├── ExamResult/              # Exam results dashboard + PDF marksheet
-│       │   ├── Materials/               # Student study materials + backlog revision browser
-│       │   └── Notifications/           # Slide-over Notification Drawer + single-subject popup
+│       │   ├── Attendance/              # AttendanceDashboard, AttendanceModule, QrCheckInModal
+│       │   ├── ExamResult/              # ResultModule + Recharts progression + PDF marksheet
+│       │   ├── Materials/               # MaterialsModule (current & previous semester revision)
+│       │   └── Notifications/           # NotificationCenter drawer & single-subject popup
 │       ├── pages/
-│       │   ├── LandingPage.jsx          # Public marketing & portal preview page
-│       │   ├── LoginPage.jsx            # Theme-matched login screen
-│       │   ├── RolePortalLanding.jsx    # Fallback role overview (Principal)
+│       │   ├── LandingPage.jsx          # Public showcase & role preview page
+│       │   ├── LoginPage.jsx            # Email or enrollment number sign-in
+│       │   ├── RolePortalLanding.jsx    # Fallback portal view
 │       │   ├── HomeHub.jsx              # Student hub snapshot cards
 │       │   ├── admin/                   # Admin overview, academics, users/RBAC, allocations
 │       │   ├── hod/                     # HOD dashboard, faculty, assignments, timetable, attendance
 │       │   ├── faculty/                 # Faculty QR/manual attendance, scores, materials
-│       │   └── student/                 # Student 248px sidebar + bottom bar shell
-│       ├── shared/                      # Icons, theme, CustomSelect, SegmentedControl, live QR card
-│       └── modules/registry.js          # Student model registry
+│       │   └── student/                 # Student portal shell & sidebar/bottom nav
+│       ├── shared/                      # BrandLogo, PortalShell, PageHeader, CustomSelect, SegmentedControl,
+│       │                                # ConfirmDialog, LiveAttendanceSessionCard, icons, theme, useDialogA11y
+│       └── modules/registry.js          # Student module registry
 ├── backend/
-│   ├── config/                          # DB pool + runtime env validation
+│   ├── config/                          # PostgreSQL Pool + startup env validation
 │   ├── controllers/                     # Auth, Admin, HOD, Faculty, Student, Materials, Notifications
 │   ├── db/
 │   │   ├── migrations/                  # 001–010 SQL migrations
-│   │   └── seeds/                       # Roles, permissions, demo academic structure & users
-│   ├── middleware/                      # Auth, RBAC, uploadMaterial, errors, rate limit, headers
+│   │   └── seeds/                       # Roles, permissions, baseline academic structure & users
+│   ├── middleware/                      # Auth, RBAC, uploadMaterial, rateLimit, securityHeaders, errorHandler
 │   ├── routes/                          # auth, admin, hod, faculty, student
-│   ├── services/                        # Business logic + GPS/QR + notifications + audit trail
-│   ├── tests/                           # Node test runner unit tests (34 tests across 8 suites)
-│   ├── uploads/                         # Uploaded study materials (stored outside git)
+│   ├── services/                        # Business logic, timezone-safe attendance, QR/GPS, notifications, audit
+│   ├── tests/                           # 8 test suites (35 unit tests via Node test runner)
+│   ├── uploads/                         # Uploaded study materials (git-ignored)
 │   ├── .env.example
 │   └── server.js
 ├── .gitignore
@@ -84,7 +86,7 @@ EDU.ERP/
 
 ### 1. Backend
 
-Prerequisites: Node.js 18+ and PostgreSQL 15+ running natively. This project is configured for native PostgreSQL on port `5434`; Docker is optional.
+Prerequisites: **Node.js 18+** and **PostgreSQL 15+** running natively (configured for port `5434`; Docker is optional).
 
 ```bash
 cd backend
@@ -98,74 +100,73 @@ npm run seed
 npm run dev               # uses PORT from .env (5000 in .env.example)
 ```
 
-If `psql` is not on `PATH`, use your PostgreSQL install's `bin` directory (for example `C:\Program Files\PostgreSQL\19\bin\psql.exe`). The API has no hardcoded port, database, or password fallbacks.
+If `psql` is not on `PATH`, call your PostgreSQL `bin\psql.exe` directly (for example `C:\Program Files\PostgreSQL\19\bin\psql.exe`). The backend refuses weak/placeholder JWT secrets in production and validates required env keys on startup.
 
 Health check: `GET http://localhost:5000/api/health`
-
-The API validates required environment variables on startup. In production it refuses weak or placeholder JWT secrets.
 
 ### 2. Frontend
 
 ```bash
 cd frontend
-cp .env.example .env      # required; set VITE_API_URL to the backend URL
+cp .env.example .env      # set VITE_API_URL=http://localhost:5000
 npm install
 npm run dev               # http://localhost:5173
 ```
 
-The backend `CLIENT_URL` must match the frontend origin for credentialed CORS requests.
+### Live Mobile QR & GPS Testing (HTTPS + `/api` Proxy)
+
+Mobile browsers (Android Chrome & iOS Safari) require a secure `https://` context for **Camera (`getUserMedia`)** and **GPS (`navigator.geolocation`)**:
+
+- `frontend/vite.config.js` proxies `/api` to `http://127.0.0.1:5000` and supports `VITE_HTTPS=true` (via `@vitejs/plugin-basic-ssl` on port `5174`) as well as production bundle preview (`npm run preview` on port `5175`) behind an HTTPS tunnel (`localhost.run`, `cloudflared`, etc.).
+- `frontend/src/lib/api.js` automatically uses same-origin `/api` requests when opened over `https:` or a LAN/tunnel hostname so cookies and API calls stay on a single origin.
 
 ## Default Seed Accounts
+
+Students can sign in with **either** their email or enrollment number (for example `25032211001`). Faculty, HOD, and Admin sign in with their email:
 
 | Role | Name | Email | Password (`backend/.env` example) |
 | --- | --- | --- | --- |
 | Super Admin | System Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` (`Admin@123`) |
 | HOD | Savan K Patel (`SKP`) | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` (`Hod@1234`) |
 | Faculty | Neha B Patel (`NBP`) | `nbp@mpics.edu.in` | `SEED_FACULTY_PASSWORD` (`Faculty@123`) |
-| Student | Student Name (`25032211001`) | `student@mpics.edu.in` | `SEED_STUDENT_PASSWORD` (`Student@123`) |
+| Student | Student Name (`25032211001`) | `student@mpics.edu.in` *(or `25032211001`)* | `SEED_STUDENT_PASSWORD` (`Student@123`) |
 
-Re-running `npm run seed` restores these demo passwords and the baseline RBAC matrix. The seed reads all passwords and the database connection from `.env` with no hardcoded password fallbacks, and refuses to run when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
+Re-running `npm run seed` restores these baseline credentials and the full RBAC matrix, and refuses to run under `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
 
 ## Scripts
 
 ### Frontend (`frontend/`)
-
-- `npm run dev` — start the Vite dev server
-- `npm run build` — production build in `dist/`
-- `npm run preview` — preview the production build
-- `npm run lint` — run ESLint
+- `npm run dev` — start Vite dev server (`http://localhost:5173`, or `https://localhost:5174` when `VITE_HTTPS=true`)
+- `npm run build` — build production bundle into `dist/`
+- `npm run preview` — preview `dist/` cleanly (`port: 5175` with `/api` proxy)
+- `npm run lint` — run ESLint (`eslint .`)
 
 ### Backend (`backend/`)
-
-- `npm run dev` — start with nodemon on the port from `backend/.env`
-- `npm start` — start the API
+- `npm run dev` — start with `nodemon` on `PORT`
+- `npm start` — start Express API server
 - `npm run migrate` — apply SQL migrations (`001`–`010`)
-- `npm run seed` — seed roles, permissions, and demo data
-- `npm test` — run all 34 unit tests across 8 suites with the Node test runner
+- `npm run seed` — seed roles, permissions, department/academic data, timetable, scores, attendance, results
+- `npm test` — run all 35 unit tests across 8 suites via `node --test`
 
-## Security Model
+## Security & Attendance Integrity
 
-- **Access token:** short-lived JWT (default 15 min), kept in memory only — never `localStorage`.
-- **Refresh token:** `HttpOnly` cookie scoped to `/api/auth`, rotated on every refresh and revoked on logout.
-- **RBAC:** every protected route enforces both role membership (`requireRole`) and explicit permission flags (`requirePermission`). `SUPER_ADMIN` cannot mark attendance or modify marks.
-- **Audit trail:** every create/update/delete, score notification, material upload, attendance session action, and auth event writes to `audit_logs` inside the database transaction.
-- **QR Attendance checks:** uses rotating HMAC tokens and Haversine GPS latitude/longitude geofencing (no IP restriction, works over mobile data).
-- **Rate limiting & headers:** login rate-limiting per IP/account plus security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS in production).
-- **Session expiry:** if token refresh fails with `401`/`403`, the frontend clears auth state and redirects to `/login`.
+- **Auth & Tokens:** Short-lived in-memory JWT access tokens; rotating `HttpOnly` refresh cookies scoped to `/api/auth`.
+- **RBAC:** Every route enforces `requireRole` + `requirePermission`; `SUPER_ADMIN` cannot mark attendance or modify student grades.
+- **Anti-Proxy QR Attendance:** Rotating short-window HMAC tokens (`EDUQR1.<sessionId>.<bucket>.<sig>`), Haversine GPS geofencing (no IP restriction so mobile data works), one-device-per-session hashing (`device_hash`), and **server + UI locking** so QR-verified `Present` records cannot be altered manually afterward.
+- **Timezone Safety:** Session and attendance dates use `formatLocalDate()` rather than UTC `.toISOString().slice(0, 10)` so `DATE` columns stay aligned with local calendar days across positive UTC offsets.
+- **Audit Trail:** Every auth action, CRUD operation, notification trigger, material upload, and attendance action logs inside `audit_logs` within the database transaction.
 
-Never commit `backend/.env` or `frontend/.env`. Both are git-ignored; use `.env.example`.
+Never commit `backend/.env` or `frontend/.env`.
 
 ## Adding a Frontend Student Model
 
 1. Create `frontend/src/models/<ModelName>/`.
 2. Register it in `frontend/src/modules/registry.js` with `status: 'ready'` and a lazy-loaded component.
-3. `StudentPortalShell` and `HomeHub` render the model automatically.
+3. `StudentPortalShell` and `HomeHub` render it automatically.
 
 ## Production Checklist
 
-- Set `NODE_ENV=production`, strong `JWT_SECRET` / `JWT_REFRESH_SECRET`, and the production `DATABASE_URL`.
-- Put the API behind HTTPS so `Secure` refresh cookies work.
-- Set `TRUST_PROXY` to the number of reverse proxies so rate limiting sees client IPs.
-- Configure the web server to rewrite SPA routes to `frontend/dist/index.html`.
-- Back up `backend/uploads/` alongside PostgreSQL so uploaded study materials persist across deploys.
+- Set `NODE_ENV=production`, strong `JWT_SECRET` / `JWT_REFRESH_SECRET` (32+ chars), and production `DATABASE_URL`.
+- Serve behind HTTPS (`Secure` refresh cookies enabled automatically in production) and configure `TRUST_PROXY` for accurate rate-limit IPs.
+- Rewrite SPA routes to `frontend/dist/index.html` and persist `backend/uploads/` alongside PostgreSQL.
 - Run `npm run migrate` and `npm test` in CI before deploying.
