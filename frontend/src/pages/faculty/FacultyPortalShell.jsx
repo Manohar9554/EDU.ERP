@@ -1,13 +1,10 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
-import BrandLogo from '../../shared/BrandLogo';
 import ErrorBoundary from '../../shared/ErrorBoundary';
-import Icon from '../../shared/icons';
-import { useColorScheme } from '../../shared/theme';
+import PortalShell from '../../shared/PortalShell';
 
 export default function FacultyPortalShell() {
-  const { user, logout, hasPermission } = useAuth();
-  const { resolved: theme, toggle: toggleTheme } = useColorScheme();
+  const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -15,12 +12,14 @@ export default function FacultyPortalShell() {
     {
       path: '/faculty/attendance',
       label: 'Attendance & QR',
+      mobileLabel: 'Attendance',
       icon: 'qr',
       visible: hasPermission('attendance:mark'),
     },
     {
       path: '/faculty/scores',
       label: 'Internal Scores',
+      mobileLabel: 'Scores',
       icon: 'trophy',
       visible: hasPermission('scores:manage'),
     },
@@ -34,12 +33,15 @@ export default function FacultyPortalShell() {
 
   const isRouteActive = (path) => location.pathname.startsWith(path);
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true, state: null });
-  };
+  const shellItems = navItems.map((item) => ({
+    key: item.path,
+    label: item.label,
+    mobileLabel: item.mobileLabel,
+    icon: item.icon,
+    active: isRouteActive(item.path),
+    onClick: () => navigate(item.path),
+  }));
 
-  const nextThemeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
   const initials = (user?.name || 'FAC')
     .split(/\s+/)
     .slice(0, 2)
@@ -47,155 +49,21 @@ export default function FacultyPortalShell() {
     .join('');
 
   return (
-    <div className="erp-shell" data-theme={theme}>
-      <a href="#main-content" className="skip-link visually-hidden">
-        Skip to main content
-      </a>
-
-      <header className="erp-mobile-bar">
-        <button
-          type="button"
-          onClick={() => navigate('/faculty/attendance')}
-          className="erp-mobile-brand"
-          aria-label="Go to Faculty Portal"
-        >
-          <BrandLogo />
-          <span className="flex items-baseline gap-2 min-w-0">
-            <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
-              EDU.ERP
-            </span>
-            <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
-              Faculty Portal
-            </span>
-          </span>
-        </button>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-pressed={theme === 'dark'}
-            aria-label={nextThemeLabel}
-            className="erp-mobile-theme"
-          >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-          </button>
-          <button type="button" onClick={handleLogout} aria-label="Sign out" className="erp-mobile-theme">
-            <Icon name="logOut" size={16} />
-          </button>
-        </div>
-      </header>
-
-      <div className="erp-layout">
-        <aside className="erp-sidebar-desktop" aria-label="Faculty sidebar">
-          <div className="erp-sidebar__inner">
-            <div className="erp-sidebar__brand">
-              <button
-                type="button"
-                onClick={() => navigate('/faculty/attendance')}
-                className="flex items-center gap-3 border-0 bg-transparent p-0 text-left cursor-pointer min-h-[40px]"
-              >
-                <BrandLogo />
-                <span className="grid">
-                  <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
-                    EDU.ERP
-                  </span>
-                  <span className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
-                    Faculty Portal
-                  </span>
-                </span>
-              </button>
-            </div>
-
-            <nav className="erp-sidebar__nav" aria-label="Faculty modules">
-              <div className="erp-sidebar__group">
-                <p className="erp-sidebar__label">Teaching</p>
-                <ul className="erp-sidebar__list">
-                  {navItems.map((item) => {
-                    const active = isRouteActive(item.path);
-                    return (
-                      <li key={item.path}>
-                        <button
-                          type="button"
-                          onClick={() => navigate(item.path)}
-                          aria-current={active ? 'page' : undefined}
-                          className={`erp-side-item ${active ? 'is-active' : ''}`}
-                        >
-                          <span className="erp-side-item__icon">
-                            <Icon name={item.icon} size={18} />
-                          </span>
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </nav>
-
-            <div className="erp-sidebar__footer">
-              <div className="erp-side-profile">
-                <span className="erp-side-avatar" aria-hidden="true">
-                  {initials || 'FA'}
-                </span>
-                <div className="grid min-w-0">
-                  <span className="text-[13px] font-medium leading-[18px] text-[var(--ink-primary)] truncate">
-                    {user?.name || 'Faculty'}
-                  </span>
-                  <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
-                    Academic Year 2026–27
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-pressed={theme === 'dark'}
-                aria-label={nextThemeLabel}
-                className="erp-side-theme"
-              >
-                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-                <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-              </button>
-
-              <button type="button" onClick={handleLogout} className="erp-side-theme">
-                <Icon name="logOut" size={16} />
-                <span>Sign out</span>
-              </button>
-            </div>
-          </div>
-        </aside>
-
-        <main id="main-content" className="erp-workspace" tabIndex={-1}>
-          <ErrorBoundary key={location.pathname} onBack={() => navigate('/faculty/attendance')}>
-            <Outlet />
-          </ErrorBoundary>
-        </main>
-      </div>
-
-      <nav className="erp-bottom-nav" aria-label="Faculty mobile navigation">
-        <ul className="erp-bottom-nav__list">
-          {navItems.map((item) => {
-            const active = isRouteActive(item.path);
-            return (
-              <li key={item.path}>
-                <button
-                  type="button"
-                  onClick={() => navigate(item.path)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`erp-bottom-tab ${active ? 'is-active' : ''}`}
-                >
-                  <span className="erp-bottom-tab__icon">
-                    <Icon name={item.icon} size={18} />
-                  </span>
-                  <span className="erp-bottom-tab__label">{item.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-    </div>
+    <PortalShell
+      brandSub="Faculty Portal"
+      homePath="/faculty/attendance"
+      mobileHomeLabel="Go to Faculty Portal"
+      sidebarAriaLabel="Faculty sidebar"
+      bottomAriaLabel="Faculty mobile navigation"
+      sidebarGroups={[{ label: 'Teaching', items: shellItems }]}
+      bottomItems={shellItems}
+      footerName={user?.name || 'Faculty'}
+      footerMeta="Academic Year 2026–27"
+      initials={initials || 'FA'}
+    >
+      <ErrorBoundary key={location.pathname} onBack={() => navigate('/faculty/attendance')}>
+        <Outlet />
+      </ErrorBoundary>
+    </PortalShell>
   );
 }

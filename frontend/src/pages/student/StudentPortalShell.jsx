@@ -5,11 +5,10 @@ import { STUDENT_PROFILE } from '../../data/studentProfile';
 import { MODELS, getModelById } from '../../modules/registry';
 import { loadStudentProfile } from '../../lib/studentApi';
 import HomeHub from '../HomeHub';
-import BrandLogo from '../../shared/BrandLogo';
 import ErrorBoundary from '../../shared/ErrorBoundary';
 import Icon from '../../shared/icons';
 import ModulePlaceholder from '../../shared/ModulePlaceholder';
-import { useColorScheme } from '../../shared/theme';
+import PortalShell from '../../shared/PortalShell';
 import NotificationCenter from '../../models/Notifications/NotificationCenter';
 import '../../App.css';
 
@@ -39,14 +38,8 @@ export default function StudentPortalShell() {
   const [profile, setProfile] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const { user, logout } = useAuth();
-  const { resolved: theme, toggle: toggleTheme } = useColorScheme();
+  const { user } = useAuth();
   const navigate = useNavigate();
-
-  const handleLogout = useCallback(async () => {
-    await logout();
-    navigate('/login', { replace: true, state: null });
-  }, [logout, navigate]);
 
   const activeModel = activeId ? getModelById(activeId) : null;
   const displayName = user?.name || profile?.name || STUDENT_PROFILE.name;
@@ -57,7 +50,7 @@ export default function StudentPortalShell() {
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || '')
+    .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
   useEffect(() => {
@@ -92,16 +85,19 @@ export default function StudentPortalShell() {
     document.title = activeModel ? `${activeModel.title} · EDU.ERP` : 'EDU.ERP — Student Portal';
   }, [activeModel]);
 
-  const openModel = useCallback((id) => {
-    setActiveId(id);
-    if (window.location.pathname !== '/student') {
-      navigate(`/student#model=${id}`);
-      return;
-    }
-    if (window.location.hash !== `#model=${id}`) {
-      window.location.hash = `model=${id}`;
-    }
-  }, [navigate]);
+  const openModel = useCallback(
+    (id) => {
+      setActiveId(id);
+      if (window.location.pathname !== '/student') {
+        navigate(`/student#model=${id}`);
+        return;
+      }
+      if (window.location.hash !== `#model=${id}`) {
+        window.location.hash = `model=${id}`;
+      }
+    },
+    [navigate]
+  );
 
   const goHome = useCallback(() => {
     setActiveId(null);
@@ -111,34 +107,57 @@ export default function StudentPortalShell() {
   }, [navigate]);
 
   const ActiveComponent = activeModel?.component || null;
-  const nextThemeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+
+  const workspaceItems = [
+    {
+      key: 'hub',
+      label: 'Hub',
+      icon: 'grid',
+      active: !activeModel,
+      onClick: goHome,
+    },
+    {
+      key: 'notifications',
+      label: 'Notifications',
+      icon: 'bell',
+      active: false,
+      badge: unreadCount > 0 ? unreadCount : null,
+      onClick: () => setNotifOpen(true),
+    },
+  ];
+
+  const moduleItems = MODELS.map((mod) => ({
+    key: mod.id,
+    label: mod.title,
+    mobileLabel: mod.mobileTitle,
+    icon: mod.icon,
+    active: activeModel?.id === mod.id,
+    onClick: () => openModel(mod.id),
+  }));
 
   return (
-    <div className="erp-shell" data-theme={theme}>
-      <a href="#main-content" className="skip-link visually-hidden">
-        Skip to main content
-      </a>
-
-      {/* Mobile Top Bar (< 960px, 56px) */}
-      <header className="erp-mobile-bar">
-        <button
-          type="button"
-          onClick={goHome}
-          className="erp-mobile-brand"
-          aria-label="Go to Student Workspace Hub"
-        >
-          <BrandLogo />
-          <span className="flex items-baseline gap-2 min-w-0">
-            <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
-              EDU.ERP
-            </span>
-            <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
-              {programLabel}
-            </span>
-          </span>
-        </button>
-
-        <div className="flex items-center gap-2">
+    <>
+      <PortalShell
+        brandSub={programLabel}
+        homePath="/student"
+        mobileHomeLabel="Go to Student Workspace Hub"
+        sidebarAriaLabel="Sidebar"
+        bottomAriaLabel="Portal navigation"
+        sidebarGroups={[
+          { label: 'Workspace', items: workspaceItems },
+          { label: 'Modules', items: moduleItems },
+        ]}
+        bottomItems={[
+          {
+            key: 'hub',
+            label: 'Hub',
+            icon: 'grid',
+            active: !activeModel,
+            onClick: goHome,
+          },
+          ...moduleItems,
+        ]}
+        mobileActions={
           <div className="ntf-mobile-wrap">
             <button
               type="button"
@@ -150,192 +169,25 @@ export default function StudentPortalShell() {
             </button>
             {unreadCount > 0 && <span className="ntf-mobile-dot" aria-hidden="true" />}
           </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-pressed={theme === 'dark'}
-            aria-label={nextThemeLabel}
-            className="erp-mobile-theme"
-          >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            className="erp-mobile-theme"
-          >
-            <Icon name="logOut" size={16} />
-          </button>
-        </div>
-      </header>
-
-      <div className="erp-layout">
-        {/* Desktop Persistent Sidebar (248px at >= 960px) */}
-        <aside className="erp-sidebar-desktop" aria-label="Sidebar">
-          <div className="erp-sidebar__inner">
-            <div className="erp-sidebar__brand">
-              <button
-                type="button"
-                onClick={goHome}
-                className="flex items-center gap-3 border-0 bg-transparent p-0 text-left cursor-pointer min-h-[40px]"
-              >
-                <BrandLogo />
-                <span className="grid">
-                  <span className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] leading-[20px]">
-                    EDU.ERP
-                  </span>
-                  <span className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
-                    {programLabel}
-                  </span>
-                </span>
-              </button>
-            </div>
-
-            <nav className="erp-sidebar__nav" aria-label="Portal modules">
-              <div className="erp-sidebar__group">
-                <p className="erp-sidebar__label">Workspace</p>
-                <button
-                  type="button"
-                  onClick={goHome}
-                  aria-current={!activeModel ? 'page' : undefined}
-                  className={`erp-side-item ${!activeModel ? 'is-active' : ''}`}
-                >
-                  <span className="erp-side-item__icon">
-                    <Icon name="grid" size={18} />
-                  </span>
-                  <span>Hub</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen(true)}
-                  className="erp-side-item"
-                >
-                  <span className="erp-side-item__icon">
-                    <Icon name="bell" size={18} />
-                  </span>
-                  <span>Notifications</span>
-                  {unreadCount > 0 && <span className="ntf-nav-badge">{unreadCount}</span>}
-                </button>
-              </div>
-
-              <div className="erp-sidebar__group">
-                <p className="erp-sidebar__label">Modules</p>
-                <ul className="erp-sidebar__list">
-                  {MODELS.map((mod) => {
-                    const isCurrent = activeModel?.id === mod.id;
-                    return (
-                      <li key={mod.id}>
-                        <button
-                          type="button"
-                          onClick={() => openModel(mod.id)}
-                          aria-current={isCurrent ? 'page' : undefined}
-                          className={`erp-side-item ${isCurrent ? 'is-active' : ''}`}
-                        >
-                          <span className="erp-side-item__icon">
-                            <Icon name={mod.icon} size={18} />
-                          </span>
-                          <span className="truncate">{mod.title}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </nav>
-
-            <div className="erp-sidebar__footer">
-              <div className="erp-side-profile">
-                <span className="erp-side-avatar" aria-hidden="true">
-                  {initials || STUDENT_PROFILE.initials}
-                </span>
-                <div className="grid min-w-0">
-                  <span className="text-[13px] font-medium leading-[18px] text-[var(--ink-primary)] truncate">
-                    {displayName}
-                  </span>
-                  <span className="text-[12px] leading-[16px] text-[var(--ink-muted)] truncate">
-                    {academicYearLabel}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-pressed={theme === 'dark'}
-                aria-label={nextThemeLabel}
-                className="erp-side-theme"
-              >
-                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-                <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="erp-side-theme"
-              >
-                <Icon name="logOut" size={16} />
-                <span>Sign out</span>
-              </button>
-            </div>
-          </div>
-        </aside>
-
-        <main id="main-content" className="erp-workspace" tabIndex={-1}>
-          {!activeModel ? (
-            <HomeHub onOpenModel={openModel} />
-          ) : (
-            <ErrorBoundary key={activeModel.id} onBack={goHome}>
-              <Suspense fallback={<ModelFallback />}>
-                {ActiveComponent ? (
-                  <ActiveComponent theme={theme} />
-                ) : (
-                  <ModulePlaceholder module={activeModel} onBack={goHome} />
-                )}
-              </Suspense>
-            </ErrorBoundary>
-          )}
-        </main>
-      </div>
-
-      {/* Mobile Bottom Tab Bar (< 960px, 64px + safe-area) */}
-      <nav className="erp-bottom-nav" aria-label="Portal navigation">
-        <ul className="erp-bottom-nav__list">
-          <li>
-            <button
-              type="button"
-              onClick={goHome}
-              aria-current={!activeModel ? 'page' : undefined}
-              className={`erp-bottom-tab ${!activeModel ? 'is-active' : ''}`}
-            >
-              <span className="erp-bottom-tab__icon">
-                <Icon name="grid" size={18} />
-              </span>
-              <span className="erp-bottom-tab__label">Hub</span>
-            </button>
-          </li>
-
-          {MODELS.map((mod) => {
-            const isCurrent = activeModel?.id === mod.id;
-            return (
-              <li key={mod.id}>
-                <button
-                  type="button"
-                  onClick={() => openModel(mod.id)}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  className={`erp-bottom-tab ${isCurrent ? 'is-active' : ''}`}
-                >
-                  <span className="erp-bottom-tab__icon">
-                    <Icon name={mod.icon} size={18} />
-                  </span>
-                  <span className="erp-bottom-tab__label">{mod.title}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+        }
+        footerName={displayName}
+        footerMeta={academicYearLabel}
+        initials={initials || STUDENT_PROFILE.initials}
+      >
+        {!activeModel ? (
+          <HomeHub onOpenModel={openModel} />
+        ) : (
+          <ErrorBoundary key={activeModel.id} onBack={goHome}>
+            <Suspense fallback={<ModelFallback />}>
+              {ActiveComponent ? (
+                <ActiveComponent />
+              ) : (
+                <ModulePlaceholder module={activeModel} onBack={goHome} />
+              )}
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      </PortalShell>
 
       <NotificationCenter
         open={notifOpen}
@@ -343,6 +195,6 @@ export default function StudentPortalShell() {
         onOpenModel={openModel}
         onUnreadChange={setUnreadCount}
       />
-    </div>
+    </>
   );
 }

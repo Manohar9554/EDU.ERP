@@ -29,6 +29,7 @@ export const MODELS = [
   {
     id: 'exam-results',
     title: 'Exam Results',
+    mobileTitle: 'Results',
     category: 'Academics',
     description:
       'Semester SGPA, overall CGPA, subject-wise grades, and downloadable PDF marksheets.',
@@ -48,6 +49,7 @@ export const MODELS = [
   {
     id: 'materials',
     title: 'Study Materials',
+    mobileTitle: 'Materials',
     category: 'Academics',
     description:
       'Lecture notes, lab manuals, and question papers for your current and previous semesters.',
