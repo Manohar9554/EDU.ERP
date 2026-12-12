@@ -23,7 +23,7 @@ export default function PortalShell({
   initials,
   children,
 }) {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const { resolved: theme, toggle: toggleTheme } = useColorScheme();
   const navigate = useNavigate();
 
@@ -36,7 +36,7 @@ export default function PortalShell({
   const nextThemeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
   return (
-    <div className="erp-shell" data-theme={theme}>
+    <div className="erp-shell" data-theme={theme} data-role={user?.role || undefined}>
       <a href="#main-content" className="skip-link visually-hidden">
         Skip to main content
       </a>

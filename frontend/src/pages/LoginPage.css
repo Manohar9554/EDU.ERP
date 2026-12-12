@@ -124,8 +124,6 @@
 
 .login-story {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -135,37 +133,8 @@
   border: 1px solid var(--invert-border);
   border-radius: var(--radius-sheet);
   background-color: var(--invert-bg);
-  background-image:
-    radial-gradient(
-      680px 320px at 88% -16%,
-      color-mix(in srgb, var(--invert-accent) 22%, transparent),
-      transparent 62%
-    ),
-    radial-gradient(
-      520px 300px at -6% 112%,
-      color-mix(in srgb, var(--invert-accent) 12%, transparent),
-      transparent 58%
-    ),
-    linear-gradient(148deg, var(--invert-bg-mid) 0%, var(--invert-bg) 58%, var(--invert-bg-deep) 100%);
   color: var(--invert-ink);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--invert-ink) 8%, transparent),
-    var(--shadow-e2);
-}
-
-.login-story::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: linear-gradient(
-    color-mix(in srgb, var(--invert-ink) 4%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 100% 34px;
-  mask-image: linear-gradient(180deg, transparent, black 22%, black 78%, transparent);
-  opacity: 0.55;
+  box-shadow: var(--shadow-e2);
 }
 
 .login-story__top {

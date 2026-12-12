@@ -443,12 +443,12 @@
 }
 
 .erp-bottom-tab.is-active {
-  color: var(--accent);
+  color: var(--role-accent, var(--accent));
 }
 
 .erp-bottom-tab.is-active .erp-bottom-tab__icon {
-  background-color: var(--accent-soft);
-  color: var(--accent);
+  background-color: var(--role-accent-soft, var(--accent-soft));
+  color: var(--role-accent, var(--accent));
 }
 
 .erp-bottom-tab.is-active .erp-bottom-tab__label {
@@ -480,11 +480,6 @@
   flex-direction: column;
   padding: var(--space-5) var(--space-3) var(--space-4);
   background-color: var(--bg-sidebar);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--bg-sidebar) 82%, var(--bg-surface)),
-    var(--bg-sidebar) 42%
-  );
 }
 
 .erp-sidebar__brand {
@@ -629,11 +624,11 @@
   bottom: 11px;
   width: 3px;
   border-radius: var(--radius-pill);
-  background-color: var(--accent);
+  background-color: var(--role-accent, var(--accent));
 }
 
 .erp-side-item.is-active .erp-side-item__icon {
-  color: var(--accent);
+  color: var(--role-accent, var(--accent));
 }
 
 .erp-sidebar__footer {
