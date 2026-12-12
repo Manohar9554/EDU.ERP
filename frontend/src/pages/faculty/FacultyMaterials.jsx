@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   deleteFacultyMaterial,
   downloadFacultyMaterial,
@@ -6,8 +6,11 @@ import {
   updateFacultyMaterial,
   uploadFacultyMaterial,
 } from '../../lib/facultyApi';
+import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
+import PageHeader from '../../shared/PageHeader';
+import useDialogA11y from '../../shared/useDialogA11y';
 import '../hod/hod.css';
 
 const TYPE_OPTIONS = [
@@ -38,6 +41,7 @@ export default function FacultyMaterials() {
   const [subjFilter, setSubjFilter] = useState('');
   const [folderFilter, setFolderFilter] = useState('');
   const [query, setQuery] = useState('');
+  const searchId = useId();
 
   // Upload / Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -47,6 +51,17 @@ export default function FacultyMaterials() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
+  const uploadRef = useRef(null);
+  const uploadCloseRef = useRef(null);
+
+  useDialogA11y({
+    open: modalOpen,
+    onClose: () => {
+      if (!saving) setModalOpen(false);
+    },
+    containerRef: uploadRef,
+    initialFocusRef: uploadCloseRef,
+  });
 
   const [form, setForm] = useState({
     academicYearId: '',
@@ -256,18 +271,17 @@ export default function FacultyMaterials() {
 
   return (
     <div className="erp-page hod-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Study Materials</h1>
-          <p className="erp-page-meta">
-            Upload, organize by Academic Year, Semester, Subject, and unit folder
-          </p>
-        </div>
-        <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
-          <Icon name="upload" size={16} />
-          <span>Upload Material</span>
-        </button>
-      </header>
+      <PageHeader
+        eyebrow="Faculty workspace"
+        title="Study Materials"
+        description="Upload, organize by Academic Year, Semester, Subject, and unit folder"
+        actions={
+          <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
+            <Icon name="upload" size={16} />
+            <span>Upload Material</span>
+          </button>
+        }
+      />
 
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
@@ -282,11 +296,15 @@ export default function FacultyMaterials() {
       <section className="erp-card hod-section">
         <div className="hod-tt-filters">
           <div className="hod-search-wrap">
+            <label htmlFor={searchId} className="visually-hidden">
+              Search study materials
+            </label>
             <Icon name="search" size={16} className="hod-search-icon" />
             <input
+              id={searchId}
               type="search"
               className="hod-search-input"
-              placeholder="Search title, unit, or file..."
+              placeholder="Search title, unit, or file…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -392,13 +410,27 @@ export default function FacultyMaterials() {
 
       {/* Upload / Edit Material Modal */}
       {modalOpen && (
-        <div className="hod-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mat-modal-title">
-          <div className="hod-modal">
+        <div
+          className="hod-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mat-modal-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !saving) setModalOpen(false);
+          }}
+        >
+          <div className="hod-modal" ref={uploadRef} tabIndex={-1}>
             <div className="hod-modal__head">
               <h2 className="erp-card-title" id="mat-modal-title">
                 {editingItem ? 'Edit Study Material' : 'Upload Study Material'}
               </h2>
-              <button type="button" className="hod-icon-btn" onClick={() => setModalOpen(false)} aria-label="Close">
+              <button
+                ref={uploadCloseRef}
+                type="button"
+                className="hod-icon-btn"
+                onClick={() => setModalOpen(false)}
+                aria-label="Close"
+              >
                 <Icon name="close" size={16} />
               </button>
             </div>
@@ -510,32 +542,21 @@ export default function FacultyMaterials() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deleteTarget && (
-        <div className="hod-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mat-del-title">
-          <div className="hod-modal">
-            <div className="hod-modal__head">
-              <h2 className="erp-card-title" id="mat-del-title">
-                Delete study material?
-              </h2>
-              <button type="button" className="hod-icon-btn" onClick={() => setDeleteTarget(null)} aria-label="Close">
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-            <p className="hod-subtext">
-              Permanently remove <strong>{deleteTarget.title}</strong> ({deleteTarget.fileName}) from {deleteTarget.subjectCode}?
-            </p>
-            <div className="hod-form-actions">
-              <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setDeleteTarget(null)}>
-                Cancel
-              </button>
-              <button type="button" className="hod-btn hod-btn--danger" disabled={deleting} onClick={handleDelete}>
-                {deleting ? 'Deleting…' : 'Delete Material'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete study material?"
+        description={
+          deleteTarget
+            ? `Permanently remove "${deleteTarget.title}" (${deleteTarget.fileName}) from ${deleteTarget.subjectCode}? Students will lose access immediately.`
+            : ''
+        }
+        confirmLabel="Delete Material"
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

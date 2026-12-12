@@ -125,8 +125,8 @@
 
 /* Faculty accounts */
 .hod-btn {
-  height: 40px;
-  min-height: 40px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 var(--space-4);
   display: inline-flex;
   align-items: center;
@@ -137,12 +137,12 @@
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
+  transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
 .hod-row-actions {
@@ -174,14 +174,16 @@
 }
 
 .hod-btn--sm {
-  min-height: 36px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 var(--space-3);
-  font-size: 12px;
+  font-size: var(--text-label);
 }
 
 .hod-icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   border: 1px solid var(--border-subtle);
@@ -189,6 +191,16 @@
   background-color: var(--bg-surface);
   color: var(--ink-secondary);
   cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.hod-icon-btn:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
 }
 
 .hod-toolbar {
@@ -208,7 +220,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
@@ -332,7 +344,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: var(--overlay);
 }
 
 .hod-modal-backdrop {
@@ -343,6 +355,7 @@
 
 .hod-modal {
   width: min(760px, 100%);
+  min-width: 0;
   max-height: 90vh;
   overflow-y: auto;
   display: grid;
@@ -352,6 +365,14 @@
   border-radius: var(--radius-card);
   background-color: var(--bg-surface);
   box-shadow: var(--shadow-e3);
+}
+
+.hod-modal > *,
+.hod-form,
+.hod-form > *,
+.hod-grid-2 > *,
+.hod-grid-3 > * {
+  min-width: 0;
 }
 
 .hod-form {
@@ -373,14 +394,21 @@
 
 .hod-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  font-size: 12px;
+  min-width: 0;
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   font-weight: 500;
   color: var(--ink-secondary);
 }
 
+.hod-field > * {
+  min-width: 0;
+}
+
 .hod-field input {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
@@ -396,7 +424,8 @@
   border-radius: var(--radius-control);
   background-color: var(--bad-bg);
   color: var(--bad-fg);
-  font-size: 13px;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
 }
 
 .hod-form-actions {
@@ -668,16 +697,20 @@
 }
 
 .hod-mark-btn {
-  min-width: 34px;
-  height: 32px;
-  padding: 0 8px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-chip);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
   color: var(--ink-secondary);
-  font-size: 12px;
+  font-size: var(--text-label);
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .hod-mark-btn.is-P {
@@ -830,13 +863,13 @@
 .hod-grid-2 {
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
 }
 
 .hod-grid-3 {
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
 }
 
 /* ── Shared HOD primitives — premium pass ──────────────────────────────── */
@@ -874,17 +907,25 @@
 .hod-input,
 .hod-field input {
   width: 100%;
-  min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
   transition:
-    border-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.hod-field input[type='file'] {
+  overflow: hidden;
+  padding-block: var(--space-2);
+  font-size: var(--text-label);
 }
 
 .hod-input:hover,
@@ -892,25 +933,25 @@
   border-color: var(--border-strong);
 }
 
-.hod-input:focus,
-.hod-field input:focus {
-  outline: 0;
+.hod-input:focus-visible,
+.hod-field input:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .hod-btn {
-  height: 38px;
-  min-height: 38px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-e1);
   transition:
-    transform 160ms var(--ease-out),
-    background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
-    color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .hod-btn:hover:not(:disabled) {
@@ -947,13 +988,13 @@
 }
 
 .hod-icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-control);
   transition:
-    background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
-    color 160ms var(--ease-out);
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .hod-icon-btn:hover {

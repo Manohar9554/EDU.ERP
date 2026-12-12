@@ -8,8 +8,9 @@ import {
 } from '../../lib/facultyApi';
 import CustomSelect from '../../shared/CustomSelect';
 import LiveAttendanceSessionCard from '../../shared/LiveAttendanceSessionCard';
-import SegmentedControl from '../../shared/SegmentedControl';
 import Icon from '../../shared/icons';
+import PageHeader from '../../shared/PageHeader';
+import SegmentedControl from '../../shared/SegmentedControl';
 import '../hod/hod.css';
 
 const MODE_OPTIONS = [
@@ -314,14 +315,11 @@ export default function FacultyAttendance() {
 
   return (
     <div className="erp-page hod-page">
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">Period Attendance &amp; QR</h1>
-          <p className="erp-page-meta">
-            Take period-by-period QR (GPS latitude/longitude, no IP restriction) or manual roll call
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Faculty workspace"
+        title="Period Attendance & QR"
+        description="Take period-by-period QR (GPS latitude/longitude, no IP restriction) or manual roll call"
+      />
 
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">

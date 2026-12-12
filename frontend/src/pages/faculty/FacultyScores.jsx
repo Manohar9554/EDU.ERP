@@ -7,8 +7,9 @@ import {
   saveFacultyScoreDraft,
   submitFacultyScoreSheet,
 } from '../../lib/facultyApi';
-import SegmentedControl from '../../shared/SegmentedControl';
 import Icon from '../../shared/icons';
+import PageHeader from '../../shared/PageHeader';
+import SegmentedControl from '../../shared/SegmentedControl';
 import '../hod/hod.css';
 import './faculty.css';
 
@@ -421,14 +422,11 @@ export default function FacultyScores() {
 
     return (
       <div className="erp-page hod-page">
-        <header className="erp-page-header">
-          <div className="erp-page-header__title-group">
-            <h1 className="erp-page-title">Internal Scores</h1>
-            <p className="erp-page-meta">
-              Only subjects assigned to you are shown. Select a subject to enter internal marks.
-            </p>
-          </div>
-        </header>
+        <PageHeader
+          eyebrow="Faculty workspace"
+          title="Internal Scores"
+          description="Only subjects assigned to you are shown. Select a subject to enter internal marks."
+        />
 
         {listState.subjects.length === 0 ? (
           <section className="erp-card hod-state">
@@ -516,22 +514,25 @@ export default function FacultyScores() {
         <span>All subjects</span>
       </button>
 
-      <header className="erp-page-header">
-        <div className="erp-page-header__title-group">
-          <h1 className="erp-page-title">{subject.name}</h1>
-          <p className="erp-page-meta">
+      <PageHeader
+        eyebrow="Faculty workspace"
+        title={subject.name}
+        description={
+          <>
             <span className="hod-mono">{subject.code}</span> · {subject.programCode} Sem {subject.semester} · Div{' '}
             {subject.divisionName}
             {subject.teachingGroupCode ? ` (${subject.teachingGroupCode})` : ''} ·{' '}
             {subjectType === 'theory' ? 'Theory' : 'Practical'} · {students.length} student
             {students.length === 1 ? '' : 's'}
-          </p>
-        </div>
-        <span className={`hod-status ${isLocked ? 'is-safe' : 'is-warn'}`}>
-          {isLocked ? 'Submitted' : 'Draft'}
-          {subject.editCount > 0 ? ` · edited ×${subject.editCount}` : ''}
-        </span>
-      </header>
+          </>
+        }
+        actions={
+          <span className={`hod-status ${isLocked ? 'is-safe' : 'is-warn'}`}>
+            {isLocked ? 'Submitted' : 'Draft'}
+            {subject.editCount > 0 ? ` · edited ×${subject.editCount}` : ''}
+          </span>
+        }
+      />
 
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">

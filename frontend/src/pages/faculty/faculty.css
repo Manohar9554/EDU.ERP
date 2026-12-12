@@ -15,7 +15,10 @@
   box-shadow: var(--shadow-e1);
   text-align: left;
   cursor: pointer;
-  transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
 }
 
 .fac-sub-card:hover {
@@ -33,7 +36,8 @@
 
 .fac-sub-code {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   font-weight: 700;
   color: var(--accent);
   letter-spacing: 0.04em;
@@ -41,14 +45,15 @@
 
 .fac-sub-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-section);
   font-weight: 600;
-  line-height: 22px;
+  line-height: var(--text-section-line);
   color: var(--ink-primary);
 }
 
 .fac-sub-meta {
-  font-size: 13px;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
   color: var(--ink-muted);
 }
 
@@ -59,20 +64,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   color: var(--ink-secondary);
 }
 
 .fac-back-link {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 0;
+  padding: 0 var(--space-1);
   border: 0;
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
   cursor: pointer;
   justify-self: start;
@@ -90,6 +97,39 @@
   gap: var(--space-3);
 }
 
+.hod-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.hod-search-icon {
+  position: absolute;
+  left: var(--space-3);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.hod-search-input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--space-3) 0 calc(var(--space-8) + var(--space-1));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: var(--text-body);
+}
+
+.hod-search-input:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
 .fac-config-group {
   display: flex;
   flex-wrap: wrap;
@@ -103,7 +143,8 @@
   border-radius: var(--radius-control);
   background-color: var(--bg-subtle);
   border: 1px solid var(--border-subtle);
-  font-size: 13px;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
   color: var(--ink-secondary);
 }
 
@@ -134,14 +175,17 @@
 }
 
 .fac-stat-cell span {
-  font-size: 12px;
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   color: var(--ink-muted);
 }
 
 .fac-stat-cell strong {
-  font-size: 22px;
+  font-size: var(--text-page);
   font-weight: 600;
-  line-height: 28px;
+  line-height: var(--text-page-line);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-primary);
 }
 
@@ -158,7 +202,8 @@
 }
 
 .fac-score-scroll {
-  overflow-x: auto;
+  max-height: 70vh;
+  overflow: auto;
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
@@ -168,7 +213,8 @@
 .fac-score-table {
   width: 100%;
   min-width: 680px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .fac-score-table th,
@@ -176,21 +222,31 @@
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
   text-align: center;
-  font-size: 13px;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
 }
 
-.fac-score-table th {
-  font-size: 12px;
+.fac-score-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  padding-block: var(--space-3);
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   font-weight: 600;
   color: var(--ink-muted);
   white-space: nowrap;
-  background-color: var(--bg-surface);
+  background-color: var(--bg-subtle);
 }
 
 .fac-score-table th small {
   display: block;
   font-weight: 400;
   color: var(--ink-muted);
+}
+
+.fac-score-table tbody td {
+  height: 52px;
 }
 
 .fac-score-table tbody tr:last-child td {
@@ -207,10 +263,16 @@
   border-inline-end: 1px solid var(--border-subtle);
 }
 
+.fac-score-table thead .is-sticky {
+  z-index: 3;
+  background-color: var(--bg-subtle);
+}
+
 .fac-stu-roll {
   display: block;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
   color: var(--ink-muted);
 }
 
@@ -231,22 +293,23 @@
 }
 
 .fac-score-input {
-  width: 58px;
-  height: 36px;
+  width: 64px;
+  height: 44px;
   padding: 0 var(--space-1);
   border-radius: var(--radius-chip);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
-.fac-score-input:focus {
-  outline: none;
+.fac-score-input:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .fac-score-input.is-bad {
@@ -268,6 +331,16 @@
 .fac-file-label.is-disabled {
   opacity: 0.55;
   pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .hod-form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .hod-form-actions .hod-btn {
+    width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
