@@ -66,7 +66,7 @@ async function loadOwnedAllocation(client, facultyUserId, allocationId) {
     [allocationId, facultyUserId]
   );
   if (res.rowCount === 0) {
-    throw new AppError(404, 'ALLOCATION_NOT_FOUND', 'Subject allocation not found for your account.');
+    throw new AppError(403, 'FORBIDDEN', 'You do not have access to this subject allocation.');
   }
   return res.rows[0];
 }

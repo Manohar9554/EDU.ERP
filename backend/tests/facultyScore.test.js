@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { matchesBatch } = require('../utils/batchScope');
 const { COURSE_MASTER } = require('../db/seeds/masterData');
+const facultyRouter = require('../routes/faculty.routes');
 const {
   resolveProfileCode,
   validateProfileConfig,
@@ -12,7 +14,11 @@ const {
   evaluateProfileScore,
   isInvalidCell,
   normalizeScoreValue,
+  listAssignedScoreSubjects,
+  getScoreSheetDetail,
   upsertScoreSheetAndEntries,
+  saveScoreDraft,
+  saveAndNotifyScoreDraft,
   submitScoreSheet,
 } = require('../services/facultyScoreService');
 
@@ -443,4 +449,780 @@ test('matchesBatch enforces batch matching when holder has admission_batch and k
   assert.equal(matchesBatch(null, '2024-25'), true);
   assert.equal(matchesBatch('', '2025-26'), true);
   assert.equal(matchesBatch(undefined, null), true);
+});
+
+function createFacultyScoreAuthHarness(t) {
+  const now = () => new Date().toISOString();
+  const subject = (id, code, name) => ({
+    id,
+    code,
+    name,
+    department_id: 1,
+    semester: 3,
+    credits: 4,
+    is_elective: false,
+    course_type: 'MAJOR',
+    lecture_credits: 2,
+    practical_credits: 2,
+    lecture_hours: 2,
+    practical_hours: 4,
+    has_practical: true,
+    ce_max: 50,
+    see_max: 50,
+    total_marks: 100,
+    admission_batch: '2024-25',
+    source_document: 'Sem III 2024 batch PDF',
+  });
+
+  const state = {
+    users: [
+      { id: 19, name: 'Nilesh B. Patel', role: 'FACULTY' },
+      { id: 20, name: 'Swati V. Patel', role: 'FACULTY' },
+      { id: 21, name: 'Unassigned Faculty', role: 'FACULTY' },
+      { id: 25, name: 'Mukesh Joshi', role: 'STUDENT' },
+    ],
+    subjects: [
+      subject(1, 'U33A1OOP', 'Object Oriented Concepts and Programming'),
+      subject(2, 'U33A2DFS', 'Data Structures and Files'),
+    ],
+    division: {
+      id: 1,
+      name: 'III-A',
+      program_code: 'BCA',
+      program_name: 'BCA',
+      admission_batch: '2024-25',
+    },
+    term: {
+      id: 3,
+      term_type: 'ODD',
+      is_active: true,
+      academic_year_id: 2,
+      academic_year_label: '2026-27',
+    },
+    student: {
+      id: 7,
+      user_id: 25,
+      roll_number: '24032211046',
+      division_id: 1,
+      admission_batch: '2024-25',
+      teaching_group_id: null,
+    },
+    allocations: [
+      {
+        id: 5,
+        faculty_id: 19,
+        subject_id: 1,
+        division_id: 1,
+        term_id: 3,
+        teaching_group_id: null,
+        role: 'PRIMARY',
+        is_active: true,
+        academic_year_id: 2,
+      },
+      {
+        id: 6,
+        faculty_id: 20,
+        subject_id: 1,
+        division_id: 1,
+        term_id: 3,
+        teaching_group_id: null,
+        role: 'CO_TEACHER',
+        is_active: true,
+        academic_year_id: 2,
+      },
+      {
+        id: 7,
+        faculty_id: 19,
+        subject_id: 2,
+        division_id: 1,
+        term_id: 3,
+        teaching_group_id: null,
+        role: 'PRIMARY',
+        is_active: true,
+        academic_year_id: 2,
+      },
+      {
+        id: 8,
+        faculty_id: 19,
+        subject_id: 1,
+        division_id: 1,
+        term_id: 3,
+        teaching_group_id: null,
+        role: 'PRIMARY',
+        is_active: false,
+        academic_year_id: 2,
+      },
+    ],
+    sheets: [],
+    approvals: [],
+    reviews: [],
+    marks: [],
+    audits: [],
+    nextIds: { sheet: 10, approval: 10, review: 10, mark: 10 },
+  };
+
+  const findUser = (id) => state.users.find((user) => user.id === Number(id));
+  const findSubject = (id) => state.subjects.find((row) => row.id === Number(id));
+  const findSheet = (allocationId) =>
+    state.sheets.find((sheet) => sheet.allocation_id === Number(allocationId));
+  const findApprovalByScope = (subjectId, divisionId, termId) =>
+    state.approvals.find(
+      (approval) =>
+        approval.subject_id === Number(subjectId) &&
+        approval.division_id === Number(divisionId) &&
+        approval.term_id === Number(termId)
+    );
+
+  const allocationRow = (alloc) => {
+    const subjectRow = findSubject(alloc.subject_id);
+    const sheet = findSheet(alloc.id);
+    const approval = findApprovalByScope(alloc.subject_id, alloc.division_id, alloc.term_id);
+    return {
+      allocation_id: alloc.id,
+      academic_year_id: alloc.academic_year_id,
+      term_id: alloc.term_id,
+      faculty_id: alloc.faculty_id,
+      subject_id: alloc.subject_id,
+      division_id: alloc.division_id,
+      teaching_group_id: alloc.teaching_group_id,
+      allocation_is_active: alloc.is_active,
+      allocation_role: alloc.role,
+      effective_from: null,
+      effective_to: alloc.is_active ? null : '2026-11-30',
+      term_type: state.term.term_type,
+      term_is_active: state.term.is_active,
+      term_academic_year_label: state.term.academic_year_label,
+      subject_code: subjectRow.code,
+      subject_name: subjectRow.name,
+      department_id: subjectRow.department_id,
+      semester: subjectRow.semester,
+      credits: subjectRow.credits,
+      is_elective: subjectRow.is_elective,
+      course_type: subjectRow.course_type,
+      lecture_credits: subjectRow.lecture_credits,
+      practical_credits: subjectRow.practical_credits,
+      lecture_hours: subjectRow.lecture_hours,
+      practical_hours: subjectRow.practical_hours,
+      has_practical: subjectRow.has_practical,
+      ce_max: subjectRow.ce_max,
+      see_max: subjectRow.see_max,
+      total_marks: subjectRow.total_marks,
+      admission_batch: subjectRow.admission_batch,
+      source_document: subjectRow.source_document,
+      program_code: state.division.program_code,
+      program_name: state.division.program_name,
+      division_name: state.division.name,
+      division_admission_batch: state.division.admission_batch,
+      teaching_group_code: null,
+      teaching_group_type: null,
+      sheet_id: sheet?.id || null,
+      subject_type: sheet?.subject_type || 'practical',
+      subject_total: sheet?.subject_total || subjectRow.total_marks,
+      sheet_status: sheet?.status || null,
+      edit_count: sheet?.edit_count || 0,
+      submitted_at: sheet?.submitted_at || null,
+      sheet_updated_at: sheet?.updated_at || null,
+      approval_id: approval?.id || null,
+      approval_status: approval?.status || null,
+      approval_return_reason: approval?.return_reason || null,
+      approval_reviewed_at: approval?.reviewed_at || null,
+      approval_submitted_at: approval?.submitted_at || null,
+      approval_reviewed_by_name: approval?.reviewed_by
+        ? findUser(approval.reviewed_by)?.name || null
+        : null,
+      status: approval?.status || sheet?.status || 'DRAFT',
+      student_count: 1,
+    };
+  };
+
+  const runSql = async (sql, params = []) => {
+    if (sql.includes('FROM assessment_profiles')) {
+      return {
+        rowCount: 1,
+        rows: [
+          {
+            code: 'practical',
+            label: 'Practical (100 marks · CE 50)',
+            has_practical: true,
+            subject_total: 100,
+            ce_max: 50,
+          },
+        ],
+      };
+    }
+    if (sql.includes('FROM assessment_components')) {
+      return {
+        rowCount: PROFILES.practical.components.length,
+        rows: PROFILES.practical.components.map((component, index) => ({
+          id: index + 1,
+          profile_code: 'practical',
+          sort_order: index + 1,
+          ...component,
+        })),
+      };
+    }
+    if (
+      sql.includes('FROM class_allocations ca') &&
+      sql.includes('WHERE ca.id = $1 AND ca.faculty_id = $2')
+    ) {
+      const alloc = state.allocations.find(
+        (row) => row.id === Number(params[0]) && row.faculty_id === Number(params[1])
+      );
+      return alloc ? { rowCount: 1, rows: [allocationRow(alloc)] } : { rowCount: 0, rows: [] };
+    }
+    if (sql.includes('FROM class_allocations ca') && sql.includes('WHERE ca.faculty_id = $1')) {
+      const rows = state.allocations
+        .filter((row) => row.faculty_id === Number(params[0]))
+        .filter((row) => row.is_active || findSheet(row.id))
+        .sort(
+          (a, b) => Number(b.is_active) - Number(a.is_active) || a.subject_id - b.subject_id
+        )
+        .map(allocationRow);
+      return { rowCount: rows.length, rows };
+    }
+    if (sql.includes('SELECT name FROM users WHERE id = $1')) {
+      const user = findUser(params[0]);
+      return user ? { rowCount: 1, rows: [{ name: user.name }] } : { rowCount: 0, rows: [] };
+    }
+    if (sql.includes('FROM student_profiles sp') && sql.includes('LEFT JOIN attendance_records ar')) {
+      const student = state.student;
+      const user = findUser(student.user_id);
+      return {
+        rowCount: 1,
+        rows: [
+          {
+            id: student.id,
+            student_profile_id: student.id,
+            roll_number: student.roll_number,
+            student_name: user.name,
+            present_classes: 18,
+            total_classes: 20,
+          },
+        ],
+      };
+    }
+    if (sql.includes('FROM student_subject_component_marks m')) {
+      const subjectId = Number(params[0]);
+      const studentIds = Array.isArray(params[1]) ? params[1].map(Number) : [];
+      const rows = state.marks
+        .filter(
+          (mark) => mark.subject_id === subjectId && studentIds.includes(mark.student_profile_id)
+        )
+        .map((mark) => ({
+          ...mark,
+          updated_by_name: findUser(mark.updated_by)?.name || 'Faculty',
+        }));
+      return { rowCount: rows.length, rows };
+    }
+    if (sql.includes('INSERT INTO faculty_score_sheets')) {
+      const [
+        departmentId,
+        allocationId,
+        academicYearId,
+        subjectId,
+        divisionId,
+        teachingGroupId,
+        facultyId,
+        subjectType,
+        subjectTotal,
+        status,
+        submittedAt,
+        submittedBy,
+      ] = params;
+      let sheet = findSheet(allocationId);
+      if (!sheet) {
+        sheet = {
+          id: ++state.nextIds.sheet,
+          department_id: departmentId,
+          allocation_id: Number(allocationId),
+          academic_year_id: academicYearId,
+          subject_id: Number(subjectId),
+          division_id: Number(divisionId),
+          teaching_group_id: teachingGroupId,
+          faculty_id: Number(facultyId),
+          subject_type: subjectType,
+          subject_total: subjectTotal,
+          status,
+          submitted_at: submittedAt,
+          submitted_by: submittedBy,
+          edit_count: 0,
+          updated_at: now(),
+        };
+        state.sheets.push(sheet);
+      } else {
+        Object.assign(sheet, {
+          status,
+          submitted_at: submittedAt || sheet.submitted_at,
+          submitted_by: submittedBy || sheet.submitted_by,
+          updated_at: now(),
+        });
+      }
+      return { rowCount: 1, rows: [{ id: sheet.id }] };
+    }
+    if (sql.includes('INSERT INTO student_subject_component_marks')) {
+      const [
+        studentProfileId,
+        subjectId,
+        academicYearId,
+        key,
+        value,
+        updatedBy,
+        sourceAllocationId,
+      ] = params;
+      let mark = state.marks.find(
+        (row) =>
+          row.student_profile_id === Number(studentProfileId) &&
+          row.subject_id === Number(subjectId) &&
+          row.component_key === key
+      );
+      if (!mark) {
+        mark = {
+          id: ++state.nextIds.mark,
+          student_profile_id: Number(studentProfileId),
+          subject_id: Number(subjectId),
+          academic_year_id: academicYearId,
+          component_key: key,
+          raw_value: value,
+          updated_by: Number(updatedBy),
+          source_allocation_id: Number(sourceAllocationId),
+          updated_at: now(),
+        };
+        state.marks.push(mark);
+      } else {
+        Object.assign(mark, {
+          raw_value: value,
+          updated_by: Number(updatedBy),
+          source_allocation_id: Number(sourceAllocationId),
+          updated_at: now(),
+        });
+      }
+      return { rowCount: 1, rows: [{ id: mark.id }] };
+    }
+    if (sql.includes('INSERT INTO subject_ce_approvals')) {
+      const [
+        departmentId,
+        academicYearId,
+        termId,
+        subjectId,
+        divisionId,
+        status,
+        submittedBy,
+        submittedAt,
+      ] = params;
+      let approval = findApprovalByScope(subjectId, divisionId, termId);
+      if (!approval) {
+        approval = {
+          id: ++state.nextIds.approval,
+          department_id: departmentId,
+          academic_year_id: academicYearId,
+          term_id: Number(termId),
+          subject_id: Number(subjectId),
+          division_id: Number(divisionId),
+          status,
+          return_reason: null,
+          submitted_by: submittedBy,
+          submitted_at: submittedAt,
+          reviewed_by: null,
+          reviewed_at: null,
+        };
+        state.approvals.push(approval);
+      } else {
+        approval.status = status;
+        if (status === 'SUBMITTED') approval.return_reason = null;
+        approval.submitted_by = submittedBy || approval.submitted_by;
+        approval.submitted_at = submittedAt || approval.submitted_at;
+      }
+      return { rowCount: 1, rows: [{ id: approval.id }] };
+    }
+    if (sql.includes('UPDATE faculty_score_sheets fss')) {
+      const [approvalId, status, submittedAt, submittedBy, subjectId, divisionId, termId] = params;
+      for (const sheet of state.sheets) {
+        const alloc = state.allocations.find((row) => row.id === sheet.allocation_id);
+        if (
+          sheet.subject_id === Number(subjectId) &&
+          sheet.division_id === Number(divisionId) &&
+          (alloc.term_id === null || alloc.term_id === Number(termId))
+        ) {
+          sheet.ce_approval_id = approvalId;
+          if (status === 'SUBMITTED') {
+            sheet.status = 'SUBMITTED';
+            sheet.submitted_at = sheet.submitted_at || submittedAt;
+            sheet.submitted_by = sheet.submitted_by || submittedBy;
+          }
+        }
+      }
+      return { rowCount: 1, rows: [] };
+    }
+    if (sql.includes('INSERT INTO ce_approval_reviews')) {
+      state.reviews.push({
+        id: ++state.nextIds.review,
+        approval_id: Number(params[0]),
+        action: 'SUBMITTED',
+        from_status: params[1],
+        to_status: 'SUBMITTED',
+        actor_user_id: Number(params[2]),
+        reason: null,
+        created_at: now(),
+      });
+      return { rowCount: 1, rows: [] };
+    }
+    if (sql.includes('FROM ce_approval_reviews r')) {
+      const rows = state.reviews
+        .filter((review) => review.approval_id === Number(params[0]))
+        .map((review) => ({
+          ...review,
+          actor_name: findUser(review.actor_user_id)?.name || 'Faculty',
+        }));
+      return { rowCount: rows.length, rows };
+    }
+    if (sql.includes('INSERT INTO audit_logs')) {
+      state.audits.push({
+        actorUserId: params[0],
+        actorRole: params[1],
+        action: params[2],
+        entityType: params[3],
+        entityId: params[4],
+        details: JSON.parse(params[5]),
+      });
+      return { rowCount: 1, rows: [] };
+    }
+    throw new Error(`Unexpected SQL in faculty score authorization test: ${sql}`);
+  };
+
+  const queryMock = t.mock.method(db, 'query', runSql);
+  const transactionMock = t.mock.method(db, 'withTransaction', async (fn) => fn({ query: runSql }));
+  t.after(() => {
+    queryMock.mock.restore();
+    transactionMock.mock.restore();
+  });
+
+  return state;
+}
+
+test('marks authorization: non-owners get 403 and ended allocations stay read-only', async (t) => {
+  const state = createFacultyScoreAuthHarness(t);
+  const forbidden = (err) => err.status === 403 && err.code === 'FORBIDDEN';
+
+  await assert.rejects(() => getScoreSheetDetail(21, 5), forbidden);
+  await assert.rejects(() => saveScoreDraft(21, 5, { entries: [] }), forbidden);
+  await assert.rejects(() => saveAndNotifyScoreDraft(21, 5, { entries: [] }), forbidden);
+  await assert.rejects(() => submitScoreSheet(21, 5, { entries: [] }), forbidden);
+
+  // Same department and semester, but allocation 5 belongs to faculty 19, not co-teacher 20.
+  await assert.rejects(() => getScoreSheetDetail(20, 5), forbidden);
+  await assert.rejects(() => saveScoreDraft(20, 5, { entries: [] }), forbidden);
+  await assert.rejects(() => submitScoreSheet(20, 5, { entries: [] }), forbidden);
+
+  assert.equal(state.sheets.length, 0);
+  assert.equal(state.marks.length, 0);
+  assert.equal(state.audits.length, 0);
+
+  state.sheets.push({
+    id: 99,
+    department_id: 1,
+    allocation_id: 8,
+    academic_year_id: 2,
+    subject_id: 1,
+    division_id: 1,
+    teaching_group_id: null,
+    faculty_id: 19,
+    subject_type: 'practical',
+    subject_total: 100,
+    status: 'DRAFT',
+    submitted_at: null,
+    submitted_by: null,
+    edit_count: 0,
+    updated_at: '2026-12-12T10:00:00Z',
+  });
+  state.marks.push({
+    id: 90,
+    student_profile_id: 7,
+    subject_id: 1,
+    academic_year_id: 2,
+    component_key: 'assignment',
+    raw_value: '4',
+    updated_by: 19,
+    source_allocation_id: 8,
+    updated_at: '2026-12-12T10:00:00Z',
+  });
+
+  const ended = await getScoreSheetDetail(19, 8);
+  assert.equal(ended.subject.allocationId, 8);
+  assert.equal(ended.subject.isActive, false);
+  assert.equal(ended.subject.readOnly, true);
+  assert.equal(ended.subject.status, 'DRAFT');
+  assert.equal(ended.students[0].marks.assignment, '4');
+
+  const before = {
+    sheets: state.sheets.length,
+    marks: state.marks.length,
+    audits: state.audits.length,
+  };
+
+  await assert.rejects(
+    () => saveScoreDraft(19, 8, { entries: [{ studentProfileId: 7, marks: { assignment: '5' } }] }),
+    (err) => err.status === 409 && err.code === 'ALLOCATION_ENDED'
+  );
+  await assert.rejects(
+    () => saveAndNotifyScoreDraft(19, 8, { entries: [] }),
+    (err) => err.status === 409 && err.code === 'ALLOCATION_ENDED'
+  );
+  await assert.rejects(
+    () => submitScoreSheet(19, 8, { entries: [] }),
+    (err) => err.status === 409 && err.code === 'ALLOCATION_ENDED'
+  );
+
+  assert.deepEqual(
+    {
+      sheets: state.sheets.length,
+      marks: state.marks.length,
+      audits: state.audits.length,
+    },
+    before
+  );
+});
+
+test('multi-subject faculty sees both active subjects and approvals stay independent', async (t) => {
+  const state = createFacultyScoreAuthHarness(t);
+
+  const listed = await listAssignedScoreSubjects(19);
+  const byAllocation = new Map(listed.subjects.map((row) => [row.allocationId, row]));
+  assert.equal(listed.subjects.length, 2);
+  assert.deepEqual(
+    listed.subjects.map((row) => row.allocationId).sort((a, b) => a - b),
+    [5, 7]
+  );
+  assert.equal(byAllocation.get(5).code, 'U33A1OOP');
+  assert.equal(byAllocation.get(7).code, 'U33A2DFS');
+  assert.equal(byAllocation.get(5).isActive, true);
+  assert.equal(byAllocation.get(7).isActive, true);
+
+  const draftOne = await saveScoreDraft(19, 5, {
+    entries: [
+      {
+        studentProfileId: 7,
+        marks: {
+          assignment: '5',
+          journal: '5',
+          practical: '9',
+          viva: '5',
+          int1: '18',
+          int2: '19',
+          attendance: '4',
+        },
+      },
+    ],
+  });
+  assert.equal(draftOne.subject.status, 'DRAFT');
+  assert.ok(draftOne.subject.approvalId);
+  assert.equal(state.approvals.find((approval) => approval.subject_id === 1).status, 'DRAFT');
+  assert.equal(state.approvals.some((approval) => approval.subject_id === 2), false);
+
+  const submittedOne = await submitScoreSheet(19, 5, { entries: [] });
+  assert.equal(submittedOne.subject.status, 'SUBMITTED');
+  assert.equal(state.approvals.find((approval) => approval.subject_id === 1).status, 'SUBMITTED');
+  assert.equal(state.approvals.some((approval) => approval.subject_id === 2), false);
+
+  const draftTwo = await saveScoreDraft(19, 7, {
+    entries: [{ studentProfileId: 7, marks: { assignment: '2' } }],
+  });
+  assert.equal(draftTwo.subject.status, 'DRAFT');
+  assert.equal(state.approvals.find((approval) => approval.subject_id === 1).status, 'SUBMITTED');
+  assert.equal(state.approvals.find((approval) => approval.subject_id === 2).status, 'DRAFT');
+  assert.equal(
+    state.marks.find((mark) => mark.subject_id === 1 && mark.component_key === 'assignment')
+      .raw_value,
+    '5'
+  );
+  assert.equal(
+    state.marks.find((mark) => mark.subject_id === 2 && mark.component_key === 'assignment').raw_value,
+    '2'
+  );
+
+  const submittedTwo = await submitScoreSheet(19, 7, {
+    entries: [
+      {
+        studentProfileId: 7,
+        marks: {
+          assignment: '2',
+          journal: '4',
+          practical: '8',
+          viva: '3',
+          int1: '16',
+          int2: '17',
+          attendance: '4',
+        },
+      },
+    ],
+  });
+  assert.equal(submittedTwo.subject.status, 'SUBMITTED');
+  assert.equal(state.approvals.find((approval) => approval.subject_id === 1).status, 'SUBMITTED');
+  assert.equal(state.approvals.find((approval) => approval.subject_id === 2).status, 'SUBMITTED');
+  assert.equal(state.approvals.length, 2);
+  // Subject 2 writes never touched subject 1's already-submitted approval or sheet.
+  assert.equal(state.sheets.find((sheet) => sheet.allocation_id === 5).status, 'SUBMITTED');
+  assert.equal(state.sheets.find((sheet) => sheet.allocation_id === 7).status, 'SUBMITTED');
+});
+
+test('co-teacher can enter marks while an unassigned faculty member gets 403', async (t) => {
+  const state = createFacultyScoreAuthHarness(t);
+
+  const coTeacherDraft = await saveScoreDraft(20, 6, {
+    entries: [
+      {
+        studentProfileId: 7,
+        marks: {
+          assignment: '4',
+          journal: '4',
+          practical: '8',
+          viva: '4',
+          int1: '17',
+          int2: '18',
+          attendance: '3',
+        },
+      },
+    ],
+  });
+  assert.equal(coTeacherDraft.subject.allocationId, 6);
+  assert.equal(coTeacherDraft.subject.role, 'CO_TEACHER');
+  assert.equal(coTeacherDraft.subject.status, 'DRAFT');
+  assert.equal(
+    state.marks.filter((mark) => mark.subject_id === 1 && mark.updated_by === 20).length,
+    7
+  );
+
+  const coTeacherSubmitted = await submitScoreSheet(20, 6, { entries: [] });
+  assert.equal(coTeacherSubmitted.subject.allocationId, 6);
+  assert.equal(coTeacherSubmitted.subject.role, 'CO_TEACHER');
+  assert.equal(coTeacherSubmitted.subject.status, 'SUBMITTED');
+  assert.equal(state.approvals.find((approval) => approval.subject_id === 1).status, 'SUBMITTED');
+
+  const forbidden = (err) => err.status === 403 && err.code === 'FORBIDDEN';
+  await assert.rejects(() => getScoreSheetDetail(21, 6), forbidden);
+  await assert.rejects(() => saveScoreDraft(21, 6, { entries: [] }), forbidden);
+  await assert.rejects(() => submitScoreSheet(21, 6, { entries: [] }), forbidden);
+});
+
+function runFacultyScoreRoute({
+  method,
+  path,
+  userId,
+  role = 'FACULTY',
+  permissions = ['scores:manage'],
+  body = {},
+  dbQuery,
+}) {
+  const prevSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'test-access-secret-key-for-faculty-score-32chars';
+  const token = jwt.sign(
+    { sub: userId, role, name: 'Faculty User', email: 'faculty@college.edu.in' },
+    process.env.JWT_SECRET,
+    { expiresIn: '5m' }
+  );
+
+  const originalQuery = db.query;
+  const originalTransaction = db.withTransaction;
+
+  db.query = async (sql, params) => {
+    if (sql.includes('FROM users u') && sql.includes('JOIN roles r')) {
+      return {
+        rowCount: 1,
+        rows: [
+          {
+            id: userId,
+            name: 'Faculty User',
+            email: 'faculty@college.edu.in',
+            is_active: true,
+            role_id: 3,
+            role,
+            role_name: role,
+            permissions,
+          },
+        ],
+      };
+    }
+    return dbQuery(sql, params);
+  };
+  db.withTransaction = async (fn) => fn({ query: dbQuery });
+
+  const clean = () => {
+    db.query = originalQuery;
+    db.withTransaction = originalTransaction;
+    if (prevSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = prevSecret;
+  };
+
+  return new Promise((resolve) => {
+    const req = {
+      method: method.toUpperCase(),
+      url: path,
+      originalUrl: `/api/faculty${path}`,
+      headers: { authorization: `Bearer ${token}` },
+      params: {},
+      query: {},
+      body,
+      ip: '127.0.0.1',
+    };
+    const res = {
+      statusCode: 200,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        clean();
+        resolve({ status: this.statusCode, body: payload });
+      },
+    };
+    facultyRouter.handle(req, res, (err) => {
+      clean();
+      resolve({
+        status: err?.status || 500,
+        code: err?.code || null,
+        message: err?.message || '',
+      });
+    });
+  });
+}
+
+test('faculty score routes pass the authenticated user id into the ownership check', async () => {
+  const allocationQueries = [];
+  const dbQuery = async (sql, params) => {
+    if (
+      sql.includes('FROM class_allocations ca') &&
+      sql.includes('WHERE ca.id = $1 AND ca.faculty_id = $2')
+    ) {
+      allocationQueries.push({ sql, params });
+      return { rowCount: 0, rows: [] };
+    }
+    return { rowCount: 0, rows: [] };
+  };
+
+  for (const [method, path, body] of [
+    ['GET', '/scores/5', {}],
+    ['PUT', '/scores/5/draft', { entries: [] }],
+    ['POST', '/scores/5/submit', { entries: [] }],
+  ]) {
+    const outcome = await runFacultyScoreRoute({ method, path, userId: 21, body, dbQuery });
+    assert.equal(outcome.status, 403, `${method} ${path} should return 403`);
+    assert.equal(outcome.code, 'FORBIDDEN', `${method} ${path} should return FORBIDDEN`);
+  }
+
+  assert.equal(allocationQueries.length, 3);
+  for (const query of allocationQueries) {
+    assert.equal(query.params[0], 5);
+    assert.equal(query.params[1], 21);
+    assert.match(query.sql, /ca\.faculty_id = \$2/);
+  }
+
+  const hodOutcome = await runFacultyScoreRoute({
+    method: 'GET',
+    path: '/scores/5',
+    userId: 17,
+    role: 'HOD',
+    dbQuery,
+  });
+  assert.equal(hodOutcome.status, 403);
+  assert.equal(hodOutcome.code, 'FORBIDDEN');
+  assert.equal(allocationQueries.length, 3);
 });
