@@ -11,3 +11,7 @@ coverage/
 !backend/.env.example
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# Local database backups and dumps - never commit these.
+backup_*.sql
+*.dump
