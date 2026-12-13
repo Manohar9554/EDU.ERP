@@ -330,8 +330,8 @@ export default function NotificationCenter({
 
                 <div className="ntf-highlight-box">
                   <span>{detailPayload.notification.title}</span>
-                  <span className={`ntf-badge ${detailData.sheetStatus === 'SUBMITTED' ? 'is-safe' : 'is-warn'}`}>
-                    {detailData.sheetStatus === 'SUBMITTED' ? 'Submitted' : 'Published Draft'}
+                  <span className={`ntf-badge ${detailData.sheetStatus === 'APPROVED' || detailData.sheetStatus === 'SUBMITTED' ? 'is-safe' : 'is-warn'}`}>
+                    {detailData.sheetStatus === 'APPROVED' ? 'HOD Approved' : detailData.sheetStatus === 'SUBMITTED' ? 'Submitted' : 'Published Draft'}
                   </span>
                 </div>
 

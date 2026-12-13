@@ -5,6 +5,7 @@ import { STUDENT_PROFILE } from '../../data/studentProfile';
 import { MODELS, getModelById } from '../../modules/registry';
 import { loadStudentProfile } from '../../lib/studentApi';
 import HomeHub from '../HomeHub';
+import ChangePasswordDialog from '../../shared/ChangePasswordDialog';
 import ErrorBoundary from '../../shared/ErrorBoundary';
 import Icon from '../../shared/icons';
 import ModulePlaceholder from '../../shared/ModulePlaceholder';
@@ -38,6 +39,7 @@ export default function StudentPortalShell() {
   const [profile, setProfile] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -127,6 +129,13 @@ export default function StudentPortalShell() {
       badge: unreadCount > 0 ? unreadCount : null,
       onClick: () => setNotifOpen(true),
     },
+    {
+      key: 'password',
+      label: 'Change password',
+      icon: 'lock',
+      active: false,
+      onClick: () => setPasswordOpen(true),
+    },
   ];
 
   const moduleItems = MODELS.map((mod) => ({
@@ -161,17 +170,27 @@ export default function StudentPortalShell() {
           ...moduleItems,
         ]}
         mobileActions={
-          <div className="ntf-mobile-wrap">
+          <>
+            <div className="ntf-mobile-wrap">
+              <button
+                type="button"
+                onClick={() => setNotifOpen(true)}
+                aria-label={`Notifications (${unreadCount} unread)`}
+                className="erp-mobile-theme"
+              >
+                <Icon name="bell" size={16} />
+              </button>
+              {unreadCount > 0 && <span className="ntf-mobile-dot" aria-hidden="true" />}
+            </div>
             <button
               type="button"
-              onClick={() => setNotifOpen(true)}
-              aria-label={`Notifications (${unreadCount} unread)`}
+              onClick={() => setPasswordOpen(true)}
+              aria-label="Change password"
               className="erp-mobile-theme"
             >
-              <Icon name="bell" size={16} />
+              <Icon name="lock" size={16} />
             </button>
-            {unreadCount > 0 && <span className="ntf-mobile-dot" aria-hidden="true" />}
-          </div>
+          </>
         }
         footerName={displayName}
         footerMeta={academicYearLabel}
@@ -198,6 +217,8 @@ export default function StudentPortalShell() {
         onOpenModel={openModel}
         onUnreadChange={setUnreadCount}
       />
+
+      <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </>
   );
 }

@@ -282,6 +282,7 @@ function createFakeScoreClient(existingMarksRows = []) {
             {
               allocation_id: 1,
               academic_year_id: 2,
+              term_id: 3,
               faculty_id: 2,
               subject_id: 1,
               division_id: 1,
@@ -346,6 +347,12 @@ function createFakeScoreClient(existingMarksRows = []) {
       }
       if (sql.includes('INSERT INTO faculty_score_sheets')) {
         return { rowCount: 1, rows: [{ id: 99 }] };
+      }
+      if (sql.includes('INSERT INTO subject_ce_approvals')) {
+        return { rowCount: 1, rows: [{ id: 501 }] };
+      }
+      if (sql.includes('UPDATE faculty_score_sheets') || sql.includes('INSERT INTO ce_approval_reviews')) {
+        return { rowCount: 1, rows: [] };
       }
       if (sql.includes('INSERT INTO student_subject_component_marks')) {
         nextMarkId += 1;

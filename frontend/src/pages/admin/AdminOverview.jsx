@@ -9,19 +9,69 @@ import PageHeader from '../../shared/PageHeader';
 export default function AdminOverview() {
   const { hasPermission } = useAuth();
   const canManageTerm = hasPermission('term:manage');
+  const canReadWorkload = hasPermission('academic_year:read');
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
   const [termSwitch, setTermSwitch] = useState({ busy: false, error: '', notice: '' });
+  const [workloadForm, setWorkloadForm] = useState({
+    defaultMaxWeeklyHours: 18,
+    enforceHardCap: true,
+    busy: false,
+    error: '',
+    notice: '',
+  });
   const navigate = useNavigate();
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setState((s) => ({ ...s, status: 'loading', error: '' }));
     try {
-      const data = await apiFetch('/api/admin/overview');
+      const [data, wlData] = await Promise.all([
+        apiFetch('/api/admin/overview'),
+        canReadWorkload
+          ? apiFetch('/api/admin/workload-settings').catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (wlData?.globalRule) {
+        setWorkloadForm((prev) => ({
+          ...prev,
+          defaultMaxWeeklyHours: wlData.globalRule.defaultMaxWeeklyHours ?? 18,
+          enforceHardCap: wlData.globalRule.enforceHardCap !== false,
+        }));
+      }
       setState({ status: 'ready', data, error: '' });
     } catch (err) {
       setState({ status: 'error', data: null, error: err?.message || 'Failed to load overview.' });
     }
-  }, []);
+  }, [canReadWorkload]);
+
+  const saveWorkloadRule = async (e) => {
+    e.preventDefault();
+    if (!canManageTerm || workloadForm.busy) return;
+    setWorkloadForm((prev) => ({ ...prev, busy: true, error: '', notice: '' }));
+    try {
+      const res = await apiFetch('/api/admin/workload-settings', {
+        method: 'PUT',
+        body: {
+          defaultMaxWeeklyHours: Number(workloadForm.defaultMaxWeeklyHours),
+          enforceHardCap: Boolean(workloadForm.enforceHardCap),
+        },
+      });
+      setWorkloadForm((prev) => ({
+        ...prev,
+        defaultMaxWeeklyHours: res.rule?.defaultMaxWeeklyHours ?? prev.defaultMaxWeeklyHours,
+        enforceHardCap: res.rule?.enforceHardCap !== false,
+        busy: false,
+        error: '',
+        notice: `Updated institution workload cap to ${res.rule?.defaultMaxWeeklyHours ?? prev.defaultMaxWeeklyHours} hrs/wk.`,
+      }));
+    } catch (err) {
+      setWorkloadForm((prev) => ({
+        ...prev,
+        busy: false,
+        error: err?.message || 'Unable to update workload settings.',
+        notice: '',
+      }));
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -176,14 +226,97 @@ export default function AdminOverview() {
           ))}
         </div>
 
+        {canReadWorkload && (
+          <form className="erp-card grid gap-4" onSubmit={saveWorkloadRule}>
+            <div className="adm-card-head">
+              <div>
+                <h2 className="erp-card-title">Faculty Workload Rule</h2>
+                <p className="text-[13px] text-[var(--ink-secondary)] m-0">
+                  Default weekly hour cap applied when provisioning faculty (per-faculty overrides can still be set by HOD).
+                </p>
+              </div>
+              {canManageTerm && (
+                <button type="submit" className="adm-btn adm-btn--primary" disabled={workloadForm.busy}>
+                  {workloadForm.busy ? 'Saving…' : 'Save Workload Rule'}
+                </button>
+              )}
+            </div>
+            <div className="adm-form-grid">
+              <label className="adm-field">
+                <span className="adm-label">Default Max Weekly Hours (1–48)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={48}
+                  disabled={!canManageTerm}
+                  className="adm-input"
+                  value={workloadForm.defaultMaxWeeklyHours}
+                  onChange={(e) =>
+                    setWorkloadForm((prev) => ({ ...prev, defaultMaxWeeklyHours: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+              <label className="inline-flex items-center gap-2 text-[14px] text-[var(--ink-secondary)] cursor-pointer pb-2">
+                <input
+                  type="checkbox"
+                  disabled={!canManageTerm}
+                  checked={workloadForm.enforceHardCap}
+                  onChange={(e) =>
+                    setWorkloadForm((prev) => ({ ...prev, enforceHardCap: e.target.checked }))
+                  }
+                />
+                <span>Block HOD assignments that exceed faculty cap</span>
+              </label>
+            </div>
+            {!workloadForm.enforceHardCap && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-[10px] border px-3.5 py-2.5 text-[13px]"
+                style={{
+                  backgroundColor: 'var(--warn-bg)',
+                  color: 'var(--warn-fg)',
+                  borderColor: 'color-mix(in srgb, var(--warn-fg) 25%, transparent)',
+                }}
+              >
+                <Icon name="warn" size={16} className="shrink-0 mt-0.5" />
+                <span>
+                  <strong>Warning: Hard cap enforcement is OFF.</strong> HODs can assign class hours above a
+                  faculty member&apos;s weekly limit; over-allocated faculty will only be flagged in workload tables.
+                </span>
+              </div>
+            )}
+            {workloadForm.error ? (
+              <p className="text-[13px] text-[var(--bad-fg)] m-0" role="alert">
+                {workloadForm.error}
+              </p>
+            ) : workloadForm.notice ? (
+              <p className="text-[13px] text-[var(--safe-fg)] m-0" role="status">
+                {workloadForm.notice}
+              </p>
+            ) : null}
+          </form>
+        )}
+
         <section className="erp-card grid gap-4" aria-labelledby="adm-audit-title">
           <div className="adm-card-head">
             <h2 id="adm-audit-title" className="erp-card-title">
               Recent Audit Activity
             </h2>
-            <span className="text-[12px] text-[var(--ink-muted)] tabular-nums">
-              {recentAuditLogs.length} latest entries
-            </span>
+            <div className="adm-actions">
+              <span className="text-[12px] text-[var(--ink-muted)] tabular-nums">
+                {recentAuditLogs.length} latest entries
+              </span>
+              {hasPermission('audit:read') && (
+                <button
+                  type="button"
+                  className="adm-btn adm-btn--ghost adm-btn--sm"
+                  onClick={() => navigate('/admin/audit-logs')}
+                >
+                  Open Full Audit Logs →
+                </button>
+              )}
+            </div>
           </div>
 
           {recentAuditLogs.length === 0 ? (

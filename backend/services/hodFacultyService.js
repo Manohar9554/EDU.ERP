@@ -2,6 +2,8 @@ const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
+const academicTermService = require('./academicTermService');
+const { getEffectiveWorkloadRule } = require('./workloadSettingsService');
 
 function formatFacultyRow(row) {
   return {
@@ -36,9 +38,15 @@ async function resolveDepartmentId(userId) {
 
 async function listFaculty(actorUserId, query = '') {
   const deptId = await resolveDepartmentId(actorUserId);
-  if (!deptId) return { faculty: [] };
+  if (!deptId) return { faculty: [], activeTerm: null, workloadRule: null };
 
-  const params = [deptId];
+  const [activeTerm, workloadRule] = await Promise.all([
+    academicTermService.getActiveTerm(db),
+    getEffectiveWorkloadRule(db, deptId),
+  ]);
+  const activeTermId = activeTerm?.id || null;
+
+  const params = [deptId, activeTermId];
   const conditions = [
     'fp.department_id = $1',
     `r.code IN ('FACULTY', 'HOD')`,
@@ -58,7 +66,9 @@ async function listFaculty(actorUserId, query = '') {
   const res = await db.query(
     `SELECT
        u.id, u.name, u.email, u.is_active, u.created_at, u.updated_at, u.last_login_at,
-       fp.short_code, fp.designation, fp.max_weekly_hours, fp.phone,
+       fp.short_code, fp.designation,
+       COALESCE(fp.max_weekly_hours, ${Number(workloadRule.defaultMaxWeeklyHours)}) AS max_weekly_hours,
+       fp.phone,
        COALESCE(allocation_totals.allocated_hours, 0)::int AS allocated_hours,
        COALESCE(allocation_totals.allocation_count, 0)::int AS allocation_count
      FROM users u
@@ -68,16 +78,28 @@ async function listFaculty(actorUserId, query = '') {
        SELECT SUM(ca.weekly_hours) AS allocated_hours, COUNT(*) AS allocation_count
        FROM class_allocations ca
        WHERE ca.faculty_id = u.id
+         AND ca.is_active = TRUE
+         AND ($2::int IS NULL OR ca.term_id = $2)
      ) allocation_totals ON TRUE
      WHERE ${conditions.join(' AND ')}
      ORDER BY u.name ASC`,
     params
   );
 
-  return { faculty: res.rows.map(formatFacultyRow) };
+  return {
+    faculty: res.rows.map(formatFacultyRow),
+    activeTerm,
+    workloadRule,
+  };
 }
 
-async function getFacultyById(client, facultyId, deptId) {
+async function getFacultyById(client, facultyId, deptId, activeTermId = null) {
+  let termId = activeTermId;
+  if (termId === null) {
+    const activeTerm = await academicTermService.getActiveTerm(client);
+    termId = activeTerm?.id || null;
+  }
+
   const res = await client.query(
     `SELECT
        u.id, u.name, u.email, u.is_active, u.created_at, u.updated_at, u.last_login_at,
@@ -91,10 +113,12 @@ async function getFacultyById(client, facultyId, deptId) {
        SELECT SUM(ca.weekly_hours) AS allocated_hours, COUNT(*) AS allocation_count
        FROM class_allocations ca
        WHERE ca.faculty_id = u.id
+         AND ca.is_active = TRUE
+         AND ($3::int IS NULL OR ca.term_id = $3)
      ) allocation_totals ON TRUE
      WHERE u.id = $1 AND fp.department_id = $2 AND r.code IN ('FACULTY', 'HOD')
      LIMIT 1`,
-    [facultyId, deptId]
+    [facultyId, deptId, termId]
   );
   return res.rows[0] || null;
 }
@@ -119,6 +143,12 @@ async function createFaculty(data, actor) {
     );
     const userId = userRes.rows[0].id;
 
+    const workloadRule = await getEffectiveWorkloadRule(client, deptId);
+    const maxWeeklyHours =
+      data.maxWeeklyHours !== undefined && data.maxWeeklyHours !== null
+        ? Number(data.maxWeeklyHours)
+        : workloadRule.defaultMaxWeeklyHours;
+
     await client.query(
       `INSERT INTO faculty_profiles
          (user_id, short_code, department_id, designation, max_weekly_hours, phone)
@@ -128,7 +158,7 @@ async function createFaculty(data, actor) {
         data.shortCode,
         deptId,
         data.designation || 'Assistant Professor',
-        data.maxWeeklyHours || 18,
+        maxWeeklyHours,
         data.phone || null,
       ]
     );

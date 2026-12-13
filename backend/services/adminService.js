@@ -1,9 +1,18 @@
+const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
-const { matchesBatch, normalizeBatch, sqlParamBatchMatches } = require('../utils/batchScope');
+const { parseStudentImportCsv } = require('../utils/csv');
+const { termTypeFromSemester } = require('../utils/academicTerm');
+const {
+  deriveBatchFromRollNumber,
+  matchesBatch,
+  normalizeBatch,
+  sqlParamBatchMatches,
+} = require('../utils/batchScope');
 const academicTermService = require('./academicTermService');
+const { getEffectiveWorkloadRule } = require('./workloadSettingsService');
 const { resolveProfileCode } = require('./assessmentProfileService');
 
 const VALID_COURSE_TYPES = new Set(['MAJOR', 'MINOR', 'IDC', 'AEC', 'IKS', 'SEC', 'VAC']);
@@ -244,7 +253,7 @@ async function getOverview() {
         (SELECT COUNT(*)::int FROM users WHERE is_active = TRUE) AS active_users,
         (SELECT COUNT(*)::int FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code IN ('FACULTY', 'HOD')) AS faculty_count,
         (SELECT COUNT(*)::int FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'STUDENT') AS student_count,
-        (SELECT COUNT(*)::int FROM class_allocations) AS allocations
+        (SELECT COUNT(*)::int FROM class_allocations WHERE is_active = TRUE) AS allocations
     `),
     db.query(`SELECT id, label, starts_on, ends_on, is_active FROM academic_years WHERE is_active = TRUE LIMIT 1`),
     db.query(`
@@ -632,12 +641,13 @@ async function listDivisions({ programId = null, semester = null } = {}) {
 }
 
 async function createDivision(data, actor) {
+  const admissionBatch = normalizeBatch(data.admissionBatch);
   return db.withTransaction(async (client) => {
     const res = await client.query(
-      `INSERT INTO divisions (program_id, academic_year_id, semester, name, stream)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO divisions (program_id, academic_year_id, semester, name, stream, admission_batch)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [data.programId, data.academicYearId || null, data.semester, data.name, data.stream || '']
+      [data.programId, data.academicYearId || null, data.semester, data.name, data.stream || '', admissionBatch]
     );
     const created = res.rows[0];
     await recordAudit(client, {
@@ -646,10 +656,51 @@ async function createDivision(data, actor) {
       action: 'DIVISION_CREATED',
       entityType: 'divisions',
       entityId: created.id,
-      details: { programId: created.program_id, semester: created.semester, name: created.name },
+      details: {
+        programId: created.program_id,
+        semester: created.semester,
+        name: created.name,
+        admissionBatch: created.admission_batch,
+      },
       ipAddress: actor.ipAddress,
     });
     return created;
+  });
+}
+
+async function updateDivision(id, data, actor) {
+  const admissionBatch = normalizeBatch(data.admissionBatch);
+  return db.withTransaction(async (client) => {
+    const res = await client.query(
+      `UPDATE divisions
+       SET program_id = $1,
+           academic_year_id = $2,
+           semester = $3,
+           name = $4,
+           stream = $5,
+           admission_batch = $6,
+           updated_at = NOW()
+       WHERE id = $7
+       RETURNING *`,
+      [data.programId, data.academicYearId || null, data.semester, data.name, data.stream || '', admissionBatch, id]
+    );
+    if (res.rowCount === 0) throw new AppError(404, 'NOT_FOUND', 'Division not found.');
+    const updated = res.rows[0];
+    await recordAudit(client, {
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'DIVISION_UPDATED',
+      entityType: 'divisions',
+      entityId: id,
+      details: {
+        programId: updated.program_id,
+        semester: updated.semester,
+        name: updated.name,
+        admissionBatch: updated.admission_batch,
+      },
+      ipAddress: actor.ipAddress,
+    });
+    return updated;
   });
 }
 
@@ -926,7 +977,8 @@ async function listUsers({ role = null, query = '' } = {}) {
        r.id AS role_id, r.code AS role, r.name AS role_name,
        fp.short_code, fp.designation, fp.max_weekly_hours, fp.department_id AS faculty_department_id,
        sp.roll_number, sp.program_id AS student_program_id, sp.semester AS student_semester,
-       sp.division_id AS student_division_id, sp.teaching_group_id AS student_group_id
+       sp.division_id AS student_division_id, sp.teaching_group_id AS student_group_id,
+       sp.admission_batch AS student_admission_batch
      FROM users u
      JOIN roles r ON r.id = u.role_id
      LEFT JOIN faculty_profiles fp ON fp.user_id = u.id
@@ -957,6 +1009,12 @@ async function createUser(data, actor) {
       if (!data.shortCode || !data.departmentId) {
         throw new AppError(400, 'VALIDATION_ERROR', 'shortCode and departmentId are required for Faculty/HOD accounts.');
       }
+      const workloadRule = await getEffectiveWorkloadRule(client, data.departmentId);
+      const maxWeeklyHours =
+        data.maxWeeklyHours !== undefined && data.maxWeeklyHours !== null
+          ? Number(data.maxWeeklyHours)
+          : workloadRule.defaultMaxWeeklyHours;
+
       await client.query(
         `INSERT INTO faculty_profiles (user_id, short_code, department_id, designation, max_weekly_hours, phone)
          VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -965,7 +1023,7 @@ async function createUser(data, actor) {
           data.shortCode,
           data.departmentId,
           data.designation || (role.code === 'HOD' ? 'Head of Department' : 'Assistant Professor'),
-          data.maxWeeklyHours || 18,
+          maxWeeklyHours,
           data.phone || null,
         ]
       );
@@ -975,9 +1033,30 @@ async function createUser(data, actor) {
       if (!data.rollNumber || !data.programId || !data.semester) {
         throw new AppError(400, 'VALIDATION_ERROR', 'rollNumber, programId, and semester are required for Student accounts.');
       }
-      await client.query(
-        `INSERT INTO student_profiles (user_id, roll_number, program_id, semester, division_id, teaching_group_id, phone)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+
+      let divisionMeta = null;
+      if (data.divisionId) {
+        const divRes = await client.query(
+          'SELECT id, program_id, semester, academic_year_id, admission_batch FROM divisions WHERE id = $1',
+          [data.divisionId]
+        );
+        divisionMeta = divRes.rows[0] || null;
+        if (!divisionMeta) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Selected division does not exist.');
+        }
+        if (Number(divisionMeta.program_id) !== Number(data.programId)) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Selected division belongs to a different program.');
+        }
+      }
+
+      const resolvedBatch =
+        normalizeBatch(data.admissionBatch) ||
+        deriveBatchFromRollNumber(data.rollNumber) ||
+        normalizeBatch(divisionMeta?.admission_batch);
+      const stuProfileRes = await client.query(
+        `INSERT INTO student_profiles (user_id, roll_number, program_id, semester, division_id, teaching_group_id, admission_batch, phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id`,
         [
           user.id,
           data.rollNumber,
@@ -985,7 +1064,61 @@ async function createUser(data, actor) {
           data.semester,
           data.divisionId || null,
           data.teachingGroupId || null,
+          resolvedBatch,
           data.phone || null,
+        ]
+      );
+      const studentProfileId = stuProfileRes.rows[0].id;
+
+      let enrollmentAyId = divisionMeta?.academic_year_id || null;
+      if (!enrollmentAyId) {
+        const ayRes = await client.query('SELECT id FROM academic_years ORDER BY is_active DESC, label DESC LIMIT 1');
+        enrollmentAyId = ayRes.rows[0]?.id || null;
+      }
+      const termRow = enrollmentAyId
+        ? await academicTermService.resolveTermForSemester(client, {
+            semester: data.semester,
+            academicYearId: enrollmentAyId,
+          })
+        : null;
+
+      const enrRes = await client.query(
+        `INSERT INTO student_enrollments (
+           student_profile_id, academic_year_id, term_id, program_id, semester,
+           division_id, teaching_group_id, admission_batch, enrollment_status,
+           effective_from, created_by
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', CURRENT_DATE, $9)
+         RETURNING id`,
+        [
+          studentProfileId,
+          enrollmentAyId,
+          termRow?.id || null,
+          data.programId,
+          data.semester,
+          data.divisionId || null,
+          data.teachingGroupId || null,
+          resolvedBatch,
+          actor.id,
+        ]
+      );
+
+      await client.query(
+        `INSERT INTO promotion_history (
+           student_profile_id, from_enrollment_id, to_enrollment_id, action_type,
+           from_academic_year_id, to_academic_year_id, from_semester, to_semester,
+           from_division_id, to_division_id, from_teaching_group_id, to_teaching_group_id,
+           reason, approved_by
+         )
+         VALUES ($1, NULL, $2, 'INITIAL_ENROLLMENT', NULL, $3, NULL, $4, NULL, $5, NULL, $6, 'Initial student provisioning', $7)`,
+        [
+          studentProfileId,
+          enrRes.rows[0].id,
+          enrollmentAyId,
+          data.semester,
+          data.divisionId || null,
+          data.teachingGroupId || null,
+          actor.id,
         ]
       );
     }
@@ -1001,6 +1134,531 @@ async function createUser(data, actor) {
     });
 
     return { ...user, role: role.code };
+  });
+}
+
+/* ---------- Bulk Student CSV Import ---------- */
+
+const IMPORT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const IMPORT_ADMISSION_BATCH_PATTERN = /^(\d{4})-(\d{2})$/;
+
+function normalizeImportEmail(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+function normalizeImportRollNumber(value) {
+  return String(value ?? '').trim().toUpperCase();
+}
+
+function parseImportSemester(value) {
+  const text = String(value ?? '').trim();
+  if (!/^\d+$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isInteger(number) && number >= 1 && number <= 12 ? number : null;
+}
+
+function isValidImportBatch(value) {
+  const match = IMPORT_ADMISSION_BATCH_PATTERN.exec(String(value ?? '').trim());
+  if (!match) return false;
+  const startYear = Number(match[1]);
+  const endYear = Number(match[2]);
+  return Number.isInteger(startYear) && endYear === (startYear + 1) % 100;
+}
+
+function generateTemporaryPassword() {
+  // 9 random bytes -> exactly 12 base64url characters.
+  return crypto.randomBytes(9).toString('base64url');
+}
+
+/**
+ * Optional administrator-supplied initial password for a bulk import batch.
+ * Blank means "use the random temporary password" behavior instead.
+ */
+function normalizeStudentImportSharedPassword(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw !== 'string') {
+    throw new AppError(
+      400,
+      'INVALID_DEFAULT_PASSWORD',
+      'Shared initial password must be a string.'
+    );
+  }
+
+  const value = raw.trim();
+  if (value.length < 6 || value.length > 128) {
+    throw new AppError(
+      400,
+      'INVALID_DEFAULT_PASSWORD',
+      'Shared initial password must be between 6 and 128 characters.'
+    );
+  }
+  return value;
+}
+
+function divisionImportKey(programId, semester, name) {
+  return `${Number(programId)}|${Number(semester)}|${String(name ?? '').trim().toLowerCase()}`;
+}
+
+/**
+ * Loads every lookup the validator needs in a handful of batched queries.
+ * Read-only: preview can call this without writing anything.
+ */
+async function loadStudentImportReference(runner = db) {
+  const activeTermRes = await runner.query(
+    `SELECT t.id, t.academic_year_id, t.term_type, ay.label AS academic_year_label
+     FROM academic_terms t
+     JOIN academic_years ay ON ay.id = t.academic_year_id
+     WHERE t.is_active = TRUE
+     LIMIT 1`
+  );
+  const activeTerm = activeTermRes.rows[0] || null;
+
+  let academicYearId = activeTerm ? activeTerm.academic_year_id : null;
+  let academicYearLabel = activeTerm ? activeTerm.academic_year_label : null;
+
+  if (!academicYearId) {
+    const yearRes = await runner.query(
+      `SELECT id, label FROM academic_years
+       ORDER BY is_active DESC, label DESC
+       LIMIT 1`
+    );
+    if (yearRes.rows[0]) {
+      academicYearId = yearRes.rows[0].id;
+      academicYearLabel = yearRes.rows[0].label;
+    }
+  }
+
+  // Sequential on purpose: commit runs these through a single transaction
+  // client, and pg clients must not have overlapping queries.
+  const programsRes = await runner.query(
+    'SELECT id, code, name, total_semesters FROM programs ORDER BY id'
+  );
+  const divisionsRes = await runner.query(
+    `SELECT id, program_id, semester, name, admission_batch
+     FROM divisions
+     WHERE ($1::int IS NULL OR academic_year_id = $1)
+     ORDER BY id`,
+    [academicYearId]
+  );
+  const groupsRes = await runner.query(
+    'SELECT id, division_id, code, group_type FROM teaching_groups ORDER BY id'
+  );
+  const termsRes = academicYearId
+    ? await runner.query(
+        `SELECT id, academic_year_id, term_type
+         FROM academic_terms
+         WHERE academic_year_id = $1
+         ORDER BY id`,
+        [academicYearId]
+      )
+    : { rows: [] };
+
+  return {
+    activeTerm,
+    academicYearId,
+    academicYearLabel,
+    programs: programsRes.rows,
+    divisions: divisionsRes.rows,
+    teachingGroups: groupsRes.rows,
+    terms: termsRes.rows,
+  };
+}
+
+function addStudentImportDuplicateErrors(rows, keySelector, label) {
+  const groups = new Map();
+
+  rows.forEach((row) => {
+    const key = keySelector(row);
+    if (!key) return;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  });
+
+  groups.forEach((group, key) => {
+    if (group.length < 2) return;
+    const rowNumbers = Array.from(new Set(group.map((row) => row.rowNumber))).sort((a, b) => a - b);
+    const message = `Duplicate ${label} "${key}" appears on rows ${rowNumbers.join(', ')}.`;
+    group.forEach((row) => row.errors.push(message));
+  });
+}
+
+/**
+ * Validates parsed CSV rows against the database reference. Never writes.
+ * The returned `records` are internal (used by commit) while `rows` is the
+ * sanitized preview shape returned by the API.
+ */
+async function validateStudentImportRows(rawRows, reference, runner = db) {
+  const programByCode = new Map(
+    (reference.programs || []).map((program) => [String(program.code ?? '').trim().toUpperCase(), program])
+  );
+  const divisionByScope = new Map(
+    (reference.divisions || []).map((division) => [
+      divisionImportKey(division.program_id, division.semester, division.name),
+      division,
+    ])
+  );
+  const groupByDivisionCode = new Map(
+    (reference.teachingGroups || []).map((group) => [
+      `${Number(group.division_id)}|${String(group.code ?? '').trim().toLowerCase()}`,
+      group,
+    ])
+  );
+  const termIdByType = new Map(
+    (reference.terms || []).map((term) => [String(term.term_type ?? '').toUpperCase(), term.id])
+  );
+
+  const records = rawRows.map((rawRow) => {
+    const values = rawRow.values || {};
+    const errors = [];
+
+    const name = String(values.name ?? '').trim();
+    const email = normalizeImportEmail(values.email);
+    const rollNumber = normalizeImportRollNumber(values.roll_number);
+    const programCode = String(values.program_code ?? '').trim().toUpperCase();
+    const semesterRaw = String(values.semester ?? '').trim();
+    const semester = parseImportSemester(semesterRaw);
+    const divisionName = String(values.division_name ?? '').trim();
+    const teachingGroupName = String(values.teaching_group_name ?? '').trim();
+    const phone = String(values.phone ?? '').trim();
+    const rawBatch = normalizeBatch(values.admission_batch);
+    const derivedBatch = deriveBatchFromRollNumber(rollNumber);
+    const admissionBatch = rawBatch || derivedBatch;
+
+    if (!name) errors.push('Name is required.');
+    if (!email) {
+      errors.push('Email is required.');
+    } else if (!IMPORT_EMAIL_PATTERN.test(email)) {
+      errors.push(`Email "${email}" is not a valid email address.`);
+    }
+    if (!rollNumber) {
+      errors.push('Roll number is required.');
+    }
+    if (!programCode) {
+      errors.push('Program code is required.');
+    }
+    if (!semesterRaw) {
+      errors.push('Semester is required.');
+    } else if (semester === null) {
+      errors.push('Semester must be a whole number between 1 and 12.');
+    }
+
+    let program = null;
+    if (programCode) {
+      program = programByCode.get(programCode) || null;
+      if (!program) {
+        errors.push(`Program code "${programCode}" was not found.`);
+      }
+    }
+
+    if (program && semester !== null && semester > Number(program.total_semesters || 0)) {
+      errors.push(
+        `Semester ${semester} is outside ${program.code}'s ${program.total_semesters}-semester duration.`
+      );
+    }
+
+    let division = null;
+    if (divisionName) {
+      if (!program || semester === null) {
+        errors.push('Division cannot be resolved until program_code and semester are valid.');
+      } else {
+        division = divisionByScope.get(divisionImportKey(program.id, semester, divisionName)) || null;
+        if (!division) {
+          errors.push(
+            `Division "${divisionName}" was not found for ${program.code} semester ${semester} in the active academic year${
+              reference.academicYearLabel ? ` (${reference.academicYearLabel})` : ''
+            }.`
+          );
+        }
+      }
+    }
+
+    let teachingGroup = null;
+    if (teachingGroupName) {
+      if (!division) {
+        errors.push('Teaching group cannot be resolved without a valid division_name.');
+      } else {
+        teachingGroup =
+          groupByDivisionCode.get(
+            `${Number(division.id)}|${teachingGroupName.trim().toLowerCase()}`
+          ) || null;
+        if (!teachingGroup) {
+          errors.push(
+            `Teaching group "${teachingGroupName}" was not found in division "${division.name}".`
+          );
+        }
+      }
+    }
+
+    if (rawBatch && !isValidImportBatch(rawBatch)) {
+      errors.push(
+        `Admission batch "${rawBatch}" is invalid. Use YYYY-YY format (for example 2025-26).`
+      );
+    }
+    if (!admissionBatch) {
+      errors.push(
+        `Admission batch could not be derived from roll number "${rollNumber || '(blank)'}" and none was provided. Roll numbers need a 2-digit year prefix.`
+      );
+    }
+
+    const divisionBatch = normalizeBatch(division?.admission_batch);
+    if (divisionBatch && admissionBatch && divisionBatch !== admissionBatch) {
+      errors.push(
+        `Admission batch "${admissionBatch}" does not match division "${division.name}" batch "${divisionBatch}".`
+      );
+    }
+
+    let termId = null;
+    if (semester !== null) {
+      termId = termIdByType.get(termTypeFromSemester(semester)) ?? null;
+    }
+
+    const data = {
+      name,
+      email,
+      rollNumber,
+      programCode,
+      semester: semester ?? semesterRaw,
+      programId: program?.id ?? null,
+      programName: program?.name ?? null,
+      divisionName,
+      divisionId: division?.id ?? null,
+      teachingGroupName,
+      teachingGroupId: teachingGroup?.id ?? null,
+      phone,
+      admissionBatch: admissionBatch || rawBatch || '',
+      academicYearId: reference.academicYearId ?? null,
+      academicYearLabel: reference.academicYearLabel ?? null,
+      termId,
+    };
+
+    return {
+      rowNumber: rawRow.rowNumber,
+      data,
+      errors,
+      emailKey: email,
+      rollKey: rollNumber,
+    };
+  });
+
+  addStudentImportDuplicateErrors(records, (row) => row.emailKey, 'email');
+  addStudentImportDuplicateErrors(records, (row) => row.rollKey, 'roll number');
+
+  const emails = Array.from(new Set(records.map((row) => row.emailKey).filter(Boolean)));
+  const rollNumbers = Array.from(new Set(records.map((row) => row.rollKey).filter(Boolean)));
+
+  const existingEmailsRes = await runner.query(
+    `SELECT LOWER(email) AS email
+     FROM users
+     WHERE LOWER(email) = ANY($1::text[])`,
+    [emails]
+  );
+  const existingRollsRes = await runner.query(
+    `SELECT UPPER(roll_number) AS roll_number
+     FROM student_profiles
+     WHERE UPPER(roll_number) = ANY($1::text[])`,
+    [rollNumbers]
+  );
+
+  const existingEmails = new Set(
+    (existingEmailsRes.rows || []).map((row) => normalizeImportEmail(row.email))
+  );
+  const existingRollNumbers = new Set(
+    (existingRollsRes.rows || []).map((row) => normalizeImportRollNumber(row.roll_number))
+  );
+
+  records.forEach((row) => {
+    if (existingEmails.has(row.emailKey)) {
+      row.errors.push(`Email "${row.emailKey}" already exists in the system.`);
+    }
+    if (existingRollNumbers.has(row.rollKey)) {
+      row.errors.push(`Roll number "${row.rollKey}" already exists in the system.`);
+    }
+  });
+
+  const publicRows = records.map((row) => ({
+    rowNumber: row.rowNumber,
+    status: row.errors.length > 0 ? 'ERROR' : 'VALID',
+    data: row.data,
+    errors: row.errors,
+  }));
+  const errorCount = publicRows.filter((row) => row.status === 'ERROR').length;
+
+  return {
+    totalRows: publicRows.length,
+    validCount: publicRows.length - errorCount,
+    errorCount,
+    rows: publicRows,
+    records,
+    academicYearId: reference.academicYearId ?? null,
+  };
+}
+
+function publicStudentImportPreview(result) {
+  return {
+    totalRows: result.totalRows,
+    validCount: result.validCount,
+    errorCount: result.errorCount,
+    rows: result.rows,
+  };
+}
+
+/** Dry-run: parses + validates a CSV buffer without writing to the database. */
+async function previewStudentImportCsv(csvInput, runner = db) {
+  const text = Buffer.isBuffer(csvInput) ? csvInput.toString('utf8') : String(csvInput ?? '');
+  const parsed = parseStudentImportCsv(text);
+  const reference = await loadStudentImportReference(runner);
+  const result = await validateStudentImportRows(parsed.rows, reference, runner);
+  return publicStudentImportPreview(result);
+}
+
+/**
+ * All-or-nothing import. Validation runs again inside the transaction; any
+ * row error aborts before the first INSERT. Credentials are returned exactly
+ * once and are never written to audit logs or server logs.
+ */
+async function importStudentsCsv(csvInput, actor, options = {}) {
+  const text = Buffer.isBuffer(csvInput) ? csvInput.toString('utf8') : String(csvInput ?? '');
+  const parsed = parseStudentImportCsv(text);
+  const sharedPassword = normalizeStudentImportSharedPassword(options.defaultPassword);
+
+  return db.withTransaction(async (client) => {
+    const reference = await loadStudentImportReference(client);
+    const validation = await validateStudentImportRows(parsed.rows, reference, client);
+
+    if (validation.errorCount > 0) {
+      throw new AppError(
+        400,
+        'STUDENT_IMPORT_VALIDATION_FAILED',
+        `${validation.errorCount} row(s) failed validation. No students were imported.`,
+        publicStudentImportPreview(validation)
+      );
+    }
+
+    const roleRes = await client.query('SELECT id, code FROM roles WHERE code = $1', ['STUDENT']);
+    const studentRole = roleRes.rows[0];
+    if (!studentRole) {
+      throw new AppError(500, 'STUDENT_ROLE_MISSING', 'The STUDENT role is not configured.');
+    }
+
+    const credentials = [];
+    // Hash once per batch when the admin chose one shared initial password;
+    // the raw password never leaves this function and is never audited.
+    const sharedPasswordHash = sharedPassword ? await bcrypt.hash(sharedPassword, 10) : null;
+
+    for (const record of validation.records) {
+      const data = record.data;
+      const temporaryPassword = sharedPassword ? null : generateTemporaryPassword();
+      const passwordHash = sharedPasswordHash || (await bcrypt.hash(temporaryPassword, 10));
+
+      const userRes = await client.query(
+        `INSERT INTO users (name, email, password_hash, role_id, is_active)
+         VALUES ($1, $2, $3, $4, TRUE)
+         RETURNING id, name, email`,
+        [data.name, data.email, passwordHash, studentRole.id]
+      );
+      const user = userRes.rows[0];
+
+      const profileRes = await client.query(
+        `INSERT INTO student_profiles (
+           user_id, roll_number, program_id, semester, division_id,
+           teaching_group_id, admission_batch, phone
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id`,
+        [
+          user.id,
+          data.rollNumber,
+          data.programId,
+          Number(data.semester),
+          data.divisionId,
+          data.teachingGroupId,
+          data.admissionBatch,
+          data.phone || null,
+        ]
+      );
+      const studentProfileId = profileRes.rows[0].id;
+
+      const enrollmentRes = await client.query(
+        `INSERT INTO student_enrollments (
+           student_profile_id, academic_year_id, term_id, program_id, semester,
+           division_id, teaching_group_id, admission_batch, enrollment_status,
+           effective_from, created_by
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', CURRENT_DATE, $9)
+         RETURNING id`,
+        [
+          studentProfileId,
+          reference.academicYearId,
+          data.termId,
+          data.programId,
+          Number(data.semester),
+          data.divisionId,
+          data.teachingGroupId,
+          data.admissionBatch,
+          actor.id,
+        ]
+      );
+
+      await client.query(
+        `INSERT INTO promotion_history (
+           student_profile_id, from_enrollment_id, to_enrollment_id, action_type,
+           from_academic_year_id, to_academic_year_id, from_semester, to_semester,
+           from_division_id, to_division_id, from_teaching_group_id, to_teaching_group_id,
+           reason, approved_by
+         )
+         VALUES ($1, NULL, $2, 'INITIAL_ENROLLMENT', NULL, $3, NULL, $4, NULL, $5, NULL, $6, $7, $8)`,
+        [
+          studentProfileId,
+          enrollmentRes.rows[0].id,
+          reference.academicYearId,
+          Number(data.semester),
+          data.divisionId,
+          data.teachingGroupId,
+          'Initial student provisioning (bulk CSV import)',
+          actor.id,
+        ]
+      );
+
+      if (!sharedPassword) {
+        credentials.push({
+          rollNumber: data.rollNumber,
+          name: data.name,
+          email: data.email,
+          temporaryPassword,
+        });
+      }
+    }
+
+    const batches = Array.from(
+      new Set(validation.records.map((record) => record.data.admissionBatch).filter(Boolean))
+    ).sort();
+    const programCodes = Array.from(
+      new Set(validation.records.map((record) => record.data.programCode).filter(Boolean))
+    ).sort();
+
+    await recordAudit(client, {
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'STUDENTS_BULK_IMPORTED',
+      entityType: 'users',
+      entityId: null,
+      // Deliberately excludes names, emails, passwords, and password hashes.
+      details: { count: validation.records.length, batches, programCodes },
+      ipAddress: actor.ipAddress,
+    });
+
+    if (sharedPassword) {
+      return {
+        importedCount: validation.records.length,
+        usedSharedPassword: true,
+      };
+    }
+
+    return {
+      importedCount: credentials.length,
+      usedSharedPassword: false,
+      credentials,
+    };
   });
 }
 
@@ -1083,10 +1741,27 @@ async function deleteUser(id, actor) {
   });
 }
 
+const VALID_ALLOCATION_ROLES = new Set(['PRIMARY', 'CO_TEACHER']);
+
+function normalizeAllocationRole(raw = 'PRIMARY') {
+  const role = String(raw || 'PRIMARY').trim().toUpperCase();
+  if (!VALID_ALLOCATION_ROLES.has(role)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Allocation role must be PRIMARY or CO_TEACHER.');
+  }
+  return role;
+}
+
 /* ---------- Class Allocations ---------- */
-async function listAllocations({ programId = null, semester = null, facultyId = null } = {}) {
+async function listAllocations({ programId = null, semester = null, facultyId = null, status = 'ACTIVE' } = {}) {
   const conditions = [];
   const params = [];
+  const statusFilter = String(status || 'ACTIVE').trim().toUpperCase();
+
+  if (statusFilter === 'ACTIVE') {
+    conditions.push('ca.is_active = TRUE');
+  } else if (statusFilter === 'ENDED') {
+    conditions.push('ca.is_active = FALSE');
+  }
 
   if (programId) {
     params.push(programId);
@@ -1123,6 +1798,10 @@ async function listAllocations({ programId = null, semester = null, facultyId = 
        tg.code AS teaching_group_code,
        ca.room_code,
        ca.weekly_hours,
+       ca.role,
+       ca.is_active,
+       ca.effective_from,
+       ca.effective_to,
        ca.created_at
      FROM class_allocations ca
      JOIN users u ON u.id = ca.faculty_id
@@ -1139,10 +1818,14 @@ async function listAllocations({ programId = null, semester = null, facultyId = 
   return res.rows;
 }
 
-async function validateAllocationTarget(client, data) {
+async function validateAllocationTarget(client, data, existingAllocation = null) {
+  const role = normalizeAllocationRole(data.role || existingAllocation?.role || 'PRIMARY');
+
   const facRes = await client.query(
-    `SELECT u.id, r.code AS role
-     FROM users u JOIN roles r ON r.id = u.role_id
+    `SELECT u.id, u.name, fp.max_weekly_hours, r.code AS role
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     LEFT JOIN faculty_profiles fp ON fp.user_id = u.id
      WHERE u.id = $1 AND u.is_active = TRUE`,
     [data.facultyId]
   );
@@ -1151,10 +1834,26 @@ async function validateAllocationTarget(client, data) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Allocated facultyId must reference an active Faculty or HOD user.');
   }
 
-  const subRes = await client.query('SELECT id, program_id, semester, admission_batch FROM subjects WHERE id = $1', [data.subjectId]);
-  const divRes = await client.query('SELECT id, program_id, semester, admission_batch FROM divisions WHERE id = $1', [data.divisionId]);
+  const subRes = await client.query(
+    'SELECT id, department_id, program_id, semester, admission_batch FROM subjects WHERE id = $1',
+    [data.subjectId]
+  );
+  const divRes = await client.query(
+    'SELECT id, program_id, semester, admission_batch FROM divisions WHERE id = $1',
+    [data.divisionId]
+  );
   if (!subRes.rows[0] || !divRes.rows[0]) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Subject or division not found.');
+  }
+  if (
+    subRes.rows[0].program_id !== divRes.rows[0].program_id ||
+    subRes.rows[0].semester !== divRes.rows[0].semester
+  ) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Subject and division must belong to the same program and semester.'
+    );
   }
   if (!matchesBatch(divRes.rows[0].admission_batch, subRes.rows[0].admission_batch)) {
     throw new AppError(
@@ -1174,12 +1873,139 @@ async function validateAllocationTarget(client, data) {
     }
   }
 
-  return { subject: subRes.rows[0], division: divRes.rows[0] };
+  if (role === 'PRIMARY') {
+    const dupPrimaryRes = await client.query(
+      `SELECT ca.id, u.name AS faculty_name
+       FROM class_allocations ca
+       JOIN users u ON u.id = ca.faculty_id
+       WHERE ca.subject_id = $1
+         AND ca.division_id = $2
+         AND COALESCE(ca.teaching_group_id, 0) = COALESCE($3, 0)
+         AND ca.is_active = TRUE
+         AND ca.role = 'PRIMARY'
+         AND ($4::int IS NULL OR ca.id <> $4)`,
+      [data.subjectId, data.divisionId, data.teachingGroupId || null, existingAllocation?.id || null]
+    );
+    if (dupPrimaryRes.rowCount > 0) {
+      throw new AppError(
+        409,
+        'ALLOCATION_CONFLICT',
+        `Already assigned as PRIMARY to ${dupPrimaryRes.rows[0].faculty_name}. Assign as CO_TEACHER or end the existing PRIMARY assignment first.`
+      );
+    }
+  }
+
+  const dupFacultyRes = await client.query(
+    `SELECT ca.id, ca.role
+     FROM class_allocations ca
+     WHERE ca.subject_id = $1
+       AND ca.division_id = $2
+       AND COALESCE(ca.teaching_group_id, 0) = COALESCE($3, 0)
+       AND ca.faculty_id = $4
+       AND ca.is_active = TRUE
+       AND ($5::int IS NULL OR ca.id <> $5)`,
+    [
+      data.subjectId,
+      data.divisionId,
+      data.teachingGroupId || null,
+      data.facultyId,
+      existingAllocation?.id || null,
+    ]
+  );
+  if (dupFacultyRes.rowCount > 0) {
+    throw new AppError(
+      409,
+      'ALLOCATION_CONFLICT',
+      `${faculty.name} already holds an active ${dupFacultyRes.rows[0].role} assignment for this class.`
+    );
+  }
+
+  return { subject: subRes.rows[0], division: divRes.rows[0], faculty, role };
+}
+
+async function assertAdminTermWorkload(client, target, term, weeklyHours, existingAllocation = null) {
+  const loadRes = await client.query(
+    `SELECT COALESCE(SUM(ca.weekly_hours), 0)::int AS current_hours
+     FROM class_allocations ca
+     WHERE ca.faculty_id = $1 AND ca.term_id = $2 AND ca.is_active = TRUE`,
+    [target.faculty.id, term.id]
+  );
+  const currentHours = Number(loadRes.rows[0]?.current_hours || 0);
+  const previousHours =
+    existingAllocation &&
+    existingAllocation.is_active !== false &&
+    Number(existingAllocation.faculty_id) === Number(target.faculty.id) &&
+    Number(existingAllocation.term_id) === Number(term.id)
+      ? Number(existingAllocation.weekly_hours || 0)
+      : 0;
+  const effectiveCurrent = Math.max(0, currentHours - previousHours);
+  const rule = await getEffectiveWorkloadRule(client, target.subject.department_id);
+  const cap = Number(target.faculty.max_weekly_hours || rule.defaultMaxWeeklyHours || 18);
+  const projected = effectiveCurrent + Number(weeklyHours || 0);
+
+  if (rule.enforceHardCap !== false && projected > cap) {
+    throw new AppError(
+      409,
+      'WORKLOAD_CAP_EXCEEDED',
+      `${target.faculty.name} would reach ${projected}/${cap} weekly hours in ${term.termLabel}. Reduce hours or end another assignment first.`
+    );
+  }
+}
+
+async function handleAdminTimetableLinks(client, allocationId, replacement = null) {
+  const linkedRes = await client.query(
+    `SELECT id, academic_year_id, day_of_week, start_time, end_time
+     FROM timetable_slots
+     WHERE allocation_id = $1`,
+    [allocationId]
+  );
+  if (linkedRes.rowCount === 0) return 0;
+  if (!replacement) {
+    throw new AppError(
+      409,
+      'TIMETABLE_SLOTS_LINKED',
+      `This assignment is linked to ${linkedRes.rowCount} timetable slot(s). Reassign or remove those timetable slots before ending it.`
+    );
+  }
+  const slotIds = linkedRes.rows.map((r) => r.id);
+  for (const slot of linkedRes.rows) {
+    const clashRes = await client.query(
+      `SELECT id
+       FROM timetable_slots
+       WHERE faculty_id = $1
+         AND day_of_week = $2
+         AND start_time < $3
+         AND $4 < end_time
+         AND NOT (id = ANY($5::int[]))
+         AND ($6::int IS NULL OR academic_year_id IS NULL OR academic_year_id = $6)
+       LIMIT 1`,
+      [
+        replacement.facultyId,
+        slot.day_of_week,
+        slot.end_time,
+        slot.start_time,
+        slotIds,
+        slot.academic_year_id || replacement.academicYearId || null,
+      ]
+    );
+    if (clashRes.rowCount > 0) {
+      throw new AppError(
+        409,
+        'TIMETABLE_SLOTS_CONFLICT',
+        'Reassigning linked timetable slots to this faculty member would create a timetable clash.'
+      );
+    }
+  }
+  await client.query(
+    `UPDATE timetable_slots SET allocation_id = $2, faculty_id = $3, updated_at = NOW() WHERE allocation_id = $1`,
+    [allocationId, replacement.newAllocationId, replacement.facultyId]
+  );
+  return linkedRes.rowCount;
 }
 
 async function createAllocation(data, actor) {
   return db.withTransaction(async (client) => {
-    const target = await validateAllocationTarget(client, data);
+    const target = await validateAllocationTarget(client, data, null);
     const term = await academicTermService.resolveTermForSemester(client, {
       semester: target.division.semester,
       academicYearId: data.academicYearId || null,
@@ -1191,11 +2017,14 @@ async function createAllocation(data, actor) {
         'No academic term is configured for this allocation. Set up the academic term first.'
       );
     }
+    const weeklyHours = data.weeklyHours || 4;
+    await assertAdminTermWorkload(client, target, term, weeklyHours, null);
 
     const res = await client.query(
       `INSERT INTO class_allocations
-         (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id,
+          room_code, weekly_hours, role, is_active, effective_from, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, CURRENT_DATE, $10)
        RETURNING *`,
       [
         data.academicYearId || term.academicYearId || null,
@@ -1205,7 +2034,8 @@ async function createAllocation(data, actor) {
         data.divisionId,
         data.teachingGroupId || null,
         data.roomCode || null,
-        data.weeklyHours || 4,
+        weeklyHours,
+        target.role,
         actor.id,
       ]
     );
@@ -1225,6 +2055,7 @@ async function createAllocation(data, actor) {
         divisionId: created.division_id,
         teachingGroupId: created.teaching_group_id,
         roomCode: created.room_code,
+        role: created.role,
       },
       ipAddress: actor.ipAddress,
     });
@@ -1234,10 +2065,24 @@ async function createAllocation(data, actor) {
 
 async function updateAllocation(id, data, actor) {
   return db.withTransaction(async (client) => {
-    const target = await validateAllocationTarget(client, data);
+    const existingRes = await client.query('SELECT * FROM class_allocations WHERE id = $1 FOR UPDATE', [id]);
+    if (existingRes.rowCount === 0) throw new AppError(404, 'NOT_FOUND', 'Class allocation not found.');
+    const existing = existingRes.rows[0];
+    if (existing.is_active === false) {
+      throw new AppError(409, 'ALLOCATION_ENDED', 'Ended class allocations are read-only history.');
+    }
+
+    const merged = {
+      ...data,
+      role: data.role || existing.role || 'PRIMARY',
+      academicYearId: data.academicYearId !== undefined ? data.academicYearId : existing.academic_year_id,
+      weeklyHours: data.weeklyHours || existing.weekly_hours || 4,
+    };
+
+    const target = await validateAllocationTarget(client, merged, existing);
     const term = await academicTermService.resolveTermForSemester(client, {
       semester: target.division.semester,
-      academicYearId: data.academicYearId || null,
+      academicYearId: merged.academicYearId || null,
     });
     if (!term) {
       throw new AppError(
@@ -1246,26 +2091,89 @@ async function updateAllocation(id, data, actor) {
         'No academic term is configured for this allocation. Set up the academic term first.'
       );
     }
+    await assertAdminTermWorkload(client, target, term, merged.weeklyHours, existing);
+
+    const facultyChanged = Number(merged.facultyId) !== Number(existing.faculty_id);
+    const scopeChanged =
+      Number(merged.subjectId) !== Number(existing.subject_id) ||
+      Number(merged.divisionId) !== Number(existing.division_id) ||
+      Number(merged.teachingGroupId || 0) !== Number(existing.teaching_group_id || 0);
+
+    // Never overwrite faculty_id or class scope in place: end old row and create a new row atomically.
+    if (facultyChanged || scopeChanged) {
+      await client.query(
+        `UPDATE class_allocations
+         SET is_active = FALSE, effective_to = CURRENT_DATE, updated_at = NOW()
+         WHERE id = $1 AND is_active = TRUE`,
+        [id]
+      );
+
+      const insRes = await client.query(
+        `INSERT INTO class_allocations
+           (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id,
+            room_code, weekly_hours, role, is_active, effective_from, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, CURRENT_DATE, $10)
+         RETURNING *`,
+        [
+          merged.academicYearId || term.academicYearId || null,
+          term.id,
+          merged.facultyId,
+          merged.subjectId,
+          merged.divisionId,
+          merged.teachingGroupId || null,
+          merged.roomCode || null,
+          merged.weeklyHours,
+          target.role,
+          actor.id,
+        ]
+      );
+      const created = insRes.rows[0];
+
+      await handleAdminTimetableLinks(
+        client,
+        id,
+        scopeChanged
+          ? null
+          : { newAllocationId: created.id, facultyId: merged.facultyId, academicYearId: term.academicYearId }
+      );
+
+      await recordAudit(client, {
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: 'ALLOCATION_REASSIGNED',
+        entityType: 'class_allocations',
+        entityId: created.id,
+        details: {
+          previousAllocationId: id,
+          newAllocationId: created.id,
+          previousFacultyId: existing.faculty_id,
+          termId: term.id,
+          termType: term.termType,
+          facultyId: created.faculty_id,
+          subjectId: created.subject_id,
+          divisionId: created.division_id,
+          role: created.role,
+          roomCode: created.room_code,
+        },
+        ipAddress: actor.ipAddress,
+      });
+      return created;
+    }
 
     const res = await client.query(
       `UPDATE class_allocations
-       SET academic_year_id = $1, term_id = $2, faculty_id = $3, subject_id = $4, division_id = $5,
-           teaching_group_id = $6, room_code = $7, weekly_hours = $8, updated_at = NOW()
-       WHERE id = $9
+       SET academic_year_id = $1, term_id = $2, room_code = $3, weekly_hours = $4, role = $5, updated_at = NOW()
+       WHERE id = $6
        RETURNING *`,
       [
-        data.academicYearId || term.academicYearId || null,
+        merged.academicYearId || term.academicYearId || null,
         term.id,
-        data.facultyId,
-        data.subjectId,
-        data.divisionId,
-        data.teachingGroupId || null,
-        data.roomCode || null,
-        data.weeklyHours || 4,
+        merged.roomCode || null,
+        merged.weeklyHours,
+        target.role,
         id,
       ]
     );
-    if (res.rowCount === 0) throw new AppError(404, 'NOT_FOUND', 'Class allocation not found.');
     const updated = res.rows[0];
     await recordAudit(client, {
       actorUserId: actor.id,
@@ -1279,6 +2187,7 @@ async function updateAllocation(id, data, actor) {
         facultyId: updated.faculty_id,
         subjectId: updated.subject_id,
         divisionId: updated.division_id,
+        role: updated.role,
         roomCode: updated.room_code,
       },
       ipAddress: actor.ipAddress,
@@ -1289,37 +2198,106 @@ async function updateAllocation(id, data, actor) {
 
 async function deleteAllocation(id, actor) {
   return db.withTransaction(async (client) => {
-    const res = await client.query(
-      'DELETE FROM class_allocations WHERE id = $1 RETURNING id, faculty_id, subject_id, division_id',
+    const existingRes = await client.query(
+      'SELECT id, faculty_id, subject_id, division_id, role, is_active FROM class_allocations WHERE id = $1 FOR UPDATE',
       [id]
     );
-    if (res.rowCount === 0) throw new AppError(404, 'NOT_FOUND', 'Class allocation not found.');
+    if (existingRes.rowCount === 0) throw new AppError(404, 'NOT_FOUND', 'Class allocation not found.');
+    const existing = existingRes.rows[0];
+    if (existing.is_active === false) {
+      throw new AppError(409, 'ALLOCATION_ALREADY_ENDED', 'This class allocation has already ended.');
+    }
+
+    await handleAdminTimetableLinks(client, id, null);
+
+    const res = await client.query(
+      `UPDATE class_allocations
+       SET is_active = FALSE, effective_to = CURRENT_DATE, updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, faculty_id, subject_id, division_id, role, effective_to`,
+      [id]
+    );
     await recordAudit(client, {
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: 'ALLOCATION_DELETED',
+      action: 'ALLOCATION_ENDED',
       entityType: 'class_allocations',
       entityId: id,
       details: res.rows[0],
       ipAddress: actor.ipAddress,
     });
-    return { deleted: true, id };
+    return { ended: true, deleted: true, id };
   });
 }
 
 /* ---------- Audit Logs ---------- */
-async function listAuditLogs({ limit = 40 } = {}) {
-  const safeLimit = Math.min(Math.max(Number(limit) || 40, 1), 200);
-  const res = await db.query(
-    `SELECT a.id, a.action, a.entity_type, a.entity_id, a.actor_role, a.details, a.ip_address, a.created_at,
-            u.name AS actor_name, u.email AS actor_email
-     FROM audit_logs a
-     LEFT JOIN users u ON u.id = a.actor_user_id
-     ORDER BY a.created_at DESC
-     LIMIT $1`,
-    [safeLimit]
-  );
-  return res.rows;
+async function listAuditLogs({
+  limit = 60,
+  action = '',
+  entityType = '',
+  actorRole = '',
+  q = '',
+} = {}) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 60, 1), 200);
+  const conditions = [];
+  const params = [];
+
+  if (action && action !== 'ALL') {
+    params.push(String(action).trim());
+    conditions.push(`a.action = $${params.length}`);
+  }
+  if (entityType && entityType !== 'ALL') {
+    params.push(String(entityType).trim());
+    conditions.push(`a.entity_type = $${params.length}`);
+  }
+  if (actorRole && actorRole !== 'ALL') {
+    params.push(String(actorRole).trim().toUpperCase());
+    conditions.push(`a.actor_role = $${params.length}`);
+  }
+  if (q && String(q).trim()) {
+    params.push(`%${String(q).trim().toLowerCase()}%`);
+    const idx = params.length;
+    conditions.push(`(
+      LOWER(COALESCE(a.action, '')) LIKE $${idx}
+      OR LOWER(COALESCE(a.entity_type, '')) LIKE $${idx}
+      OR LOWER(COALESCE(a.entity_id, '')) LIKE $${idx}
+      OR LOWER(COALESCE(u.name, '')) LIKE $${idx}
+      OR LOWER(COALESCE(u.email, '')) LIKE $${idx}
+      OR LOWER(COALESCE(a.details::text, '')) LIKE $${idx}
+    )`);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  params.push(safeLimit);
+
+  const [logsRes, metaRes] = await Promise.all([
+    db.query(
+      `SELECT a.id, a.action, a.entity_type, a.entity_id, a.actor_role, a.details, a.ip_address, a.created_at,
+              u.name AS actor_name, u.email AS actor_email
+       FROM audit_logs a
+       LEFT JOIN users u ON u.id = a.actor_user_id
+       ${where}
+       ORDER BY a.created_at DESC, a.id DESC
+       LIMIT $${params.length}`,
+      params
+    ),
+    db.query(
+      `SELECT
+         ARRAY_AGG(DISTINCT action ORDER BY action) FILTER (WHERE action IS NOT NULL) AS actions,
+         ARRAY_AGG(DISTINCT entity_type ORDER BY entity_type) FILTER (WHERE entity_type IS NOT NULL) AS entity_types,
+         ARRAY_AGG(DISTINCT actor_role ORDER BY actor_role) FILTER (WHERE actor_role IS NOT NULL) AS actor_roles
+       FROM audit_logs`
+    ),
+  ]);
+
+  return {
+    auditLogs: logsRes.rows,
+    filters: {
+      actions: metaRes.rows[0]?.actions || [],
+      entityTypes: metaRes.rows[0]?.entity_types || [],
+      actorRoles: metaRes.rows[0]?.actor_roles || [],
+    },
+  };
 }
 
 module.exports = {
@@ -1343,6 +2321,7 @@ module.exports = {
   deleteProgram,
   listDivisions,
   createDivision,
+  updateDivision,
   deleteDivision,
   createTeachingGroup,
   deleteTeachingGroup,
@@ -1353,6 +2332,8 @@ module.exports = {
   deleteSubject,
   listUsers,
   createUser,
+  previewStudentImportCsv,
+  importStudentsCsv,
   updateUser,
   deleteUser,
   listAllocations,

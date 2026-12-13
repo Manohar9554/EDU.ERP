@@ -123,7 +123,15 @@ export default function AdminAcademics() {
   const [deptForm, setDeptForm] = useState({ code: '', name: '', hodUserId: '' });
   const [ayForm, setAyForm] = useState({ label: '', startsOn: '', endsOn: '', isActive: false });
   const [progForm, setProgForm] = useState({ departmentId: '', code: '', name: '', totalSemesters: 6 });
-  const [divForm, setDivForm] = useState({ programId: '', semester: 1, name: '', stream: '' });
+  const [divForm, setDivForm] = useState({
+    programId: '',
+    academicYearId: '',
+    semester: 1,
+    name: '',
+    stream: '',
+    admissionBatch: '',
+  });
+  const [editingDivId, setEditingDivId] = useState(null);
   const [tgForm, setTgForm] = useState({ divisionId: '', code: '', groupType: 'LAB_BATCH', roomCode: '' });
   const [subForm, setSubForm] = useState(DEFAULT_SUBJECT_FORM);
   const [editingSubId, setEditingSubId] = useState(null);
@@ -169,6 +177,31 @@ export default function AdminAcademics() {
       return true;
     });
   }, [data.subjects, subFilterBatch, subFilterSem]);
+
+  const resetDivisionForm = useCallback(() => {
+    setEditingDivId(null);
+    setDivForm((f) => ({
+      programId: f.programId || data.programs[0]?.id || '',
+      academicYearId: f.academicYearId || data.academicYears.find((y) => y.is_active)?.id || '',
+      semester: f.semester || 1,
+      name: '',
+      stream: '',
+      admissionBatch: '',
+    }));
+  }, [data.programs, data.academicYears]);
+
+  const startEditDivision = (division) => {
+    setEditingDivId(division.id);
+    setDivForm({
+      programId: division.program_id || data.programs[0]?.id || '',
+      academicYearId: division.academic_year_id || '',
+      semester: division.semester || 1,
+      name: division.name || '',
+      stream: division.stream || '',
+      admissionBatch: division.admission_batch || '',
+    });
+    setFeedback({ type: '', text: '' });
+  };
 
   const resetSubjectForm = useCallback(() => {
     setEditingSubId(null);
@@ -349,6 +382,11 @@ export default function AdminAcademics() {
           <div className="erp-skel h-64" />
         ) : (
           <>
+            <datalist id="adm-subject-batches">
+              {batchSuggestions.map((b) => (
+                <option key={b} value={b} />
+              ))}
+            </datalist>
             {tab === 'departments' && (
               <div className="grid gap-6">
                 {hasPermission('department:create') && (
@@ -692,29 +730,53 @@ export default function AdminAcademics() {
 
             {tab === 'divisions' && (
               <div className="grid gap-6">
-                {hasPermission('division:create') && (
+                {(editingDivId ? hasPermission('division:update') : hasPermission('division:create')) && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <form
                       className="erp-card grid gap-4"
                       onSubmit={(e) => {
                         e.preventDefault();
+                        const isEdit = Boolean(editingDivId);
                         runAction(
                           () =>
-                            apiFetch('/api/admin/divisions', {
-                              method: 'POST',
-                              body: { ...divForm, programId: Number(divForm.programId), semester: Number(divForm.semester) },
-                            }).then(() => setDivForm((f) => ({ ...f, name: '', stream: '' }))),
-                          'Division created.'
+                            apiFetch(
+                              isEdit ? `/api/admin/divisions/${editingDivId}` : '/api/admin/divisions',
+                              {
+                                method: isEdit ? 'PUT' : 'POST',
+                                body: {
+                                  ...divForm,
+                                  programId: Number(divForm.programId),
+                                  academicYearId: divForm.academicYearId ? Number(divForm.academicYearId) : null,
+                                  semester: Number(divForm.semester),
+                                  admissionBatch: divForm.admissionBatch.trim() || null,
+                                },
+                              }
+                            ).then(() => resetDivisionForm()),
+                          isEdit ? `Updated division ${divForm.name}.` : 'Division created.'
                         );
                       }}
                     >
-                      <h2 className="erp-card-title">Add Division</h2>
+                      <h2 className="erp-card-title">
+                        {editingDivId ? `Edit Division — ${divForm.name}` : 'Add Division'}
+                      </h2>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <CustomSelect
                           label="Program"
                           value={divForm.programId}
                           options={data.programs.map((p) => ({ value: p.id, label: p.name }))}
                           onChange={(v) => setDivForm((f) => ({ ...f, programId: v }))}
+                        />
+                        <CustomSelect
+                          label="Academic Year"
+                          value={divForm.academicYearId}
+                          options={[
+                            { value: '', label: 'Default / Any year' },
+                            ...data.academicYears.map((y) => ({
+                              value: y.id,
+                              label: `${y.label}${y.is_active ? ' (Active)' : ''}`,
+                            })),
+                          ]}
+                          onChange={(v) => setDivForm((f) => ({ ...f, academicYearId: v }))}
                         />
                         <label className="adm-field">
                           <span className="adm-label">Semester</span>
@@ -747,11 +809,26 @@ export default function AdminAcademics() {
                             placeholder="Core / AI & ML"
                           />
                         </label>
+                        <label className="adm-field">
+                          <span className="adm-label">Admission Batch</span>
+                          <input
+                            className="adm-input"
+                            list="adm-subject-batches"
+                            value={divForm.admissionBatch}
+                            onChange={(e) => setDivForm((f) => ({ ...f, admissionBatch: e.target.value }))}
+                            placeholder="2025-26 (optional)"
+                          />
+                        </label>
                       </div>
-                      <div>
+                      <div className="adm-actions" style={{ justifyContent: 'flex-start' }}>
                         <button type="submit" className="adm-btn adm-btn--primary">
-                          Create Division
+                          {editingDivId ? 'Save Division' : 'Create Division'}
                         </button>
+                        {editingDivId && (
+                          <button type="button" className="adm-btn adm-btn--ghost" onClick={resetDivisionForm}>
+                            Cancel
+                          </button>
+                        )}
                       </div>
                     </form>
 
@@ -827,6 +904,7 @@ export default function AdminAcademics() {
                         <tr>
                           <th scope="col">Division</th>
                           <th scope="col">Program</th>
+                          <th scope="col">Batch</th>
                           <th scope="col" className="num">Sem</th>
                           <th scope="col">Teaching Groups</th>
                           <th scope="col" className="num">Actions</th>
@@ -837,6 +915,7 @@ export default function AdminAcademics() {
                           <tr key={d.id}>
                             <td className="font-medium">{d.name}</td>
                             <td>{d.program_name}</td>
+                            <td className="tabular-nums">{d.admission_batch || 'All / Unassigned'}</td>
                             <td className="num tabular-nums">{d.semester}</td>
                             <td>
                               <div className="adm-chip-list">
@@ -853,23 +932,34 @@ export default function AdminAcademics() {
                               </div>
                             </td>
                             <td className="num">
-                              {hasPermission('division:delete') && (
-                                <button
-                                  type="button"
-                                  className="adm-btn adm-btn--danger adm-btn--sm"
-                                  onClick={() =>
-                                    requestConfirm({
-                                      title: 'Delete division?',
-                                      description: `Permanently remove ${d.name}. Existing allocations may be affected.`,
-                                      confirmLabel: 'Delete division',
-                                      action: () => apiFetch(`/api/admin/divisions/${d.id}`, { method: 'DELETE' }),
-                                      successMsg: `Deleted ${d.name}.`,
-                                    })
-                                  }
-                                >
-                                  Remove
-                                </button>
-                              )}
+                              <div className="adm-actions">
+                                {hasPermission('division:update') && (
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn--ghost adm-btn--sm"
+                                    onClick={() => startEditDivision(d)}
+                                  >
+                                    Edit
+                                  </button>
+                                )}
+                                {hasPermission('division:delete') && (
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn--danger adm-btn--sm"
+                                    onClick={() =>
+                                      requestConfirm({
+                                        title: 'Delete division?',
+                                        description: `Permanently remove ${d.name}. Existing allocations may be affected.`,
+                                        confirmLabel: 'Delete division',
+                                        action: () => apiFetch(`/api/admin/divisions/${d.id}`, { method: 'DELETE' }),
+                                        successMsg: `Deleted ${d.name}.`,
+                                      })
+                                    }
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1007,11 +1097,6 @@ export default function AdminAcademics() {
                           onChange={(e) => setSubForm((f) => ({ ...f, admissionBatch: e.target.value }))}
                           placeholder="2025-26"
                         />
-                        <datalist id="adm-subject-batches">
-                          {batchSuggestions.map((b) => (
-                            <option key={b} value={b} />
-                          ))}
-                        </datalist>
                       </label>
                       <label className="adm-field">
                         <span className="adm-label">Lecture Credits</span>

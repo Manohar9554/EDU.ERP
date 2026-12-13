@@ -41,6 +41,13 @@ export default function AdminLayout() {
       icon: 'layers',
       visible: hasPermission('allocation:read'),
     },
+    {
+      path: '/admin/audit-logs',
+      label: 'Audit Logs',
+      mobileLabel: 'Audit',
+      icon: 'shield',
+      visible: hasPermission('audit:read'),
+    },
   ].filter((item) => item.visible);
 
   const isRouteActive = (path) =>

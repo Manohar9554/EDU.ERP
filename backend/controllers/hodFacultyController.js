@@ -38,7 +38,7 @@ const createFaculty = asyncHandler(async (req, res) => {
     password: requireString(body, 'password', { min: 6, max: 128 }),
     shortCode: requireString(body, 'shortCode', { max: 16, upper: true }),
     designation: body.designation === undefined ? null : requireString(body, 'designation', { min: 1, max: 80 }),
-    maxWeeklyHours: body.maxWeeklyHours === undefined ? 18 : requireInt(body, 'maxWeeklyHours', { min: 1, max: 48 }),
+    maxWeeklyHours: body.maxWeeklyHours === undefined ? null : requireInt(body, 'maxWeeklyHours', { min: 1, max: 48 }),
     phone: body.phone === undefined ? null : optionalString(body, 'phone', { max: 20 }),
     isActive: body.isActive === undefined ? true : requireBoolean(body, 'isActive'),
   };

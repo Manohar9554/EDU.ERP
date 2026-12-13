@@ -10,6 +10,7 @@ import HodPortalShell from './pages/hod/HodPortalShell';
 import FacultyAccounts from './pages/hod/FacultyAccounts';
 import Assignments from './pages/hod/Assignments';
 import HodAttendance from './pages/hod/HodAttendance';
+import HodScoresVerification from './pages/hod/HodScoresVerification';
 import Timetable from './pages/hod/Timetable';
 import FacultyPortalShell from './pages/faculty/FacultyPortalShell';
 import FacultyAttendance from './pages/faculty/FacultyAttendance';
@@ -17,6 +18,7 @@ import FacultyScores from './pages/faculty/FacultyScores';
 import FacultyMaterials from './pages/faculty/FacultyMaterials';
 import AdminAcademics from './pages/admin/AdminAcademics';
 import AdminAllocations from './pages/admin/AdminAllocations';
+import AdminAuditLogs from './pages/admin/AdminAuditLogs';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminOverview from './pages/admin/AdminOverview';
 import AdminUsersRbac from './pages/admin/AdminUsersRbac';
@@ -111,6 +113,14 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="audit-logs"
+          element={
+            <ProtectedRoute requiredPermission="audit:read">
+              <AdminAuditLogs />
+            </ProtectedRoute>
+          }
+        />
       </Route>
 
       <Route
@@ -167,6 +177,22 @@ export default function App() {
           element={
             <ProtectedRoute requiredPermission="timetable:read">
               <Timetable />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="materials"
+          element={
+            <ProtectedRoute requiredPermission="drive:read">
+              <FacultyMaterials mode="hod" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="scores"
+          element={
+            <ProtectedRoute requiredPermission="scores:verify">
+              <HodScoresVerification />
             </ProtectedRoute>
           }
         />

@@ -74,7 +74,7 @@ function setupMaterialsHarness(t) {
       { id: 3, code: 'U33A2DFS', name: 'DFS', department_id: 1, program_id: 1, semester: 3, admission_batch: '2024-25', program_code: 'BCA' },
     ],
     allocations: [
-      { id: 10, faculty_id: 19, subject_id: 2, academic_year_id: 2, term_id: 3, ay_active: true, term_active: true },
+      { id: 10, faculty_id: 19, subject_id: 2, academic_year_id: 2, term_id: 3, is_active: true, ay_active: true, term_active: true },
     ],
     materials: [],
     audits: [],
@@ -83,7 +83,9 @@ function setupMaterialsHarness(t) {
 
   const runSql = async (sql, params = []) => {
     if (sql.includes('SELECT id FROM departments WHERE hod_user_id')) {
-      return Number(params[0]) === state.hodUserId ? { rowCount: 1, rows: [{ id: state.departmentId }] } : { rowCount: 0, rows: [] };
+      if (Number(params[0]) === state.hodUserId) return { rowCount: 1, rows: [{ id: state.departmentId }] };
+      if (Number(params[0]) === 999) return { rowCount: 1, rows: [{ id: 2 }] };
+      return { rowCount: 0, rows: [] };
     }
     if (sql.includes('SELECT department_id FROM faculty_profiles WHERE user_id')) {
       return { rowCount: 1, rows: [{ department_id: state.departmentId }] };
@@ -91,7 +93,12 @@ function setupMaterialsHarness(t) {
     if (sql.includes('FROM class_allocations ca') && sql.includes('ay.is_active = TRUE')) {
       const [facultyId, subjectId] = params;
       const found = state.allocations.find(
-        (a) => a.faculty_id === Number(facultyId) && a.subject_id === Number(subjectId) && a.ay_active && a.term_active
+        (a) =>
+          a.faculty_id === Number(facultyId) &&
+          a.subject_id === Number(subjectId) &&
+          a.is_active !== false &&
+          a.ay_active &&
+          a.term_active
       );
       return found ? { rowCount: 1, rows: [{ id: found.id }] } : { rowCount: 0, rows: [] };
     }
@@ -100,13 +107,22 @@ function setupMaterialsHarness(t) {
       const rows = state.subjects.filter(
         (s) =>
           s.department_id === deptId &&
-          state.allocations.some((a) => a.faculty_id === Number(facultyId) && a.subject_id === s.id && a.ay_active && a.term_active)
+          state.allocations.some(
+            (a) =>
+              a.faculty_id === Number(facultyId) &&
+              a.subject_id === s.id &&
+              a.is_active !== false &&
+              a.ay_active &&
+              a.term_active
+          )
       );
       return { rowCount: rows.length, rows };
     }
     if (sql.includes('SELECT id, program_id, semester') && sql.includes('FROM subjects WHERE id = $1')) {
       const [sid, deptId] = params;
-      const found = state.subjects.find((s) => s.id === Number(sid) && s.department_id === Number(deptId));
+      const found = state.subjects.find(
+        (s) => s.id === Number(sid) && (deptId === undefined || s.department_id === Number(deptId))
+      );
       return found ? { rowCount: 1, rows: [found] } : { rowCount: 0, rows: [] };
     }
     if (sql.includes('INSERT INTO study_materials')) {
@@ -141,9 +157,14 @@ function setupMaterialsHarness(t) {
       state.materials.push(row);
       return { rowCount: 1, rows: [{ id: row.id }] };
     }
-    if (sql.includes('SELECT * FROM study_materials WHERE id = $1') || sql.includes('SELECT id, uploaded_by, subject_id')) {
+    if (
+      sql.includes('SELECT * FROM study_materials WHERE id = $1') ||
+      sql.includes('SELECT id, department_id, uploaded_by, subject_id')
+    ) {
       const [id, deptId] = params;
-      const found = state.materials.find((m) => m.id === Number(id) && m.department_id === Number(deptId));
+      const found = state.materials.find(
+        (m) => m.id === Number(id) && (deptId === undefined || m.department_id === Number(deptId))
+      );
       return found ? { rowCount: 1, rows: [found] } : { rowCount: 0, rows: [] };
     }
     if (sql.includes('UPDATE study_materials')) {
@@ -363,4 +384,141 @@ test('faculty cannot move material to unassigned subject or alter another facult
   assert.equal(hodUpdated.material.title, 'HOD Curated OOP Notes');
   const hodDeleted = await deleteMaterial(state.hodUserId, materialId, { actorRole: 'HOD' });
   assert.equal(hodDeleted.deletedId, materialId);
+});
+
+test('HOD can edit and delete own-department materials but gets 403 on another department', async (t) => {
+  const state = setupMaterialsHarness(t);
+  state.subjects.push({
+    id: 9,
+    code: 'M101',
+    name: 'Other Dept Subject',
+    department_id: 2,
+    program_id: 2,
+    semester: 1,
+    admission_batch: '2025-26',
+    program_code: 'MSC',
+  });
+  state.materials.push(
+    {
+      id: 201,
+      department_id: 1,
+      academic_year_id: 2,
+      academic_year_label: '2026-27',
+      program_id: 1,
+      program_code: 'BCA',
+      program_name: 'BCA',
+      semester: 3,
+      subject_id: 2,
+      subject_code: 'U33A1OOP',
+      subject_name: 'OOP',
+      unit_folder: 'Unit 1',
+      title: 'Dept 1 Notes',
+      description: '',
+      material_type: 'NOTES',
+      file_name: 'd1.pdf',
+      stored_name: 'd1-stored.pdf',
+      mime_type: 'application/pdf',
+      file_size_bytes: 512,
+      uploaded_by: state.facultyA,
+      uploaded_by_name: 'Faculty A',
+      created_at: '2026-12-12T10:00:00Z',
+      updated_at: '2026-12-12T10:00:00Z',
+    },
+    {
+      id: 202,
+      department_id: 2,
+      academic_year_id: 2,
+      academic_year_label: '2026-27',
+      program_id: 2,
+      program_code: 'MSC',
+      program_name: 'MSC',
+      semester: 1,
+      subject_id: 9,
+      subject_code: 'M101',
+      subject_name: 'Other Dept Subject',
+      unit_folder: 'Unit 1',
+      title: 'Dept 2 Notes',
+      description: '',
+      material_type: 'NOTES',
+      file_name: 'd2.pdf',
+      stored_name: 'd2-stored.pdf',
+      mime_type: 'application/pdf',
+      file_size_bytes: 512,
+      uploaded_by: 88,
+      uploaded_by_name: 'Other Faculty',
+      created_at: '2026-12-12T10:00:00Z',
+      updated_at: '2026-12-12T10:00:00Z',
+    }
+  );
+
+  // HOD (dept 1) can edit own-department material uploaded by faculty
+  const updatedOwn = await updateMaterial(
+    state.hodUserId,
+    201,
+    { title: 'HOD Edited Dept 1 Notes' },
+    null,
+    { actorRole: 'HOD' }
+  );
+  assert.equal(updatedOwn.material.title, 'HOD Edited Dept 1 Notes');
+
+  // HOD (dept 1) gets 403 when updating another department's material
+  await assert.rejects(
+    () => updateMaterial(state.hodUserId, 202, { title: 'Tamper Dept 2' }, null, { actorRole: 'HOD' }),
+    (err) => err.status === 403 && err.code === 'FORBIDDEN'
+  );
+
+  // HOD (dept 1) gets 403 when deleting another department's material
+  await assert.rejects(
+    () => deleteMaterial(state.hodUserId, 202, { actorRole: 'HOD' }),
+    (err) => err.status === 403 && err.code === 'FORBIDDEN'
+  );
+
+  const deniedAudits = state.audits.filter((a) => a.action === 'MATERIAL_UPLOAD_DENIED');
+  assert.equal(deniedAudits.length, 2);
+
+  // HOD (dept 1) can delete own-department material
+  const deletedOwn = await deleteMaterial(state.hodUserId, 201, { actorRole: 'HOD' });
+  assert.equal(deletedOwn.deletedId, 201);
+});
+
+test('ended allocation blocks faculty materials upload/edit while previously uploaded files remain visible to students', async (t) => {
+  const state = setupMaterialsHarness(t);
+
+  const created = await createMaterial(
+    state.facultyA,
+    { subjectId: 2, unitFolder: 'Unit 1', title: 'End-of-Term Handout', materialType: 'NOTES' },
+    SAMPLE_FILE
+  );
+  const materialId = created.material.id;
+
+  // Soft-end the allocation
+  state.allocations[0].is_active = false;
+
+  await assert.rejects(
+    () =>
+      createMaterial(
+        state.facultyA,
+        { subjectId: 2, unitFolder: 'Unit 2', title: 'New Notes After End', materialType: 'NOTES' },
+        SAMPLE_FILE
+      ),
+    (err) => err.status === 403 && err.code === 'SUBJECT_NOT_ASSIGNED'
+  );
+
+  await assert.rejects(
+    () => updateMaterial(state.facultyA, materialId, { title: 'Edit After End' }, null),
+    (err) => err.status === 403 && err.code === 'SUBJECT_NOT_ASSIGNED'
+  );
+
+  await assert.rejects(
+    () => assertFacultyAssignedToSubject(state.facultyA, 2),
+    (err) => err.status === 403 && err.code === 'SUBJECT_NOT_ASSIGNED'
+  );
+
+  const ws = await getFacultyMaterialsWorkspace(state.facultyA);
+  assert.equal(ws.meta.subjects.length, 0);
+  assert.equal(ws.materials[0].canEdit, false);
+
+  const studentWs = await getStudentMaterialsWorkspace(state.studentUserId);
+  assert.equal(studentWs.materials.length, 1);
+  assert.equal(studentWs.materials[0].id, materialId);
 });

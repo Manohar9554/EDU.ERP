@@ -40,12 +40,14 @@ const listAllocations = asyncHandler(async (req, res) => {
         ? req.query.query
         : '';
   const term = normalizeTermFilter(req.query.term);
+  const status = typeof req.query.status === 'string' ? req.query.status : 'ACTIVE';
   const sort = typeof req.query.sort === 'string' ? req.query.sort : 'semester';
   const order = typeof req.query.order === 'string' ? req.query.order : 'asc';
 
   res.json(
     await hodAssignmentService.listAllocations(req.user.id, {
       term,
+      status,
       programId,
       semester,
       facultyId,
@@ -68,6 +70,7 @@ const createAllocation = asyncHandler(async (req, res) => {
     roomCode: optionalString(body, 'roomCode', { max: 20, upper: true }),
     weeklyHours:
       body.weeklyHours === undefined ? 4 : requireInt(body, 'weeklyHours', { min: 1, max: 24 }),
+    role: optionalString(body, 'role', { max: 20, upper: true }) || 'PRIMARY',
   };
 
   res.status(201).json(await hodAssignmentService.createAllocation(data, actorMeta(req)));
@@ -87,6 +90,9 @@ const updateAllocation = asyncHandler(async (req, res) => {
   if (body.roomCode !== undefined) data.roomCode = optionalString(body, 'roomCode', { max: 20, upper: true });
   if (body.weeklyHours !== undefined) {
     data.weeklyHours = requireInt(body, 'weeklyHours', { min: 1, max: 24 });
+  }
+  if (body.role !== undefined) {
+    data.role = optionalString(body, 'role', { max: 20, upper: true });
   }
 
   res.json(await hodAssignmentService.updateAllocation(allocationId, data, actorMeta(req)));

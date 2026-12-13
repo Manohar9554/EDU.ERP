@@ -49,6 +49,22 @@ const logout = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
+const changePassword = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  const currentPassword = requireString(body, 'currentPassword', { min: 1, max: 128 });
+  const newPassword = requireString(body, 'newPassword', { min: 6, max: 128 });
+
+  await authService.changePassword({
+    userId: req.user.id,
+    currentPassword,
+    newPassword,
+    rawRefreshToken: req.cookies?.[authService.REFRESH_COOKIE_NAME],
+    ipAddress: req.ip || req.socket?.remoteAddress,
+  });
+
+  res.json({ ok: true });
+});
+
 const me = asyncHandler(async (req, res) => {
   const user = await authService.getProfile(req.user.id);
   res.json({ user });
@@ -58,5 +74,6 @@ module.exports = {
   login,
   refresh,
   logout,
+  changePassword,
   me,
 };

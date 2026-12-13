@@ -103,7 +103,24 @@ function buildLoginLimiters(env = process.env) {
   };
 }
 
+function buildQrScanLimiter(env = process.env) {
+  const windowMinutes = positiveNumber(env.QR_SCAN_RATE_LIMIT_WINDOW_MINUTES, 1);
+  const windowMs = windowMinutes * 60 * 1000;
+  const max = Math.floor(positiveNumber(env.QR_SCAN_RATE_LIMIT_MAX, 10));
+
+  return createRateLimiter({
+    windowMs,
+    max,
+    code: 'TOO_MANY_QR_ATTEMPTS',
+    keyGenerator: (req) =>
+      `${req.user?.id || 'anon'}|${req.ip || req.socket?.remoteAddress || 'unknown'}`,
+    message: `Too many QR attendance scan attempts. Please wait ${windowMinutes} minute(s) before trying again.`,
+    resetOnSuccess: false,
+  });
+}
+
 module.exports = {
   createRateLimiter,
   buildLoginLimiters,
+  buildQrScanLimiter,
 };

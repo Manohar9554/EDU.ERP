@@ -250,6 +250,7 @@ async function getAttendanceOverview(hodUserId) {
        LEFT JOIN teaching_groups tg ON tg.id = ca.teaching_group_id
        LEFT JOIN academic_years ay ON ay.id = ca.academic_year_id
        WHERE s.department_id = $1
+         AND ca.is_active = TRUE
        ORDER BY s.semester ASC, s.code ASC, d.name ASC`,
       [departmentId]
     ),
@@ -377,9 +378,12 @@ async function getFacultyAttendanceWorkspace(facultyUserId) {
        JOIN divisions d ON d.id = ts.division_id
        JOIN subjects s ON s.id = ts.subject_id
        JOIN users u ON u.id = ts.faculty_id
+       LEFT JOIN class_allocations ca ON ca.id = ts.allocation_id
        LEFT JOIN faculty_profiles fp ON fp.user_id = u.id
        LEFT JOIN teaching_groups tg ON tg.id = ts.teaching_group_id
-       WHERE ts.faculty_id = $1 AND ts.status = 'PUBLISHED'
+       WHERE ts.faculty_id = $1
+         AND ts.status = 'PUBLISHED'
+         AND (ts.allocation_id IS NULL OR ca.is_active = TRUE)
        ORDER BY ts.day_of_week ASC, ts.start_time ASC`,
       [facultyUserId]
     ),
@@ -400,6 +404,7 @@ async function getFacultyAttendanceWorkspace(facultyUserId) {
        LEFT JOIN teaching_groups tg ON tg.id = ca.teaching_group_id
        LEFT JOIN academic_years ay ON ay.id = ca.academic_year_id
        WHERE ca.faculty_id = $1
+         AND ca.is_active = TRUE
        ORDER BY s.semester ASC, s.code ASC`,
       [facultyUserId]
     ),
@@ -499,16 +504,18 @@ async function resolveLaunchTarget(client, scope, body) {
   if (timetableSlotId) {
     const res = scope.ownerOnly
       ? await client.query(
-          `SELECT ts.*, dept.campus_lat, dept.campus_lng, dept.geo_radius_meters
+          `SELECT ts.*, ca.is_active AS allocation_is_active, dept.campus_lat, dept.campus_lng, dept.geo_radius_meters
            FROM timetable_slots ts
            JOIN departments dept ON dept.id = ts.department_id
+           LEFT JOIN class_allocations ca ON ca.id = ts.allocation_id
            WHERE ts.id = $1 AND ts.faculty_id = $2 AND ts.status = 'PUBLISHED'`,
           [timetableSlotId, scope.actorUserId]
         )
       : await client.query(
-          `SELECT ts.*, dept.campus_lat, dept.campus_lng, dept.geo_radius_meters
+          `SELECT ts.*, ca.is_active AS allocation_is_active, dept.campus_lat, dept.campus_lng, dept.geo_radius_meters
            FROM timetable_slots ts
            JOIN departments dept ON dept.id = ts.department_id
+           LEFT JOIN class_allocations ca ON ca.id = ts.allocation_id
            WHERE ts.id = $1 AND ts.department_id = $2`,
           [timetableSlotId, scope.departmentId]
         );
@@ -516,6 +523,13 @@ async function resolveLaunchTarget(client, scope, body) {
       throw new AppError(404, 'SLOT_NOT_FOUND', 'Published timetable slot not found for your scope.');
     }
     const slot = res.rows[0];
+    if (slot.allocation_id && slot.allocation_is_active === false) {
+      throw new AppError(
+        409,
+        'ALLOCATION_ENDED',
+        'The class assignment linked to this timetable slot has ended.'
+      );
+    }
     return {
       departmentId: slot.department_id,
       allocationId: slot.allocation_id,
@@ -556,6 +570,13 @@ async function resolveLaunchTarget(client, scope, body) {
     throw new AppError(404, 'ALLOCATION_NOT_FOUND', 'Class allocation not found for your account.');
   }
   const alloc = allocRes.rows[0];
+  if (alloc.is_active === false) {
+    throw new AppError(
+      409,
+      'ALLOCATION_ENDED',
+      'This class assignment has ended. Only active assignments can start attendance sessions.'
+    );
+  }
   return {
     departmentId: alloc.department_id,
     allocationId: alloc.id,

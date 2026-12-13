@@ -32,6 +32,20 @@ export default function HodPortalShell() {
       icon: 'checkCircle',
       visible: hasPermission('attendance:read'),
     },
+    {
+      path: '/hod/materials',
+      label: 'Materials',
+      mobileLabel: 'Materials',
+      icon: 'book',
+      visible: hasPermission('drive:read'),
+    },
+    {
+      path: '/hod/scores',
+      label: 'Marks Verification',
+      mobileLabel: 'Scores',
+      icon: 'trophy',
+      visible: hasPermission('scores:verify'),
+    },
   ].filter((item) => item.visible);
 
   const isRouteActive = (path) =>

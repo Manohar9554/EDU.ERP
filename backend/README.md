@@ -50,12 +50,12 @@ Students can log in via `POST /api/auth/login` using **either** their `email` or
 
 | Role | Name | Email / Login | Password env key (`backend/.env`) |
 | --- | --- | --- | --- |
-| Super Admin | System Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` (`Admin@123`) |
-| HOD | Savan K Patel (`SKP`) | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` (`Hod@1234`) |
-| Faculty | Neha B Patel (`NBP`) | `nbp@mpics.edu.in` | `SEED_FACULTY_PASSWORD` (`Faculty@123`) |
-| Student | Student Name (`25032211001`) | `student@mpics.edu.in` or `25032211001` | `SEED_STUDENT_PASSWORD` (`Student@123`) |
+| Super Admin | System Super Admin | `admin@mpics.edu.in` | `SEED_ADMIN_PASSWORD` (required, no fallback default) |
+| HOD | Savan K Patel (`SKP`) | `skp@mpics.edu.in` | `SEED_HOD_PASSWORD` (optional; random password printed once if omitted) |
+| Faculty | Neha B Patel (`NBP`) | `nbp@mpics.edu.in` | `SEED_FACULTY_PASSWORD` (optional; random per-faculty password printed once if omitted) |
+| Student | Student Name (`25032211001`) | `student@mpics.edu.in` or `25032211001` | `SEED_STUDENT_PASSWORD` (required, no fallback default) |
 
-Re-running `npm run seed` restores these passwords and the baseline RBAC matrix, and refuses to run under `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set.
+Re-running `npm run seed` applies the configured/generated passwords and baseline RBAC matrix, and refuses to run under `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` is set. Never commit `.env` or redirect generated passwords to a file.
 
 ## Security & Integrity Model
 
@@ -130,11 +130,11 @@ All `4xx`/`5xx` errors return:
 - `POST /api/faculty/scores/:allocationId/submit`, `POST /api/faculty/scores/:allocationId/reopen` (`scores:manage`)
 - `GET /api/faculty/materials` (`drive:read`), `POST/PUT/DELETE /api/faculty/materials` (`drive:manage`), `GET /api/faculty/materials/:id/download` (`drive:read`)
 
-### Student (`/api/student`, Bearer token required)
-- `GET /api/student/overview`, `GET /api/student/profile` (`STUDENT` role)
-- `GET /api/student/attendance` (`attendance:read_own`), `POST /api/student/attendance/qr-scan` (`STUDENT` + `attendance:read_own`)
-- `GET /api/student/results` (`scores:read_own`)
-- `GET /api/student/materials`, `GET /api/student/materials/:id/download` (`drive:read`)
+### Student (`/api/student`, Bearer token required, `STUDENT` role enforced)
+- `GET /api/student/overview`, `GET /api/student/profile` (`STUDENT`)
+- `GET /api/student/attendance`, `POST /api/student/attendance/qr-scan` (`STUDENT` + `attendance:read_own`)
+- `GET /api/student/results`, `GET /api/student/internal-marks` (`STUDENT` + `scores:read_own`)
+- `GET /api/student/materials`, `GET /api/student/materials/:id/download` (`STUDENT` + `drive:read`)
 - `GET /api/student/notifications`, `GET /api/student/notifications/:id/detail`, `POST /api/student/notifications/:id/read`, `POST /api/student/notifications/read-all` (`STUDENT` + `notice:read`)
 
 ## Database Migrations (`db/migrations/`)

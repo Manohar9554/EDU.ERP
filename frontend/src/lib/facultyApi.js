@@ -41,24 +41,10 @@ export function saveFacultyScoreDraft(allocationId, data) {
   });
 }
 
-export function saveAndNotifyFacultyScores(allocationId, data) {
-  return apiFetch(`/api/faculty/scores/${allocationId}/notify`, {
-    method: 'POST',
-    body: data,
-  });
-}
-
 export function submitFacultyScoreSheet(allocationId, data) {
   return apiFetch(`/api/faculty/scores/${allocationId}/submit`, {
     method: 'POST',
     body: data,
-  });
-}
-
-export function reopenFacultyScoreSheet(allocationId) {
-  return apiFetch(`/api/faculty/scores/${allocationId}/reopen`, {
-    method: 'POST',
-    body: {},
   });
 }
 

@@ -4,6 +4,7 @@ const hodAssignmentController = require('../controllers/hodAssignmentController'
 const hodAttendanceController = require('../controllers/hodAttendanceController');
 const hodFacultyController = require('../controllers/hodFacultyController');
 const hodTimetableController = require('../controllers/hodTimetableController');
+const hodScoreController = require('../controllers/hodScoreController');
 const materialsController = require('../controllers/materialsController');
 const { handleMaterialUpload } = require('../middleware/uploadMaterial');
 const { authenticate } = require('../middleware/authMiddleware');
@@ -43,5 +44,14 @@ router.post('/materials', requirePermission('drive:manage'), handleMaterialUploa
 router.put('/materials/:id', requirePermission('drive:manage'), handleMaterialUpload('file'), materialsController.updateFacultyMaterial);
 router.delete('/materials/:id', requirePermission('drive:manage'), materialsController.deleteFacultyMaterial);
 router.get('/materials/:id/download', requirePermission('drive:read'), materialsController.downloadFacultyMaterial);
+
+router.get('/enrollments', requirePermission('user:read', 'division:read'), hodController.listEnrollments);
+router.get('/enrollments/:studentId/history', requirePermission('user:read', 'division:read'), hodController.getEnrollmentHistory);
+router.post('/enrollments/reassign-division', requirePermission('user:update', 'division:update'), hodController.reassignDivision);
+
+router.get('/scores/queue', requirePermission('scores:verify'), hodScoreController.listQueue);
+router.get('/scores/:scopeId', requirePermission('scores:verify'), hodScoreController.getDetail);
+router.post('/scores/:scopeId/approve', requirePermission('scores:verify'), hodScoreController.approve);
+router.post('/scores/:scopeId/return', requirePermission('scores:verify'), hodScoreController.returnToFaculty);
 
 module.exports = router;

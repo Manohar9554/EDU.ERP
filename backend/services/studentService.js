@@ -1,6 +1,12 @@
 const db = require('../config/db');
 const { AppError } = require('../middleware/errorHandler');
 const { normalizeBatch, sqlParamBatchMatches } = require('../utils/batchScope');
+const {
+  resolveProfileCode,
+  extractInputFields,
+  evaluateProfileScore,
+  loadAssessmentProfilesMap,
+} = require('./assessmentProfileService');
 
 const FAIL_GRADES = new Set(['F', 'FF', 'AB', 'ABSENT', 'I', 'W']);
 
@@ -395,8 +401,111 @@ async function getOverview(userId) {
   };
 }
 
+async function getInternalMarks(userId) {
+  const profile = await fetchStudentProfile(userId);
+  const studentBatch = normalizeBatch(profile.admission_batch);
+  if (!profile.division_id) {
+    return { student: serializeProfile(profile), subjects: [] };
+  }
+
+  const [approvalsRes, profilesMap] = await Promise.all([
+    db.query(
+      `SELECT sca.id AS approval_id, sca.subject_id, sca.division_id, sca.term_id,
+              sca.status, sca.reviewed_at,
+              s.code AS subject_code, s.name AS subject_name, s.semester,
+              s.credits, s.course_type, s.has_practical, s.ce_max, s.see_max, s.total_marks,
+              t.term_type, ay.label AS academic_year_label,
+              rev.name AS reviewed_by_name
+       FROM subject_ce_approvals sca
+       JOIN subjects s ON s.id = sca.subject_id
+       JOIN academic_terms t ON t.id = sca.term_id
+       LEFT JOIN academic_years ay ON ay.id = COALESCE(sca.academic_year_id, t.academic_year_id)
+       LEFT JOIN users rev ON rev.id = sca.reviewed_by
+       WHERE sca.division_id = $1
+         AND sca.status = 'APPROVED'
+         AND ${sqlParamBatchMatches(2, 's.admission_batch')}
+       ORDER BY s.semester DESC, t.term_type ASC, s.code ASC`,
+      [profile.division_id, studentBatch]
+    ),
+    loadAssessmentProfilesMap(db),
+  ]);
+
+  if (approvalsRes.rows.length === 0) {
+    return { student: serializeProfile(profile), subjects: [] };
+  }
+
+  const subjectIds = approvalsRes.rows.map((r) => r.subject_id);
+  const [marksRes, attRes] = await Promise.all([
+    db.query(
+      `SELECT subject_id, component_key, raw_value
+       FROM student_subject_component_marks
+       WHERE student_profile_id = $1 AND subject_id = ANY($2::int[])`,
+      [profile.id, subjectIds]
+    ),
+    db.query(
+      `SELECT subject_id,
+              COUNT(*) FILTER (WHERE status = 'P')::int AS present_classes,
+              COUNT(*) FILTER (WHERE status IN ('P', 'A'))::int AS total_classes
+       FROM attendance_records
+       WHERE student_profile_id = $1 AND subject_id = ANY($2::int[])
+       GROUP BY subject_id`,
+      [profile.id, subjectIds]
+    ),
+  ]);
+
+  const marksBySubject = new Map();
+  for (const r of marksRes.rows) {
+    if (!marksBySubject.has(r.subject_id)) marksBySubject.set(r.subject_id, {});
+    marksBySubject.get(r.subject_id)[r.component_key] = r.raw_value ?? null;
+  }
+
+  const attBySubject = new Map();
+  for (const r of attRes.rows) {
+    const present = Number(r.present_classes || 0);
+    const total = Number(r.total_classes || 0);
+    attBySubject.set(r.subject_id, total > 0 ? Math.round((present * 100) / total) : 0);
+  }
+
+  const subjects = approvalsRes.rows.map((row) => {
+    const profileCode = resolveProfileCode(row);
+    const loaded = profilesMap.get(profileCode);
+    const components = loaded?.components || [];
+    const fields = extractInputFields(components);
+    const marks = marksBySubject.get(row.subject_id) || {};
+    const attPct = attBySubject.get(row.subject_id) || 0;
+    const calc = evaluateProfileScore(marks, components, attPct, row.ce_max);
+
+    return {
+      approvalId: row.approval_id,
+      subjectId: row.subject_id,
+      subjectCode: row.subject_code,
+      subjectName: row.subject_name,
+      semester: row.semester,
+      credits: Number(row.credits),
+      courseType: row.course_type,
+      hasPractical: Boolean(row.has_practical),
+      ceMax: Number(row.ce_max),
+      seeMax: Number(row.see_max),
+      totalMarks: Number(row.total_marks),
+      termId: row.term_id,
+      termType: row.term_type,
+      academicYearLabel: row.academic_year_label || null,
+      status: row.status,
+      reviewedByName: row.reviewed_by_name || null,
+      reviewedAt: row.reviewed_at || null,
+      attPct,
+      fields,
+      marks,
+      calc,
+    };
+  });
+
+  return { student: serializeProfile(profile), subjects };
+}
+
 module.exports = {
   getAttendance,
+  getInternalMarks,
   getOverview,
   getProfile,
   getResults,

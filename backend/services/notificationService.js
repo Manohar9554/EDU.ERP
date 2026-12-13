@@ -130,18 +130,24 @@ async function notifyMarksForSheet(
   const isFinal = notifyMode === 'SUBMIT';
   let created = 0;
 
-  // Compare against the last sent MARKS notification too so Save Draft -> Save & Notify
-  // always delivers unnotified draft marks to students.
+  // Deduplicate across co-teachers for the same (student, subject) so CO_TEACHER
+  // and PRIMARY saves/submissions never emit duplicate MARKS alerts.
   const latestNotifRes = await client.query(
     `SELECT DISTINCT ON (student_profile_id)
             student_profile_id,
-            payload->>'marksSignature' AS marks_signature
+            payload->>'marksSignature' AS marks_signature,
+            payload->>'sheetStatus' AS sheet_status
      FROM student_notifications
-     WHERE allocation_id = $1 AND category = 'MARKS'
+     WHERE subject_id = $1 AND category = 'MARKS'
      ORDER BY student_profile_id, created_at DESC, id DESC`,
-    [alloc.allocation_id]
+    [alloc.subject_id]
   );
-  const lastSigMap = new Map(latestNotifRes.rows.map((r) => [r.student_profile_id, r.marks_signature || null]));
+  const lastSigMap = new Map(
+    latestNotifRes.rows.map((r) => [
+      r.student_profile_id,
+      { marksSignature: r.marks_signature || null, sheetStatus: r.sheet_status || null },
+    ])
+  );
 
   for (const entry of entries) {
     const filledKeys = fieldKeys.filter((k) => String(entry.cleanMarks[k] ?? '').trim() !== '');
@@ -151,8 +157,11 @@ async function notifyMarksForSheet(
     const prevMarks = previousMarksMap.get(entry.studentProfileId) || {};
     let changedKeys = detectChangedComponentsForStudent(prevMarks, entry.cleanMarks, fieldKeys);
 
+    const lastNotif = lastSigMap.get(entry.studentProfileId);
     if (changedKeys.length === 0) {
-      const alreadyNotifiedSameMarks = !isFinal && lastSigMap.get(entry.studentProfileId) === currentSig;
+      const sameSignature = lastNotif?.marksSignature === currentSig;
+      const alreadyNotifiedSameMarks =
+        sameSignature && (!isFinal || lastNotif?.sheetStatus === 'SUBMITTED');
       if (alreadyNotifiedSameMarks) continue;
       changedKeys = filledKeys;
     }
@@ -313,19 +322,90 @@ async function notifyMaterialUploaded(
   return studentsRes.rowCount;
 }
 
+async function notifyMarksApproved(
+  client,
+  { actorUserId, approval, students = [], profileCode, ceMax, fields = [] }
+) {
+  if (!students.length) return 0;
+
+  const fieldKeys = fields.map((f) => f.k);
+  const latestApprovedRes = await client.query(
+    `SELECT DISTINCT ON (student_profile_id)
+            student_profile_id,
+            payload->>'marksSignature' AS marks_signature,
+            payload->>'sheetStatus' AS sheet_status
+     FROM student_notifications
+     WHERE subject_id = $1 AND category = 'MARKS'
+     ORDER BY student_profile_id, created_at DESC, id DESC`,
+    [approval.subject_id]
+  );
+  const lastByStudent = new Map(
+    latestApprovedRes.rows.map((r) => [
+      r.student_profile_id,
+      { marksSignature: r.marks_signature || null, sheetStatus: r.sheet_status || null },
+    ])
+  );
+
+  let created = 0;
+  for (const st of students) {
+    const cleanMarks = {};
+    for (const k of fieldKeys) {
+      cleanMarks[k] = st.marks?.[k] ?? '';
+    }
+    const filledKeys = fieldKeys.filter((k) => String(cleanMarks[k] ?? '').trim() !== '');
+    if (filledKeys.length === 0) continue;
+
+    const currentSig = buildMarksSignature(cleanMarks, fieldKeys);
+    const prev = lastByStudent.get(st.studentProfileId);
+    if (prev?.sheetStatus === 'APPROVED' && prev?.marksSignature === currentSig) {
+      continue;
+    }
+
+    const total = st.calc?.total ?? 0;
+    const title = 'Internal marks approved';
+    const message = `${approval.subject_code} · ${approval.subject_name} CE approved (${total}/${ceMax})`;
+
+    await client.query(
+      `INSERT INTO student_notifications
+         (student_profile_id, department_id, subject_id, category, title, message, payload, actor_user_id)
+       VALUES ($1, $2, $3, 'MARKS', $4, $5, $6::jsonb, $7)`,
+      [
+        st.studentProfileId,
+        approval.department_id,
+        approval.subject_id,
+        title,
+        message,
+        JSON.stringify({
+          approvalId: approval.id,
+          termId: approval.term_id,
+          profileCode: profileCode || null,
+          ceMax,
+          sheetStatus: 'APPROVED',
+          marksSignature: currentSig,
+        }),
+        actorUserId,
+      ]
+    );
+    created += 1;
+  }
+
+  return created;
+}
+
 async function resolveStudentScope(userId) {
   const res = await db.query(
-    `SELECT id, admission_batch FROM student_profiles WHERE user_id = $1`,
+    `SELECT id, division_id, admission_batch FROM student_profiles WHERE user_id = $1`,
     [userId]
   );
   if (res.rowCount === 0) {
     throw new AppError(404, 'STUDENT_PROFILE_NOT_FOUND', 'Student profile not found.');
   }
-  return {
-    studentProfileId: res.rows[0].id,
-    admissionBatch: normalizeBatch(res.rows[0].admission_batch),
-  };
-}
+    return {
+      studentProfileId: res.rows[0].id,
+      divisionId: res.rows[0].division_id,
+      admissionBatch: normalizeBatch(res.rows[0].admission_batch),
+    };
+  }
 
 function formatNotificationItem(row) {
   return {
@@ -348,11 +428,19 @@ function formatNotificationItem(row) {
 }
 
 async function listStudentNotifications(userId, { category = 'all' } = {}) {
-  const { studentProfileId, admissionBatch } = await resolveStudentScope(userId);
-  const params = [studentProfileId, admissionBatch];
+  const { studentProfileId, divisionId, admissionBatch } = await resolveStudentScope(userId);
+  const approvalGateSql = `(sn.category <> 'MARKS' OR EXISTS (
+    SELECT 1
+    FROM subject_ce_approvals sca
+    WHERE sca.subject_id = sn.subject_id
+      AND sca.division_id = $3
+      AND sca.status = 'APPROVED'
+  ))`;
+  const params = [studentProfileId, admissionBatch, divisionId || null];
   const where = [
     'sn.student_profile_id = $1',
     `(sn.subject_id IS NULL OR ${sqlParamBatchMatches(2, 's.admission_batch')})`,
+    approvalGateSql,
   ];
 
   const catUpper = String(category || 'all').toUpperCase();
@@ -380,8 +468,9 @@ async function listStudentNotifications(userId, { category = 'all' } = {}) {
        LEFT JOIN subjects s ON s.id = sn.subject_id
        WHERE sn.student_profile_id = $1
          AND sn.is_read = FALSE
-         AND (sn.subject_id IS NULL OR ${sqlParamBatchMatches(2, 's.admission_batch')})`,
-      [studentProfileId, admissionBatch]
+         AND (sn.subject_id IS NULL OR ${sqlParamBatchMatches(2, 's.admission_batch')})
+         AND ${approvalGateSql}`,
+      [studentProfileId, admissionBatch, divisionId || null]
     ),
   ]);
 
@@ -426,7 +515,7 @@ async function markAllNotificationsRead(userId) {
 }
 
 async function getStudentNotificationDetail(userId, notificationId) {
-  const { studentProfileId, admissionBatch } = await resolveStudentScope(userId);
+  const { studentProfileId, divisionId, admissionBatch } = await resolveStudentScope(userId);
 
   const notifRes = await db.query(
     `SELECT sn.*, s.code AS subject_code, s.name AS subject_name, s.semester AS subject_semester,
@@ -444,6 +533,24 @@ async function getStudentNotificationDetail(userId, notificationId) {
     throw new AppError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
   }
   const notif = notifRes.rows[0];
+
+  if (notif.category === 'MARKS') {
+    const approvalRes = await db.query(
+      `SELECT id, status, reviewed_at
+       FROM subject_ce_approvals
+       WHERE subject_id = $1 AND division_id = $2 AND status = 'APPROVED'
+       ORDER BY reviewed_at DESC NULLS LAST, id DESC
+       LIMIT 1`,
+      [notif.subject_id, divisionId || null]
+    );
+    if (approvalRes.rowCount === 0) {
+      throw new AppError(
+        403,
+        'MARKS_NOT_APPROVED',
+        'Internal marks become visible only after HOD approval.'
+      );
+    }
+  }
 
   if (!notif.is_read) {
     await db.query(
@@ -577,7 +684,7 @@ async function getStudentNotificationDetail(userId, notificationId) {
       subjectType,
       subjectTotal,
       ceMax,
-      sheetStatus: sheet?.status || notif.payload?.sheetStatus || 'DRAFT',
+      sheetStatus: 'APPROVED',
       updatedAt: sheet?.updated_at || notif.created_at,
       changedComponents: notif.payload?.changedComponents || [],
       highlightedComponent: notif.payload?.highlightedComponent || null,
@@ -596,6 +703,7 @@ module.exports = {
   calcSubjectBreakdown,
   formatMarksNotificationTitle,
   detectChangedComponentsForStudent,
+  notifyMarksApproved,
   notifyMarksForSheet,
   notifyAttendanceAlertIfNeeded,
   notifyMaterialUploaded,

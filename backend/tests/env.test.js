@@ -53,6 +53,16 @@ test('validateRuntimeConfig rejects placeholder secrets in production', () => {
       validateRuntimeConfig({
         ...VALID_ENV,
         NODE_ENV: 'production',
+        JWT_REFRESH_SECRET: 'CHANGE_ME_TO_A_LONG_RANDOM_REFRESH_SECRET_IN_PRODUCTION',
+      }),
+    /JWT_REFRESH_SECRET must be a strong random secret/
+  );
+
+  assert.throws(
+    () =>
+      validateRuntimeConfig({
+        ...VALID_ENV,
+        NODE_ENV: 'production',
         JWT_REFRESH_SECRET: 'short',
       }),
     /JWT_REFRESH_SECRET must be a strong random secret/

@@ -34,10 +34,15 @@ const getResults = asyncHandler(async (req, res) => {
   );
 });
 
+const getInternalMarks = asyncHandler(async (req, res) => {
+  res.json(await studentService.getInternalMarks(req.user.id));
+});
+
 module.exports = {
   getOverview,
   getProfile,
   getAttendance,
   scanQrAttendance,
   getResults,
+  getInternalMarks,
 };

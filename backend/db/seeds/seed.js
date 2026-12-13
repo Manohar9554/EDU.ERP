@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { withTransaction, pool, checkConnection } = require('../../config/db');
 const { COURSE_MASTER, FACULTY_MASTER } = require('./masterData');
@@ -188,14 +189,28 @@ function seededUnit(seed) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
+function isPlaceholderSecret(value) {
+  const normalized = String(value || '').trim().toUpperCase();
+  return !normalized || normalized.includes('CHANGE_ME') || normalized.includes('CHANGE-ME');
+}
+
 function requireEnv(name) {
   const value = String(process.env[name] || '').trim();
-  if (!value) {
+  if (isPlaceholderSecret(value)) {
     throw new Error(
-      `Missing required environment variable: ${name}. Copy backend/.env.example to backend/.env and fill in the seed credentials.`
+      `Missing or placeholder environment variable: ${name}. Copy backend/.env.example to backend/.env and replace CHANGE_ME values.`
     );
   }
   return value;
+}
+
+function optionalSeedEnv(name) {
+  const value = String(process.env[name] || '').trim();
+  return isPlaceholderSecret(value) ? null : value;
+}
+
+function generateRandomPassword() {
+  return crypto.randomBytes(12).toString('base64url');
 }
 
 async function seed() {
@@ -211,6 +226,9 @@ async function seed() {
   const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@mpics.edu.in').toLowerCase();
   const adminPassword = requireEnv('SEED_ADMIN_PASSWORD');
   const studentPassword = requireEnv('SEED_STUDENT_PASSWORD');
+  const envHodPassword = optionalSeedEnv('SEED_HOD_PASSWORD');
+  const envFacultyPassword = optionalSeedEnv('SEED_FACULTY_PASSWORD');
+  const generatedCredentials = [];
 
   const result = await withTransaction(async (client) => {
     const roleIds = {};
@@ -491,13 +509,24 @@ async function seed() {
     }
     const dbmId = masterSubjectIdByCode.get('U33A3DBM');
 
-    // Seed all 23 verified faculty & HOD accounts (FAC-001 to FAC-023), updating legacy SKP/NBP in place.
+    // Seed all 23 faculty & HOD accounts (FAC-001 to FAC-023), updating legacy SKP/NBP in place.
     const facultyUserIdByCode = new Map();
     for (const member of FACULTY_MASTER) {
-      const passwordHash = await bcrypt.hash(member.password, 10);
+      const configuredPassword =
+        member.role === 'HOD' ? envHodPassword || envFacultyPassword : envFacultyPassword;
+      const rawPassword = configuredPassword || generateRandomPassword();
+      const passwordHash = await bcrypt.hash(rawPassword, 10);
       const roleId = roleIds[member.role || 'FACULTY'];
       const email = member.email.toLowerCase();
       const legacyEmail = member.legacyEmail ? member.legacyEmail.toLowerCase() : null;
+      if (!configuredPassword) {
+        generatedCredentials.push({
+          shortCode: member.shortCode,
+          role: member.role || 'FACULTY',
+          email,
+          password: rawPassword,
+        });
+      }
 
       const existingUserRes = await client.query(
         `SELECT u.id
@@ -814,11 +843,17 @@ async function seed() {
       ]
     );
 
-    return { adminEmail: adminRes.rows[0].email };
+    return { adminEmail: adminRes.rows[0].email, generatedCredentials };
   });
 
   console.log('[seed] Completed cleanly.');
   console.log(`[seed] Super Admin: ${result.adminEmail}`);
+  if (result.generatedCredentials.length > 0) {
+    console.log('[seed] Generated one-time passwords (save now; not stored on disk):');
+    for (const cred of result.generatedCredentials) {
+      console.log(`  - ${cred.role} | ${cred.shortCode} | ${cred.email} | ${cred.password}`);
+    }
+  }
 }
 
 seed()

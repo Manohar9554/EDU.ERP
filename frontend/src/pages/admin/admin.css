@@ -393,3 +393,255 @@
     grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
   }
 }
+
+/* ---------- Bulk Student CSV Import ---------- */
+.adm-import-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.adm-import-cta > div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.adm-import-cta .erp-card-title,
+.adm-import-head .erp-card-title {
+  margin: 0;
+}
+
+.adm-import-help {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-secondary);
+  text-wrap: pretty;
+}
+
+.adm-import-dialog {
+  width: min(1040px, 100%);
+  min-width: 0;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-e3);
+}
+
+.adm-import-dialog > * {
+  min-width: 0;
+}
+
+.adm-import-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.adm-import-head > div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.adm-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.adm-import-actions--end {
+  justify-content: flex-end;
+}
+
+.adm-import-filename {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.adm-import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.adm-import-table-wrap {
+  max-width: 100%;
+  max-height: 380px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.adm-import-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.adm-import-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--ink-muted);
+  text-align: left;
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.adm-import-table tbody td {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  vertical-align: top;
+  color: var(--ink-secondary);
+}
+
+.adm-import-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.adm-import-table tbody tr.is-error td {
+  background-color: color-mix(in srgb, var(--bad-bg) 70%, var(--bg-surface));
+}
+
+.adm-import-table th.num,
+.adm-import-table td.num {
+  text-align: right;
+}
+
+.adm-import-primary,
+.adm-import-secondary {
+  display: block;
+}
+
+.adm-import-primary {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.adm-import-secondary {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.adm-import-errors {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  color: var(--bad-fg);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.adm-import-once-note {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.adm-import-shared {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-subtle);
+}
+
+.adm-import-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.adm-import-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.adm-import-check:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.adm-import-shared-field {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 360px;
+}
+
+.adm-import-shared-label {
+  font-size: var(--text-label);
+  font-weight: 500;
+  line-height: var(--text-label-line);
+  color: var(--ink-secondary);
+}
+
+.adm-import-hint {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-muted);
+}
+
+.adm-import-inline-error {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--bad-fg);
+}
+
+@media (max-width: 640px) {
+  .adm-import-dialog {
+    padding: var(--space-4);
+    max-height: 94vh;
+  }
+
+  .adm-import-head {
+    flex-direction: column;
+  }
+
+  .adm-import-actions .adm-btn {
+    flex: 1 1 auto;
+  }
+
+  .adm-import-filename {
+    flex-basis: 100%;
+  }
+}

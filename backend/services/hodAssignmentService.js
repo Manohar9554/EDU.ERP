@@ -11,6 +11,7 @@ const {
 } = require('../utils/academicTerm');
 const academicTermService = require('./academicTermService');
 const { resolveDepartmentId } = require('./hodFacultyService');
+const { getEffectiveWorkloadRule } = require('./workloadSettingsService');
 
 function computeWorkloadProjection(currentHours, addedHours, maxWeeklyHours = 18, previousHours = 0) {
   const current = Math.max(0, Number(currentHours || 0) - Number(previousHours || 0));
@@ -32,6 +33,59 @@ function assertWorkloadCap(projection, facultyName = 'Faculty', termLabel = 'sel
     'WORKLOAD_CAP_EXCEEDED',
     `${facultyName} would reach ${projection.projectedHours}/${projection.maxWeeklyHours} weekly hours in the ${termLabel}. Reduce the hours or end another assignment first.`
   );
+}
+
+const VALID_ALLOCATION_ROLES = new Set(['PRIMARY', 'CO_TEACHER']);
+
+function normalizeAllocationRole(raw = 'PRIMARY') {
+  const normalized = String(raw || 'PRIMARY').trim().toUpperCase();
+  if (!VALID_ALLOCATION_ROLES.has(normalized)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Allocation role must be PRIMARY or CO_TEACHER.');
+  }
+  return normalized;
+}
+
+function deriveUnassignedClasses({ divisions = [], subjects = [], primaryAllocations = [], term = null }) {
+  const activePrimaryKeys = new Set(
+    primaryAllocations.map((a) => `${a.divisionId}:${a.subjectId}`)
+  );
+  const unassigned = [];
+
+  for (const div of divisions) {
+    const divTerm = termTypeFromSemester(div.semester);
+    if (term && term !== 'ALL' && divTerm !== term) continue;
+
+    for (const sub of subjects) {
+      if (Number(sub.programId) !== Number(div.programId)) continue;
+      if (Number(sub.semester) !== Number(div.semester)) continue;
+      if (!matchesBatch(div.admissionBatch, sub.admissionBatch)) continue;
+      if (activePrimaryKeys.has(`${div.id}:${sub.id}`)) continue;
+
+      const recommendedHours =
+        Number(sub.lectureHours || 0) + Number(sub.practicalHours || 0) || 4;
+      unassigned.push({
+        key: `${div.id}-${sub.id}`,
+        subjectId: sub.id,
+        subjectCode: sub.code,
+        subjectName: sub.name,
+        courseType: sub.courseType || null,
+        credits: Number(sub.credits || 0),
+        hasPractical: Boolean(sub.hasPractical),
+        weeklyHoursRecommended: Math.min(24, Math.max(1, recommendedHours)),
+        programId: div.programId,
+        programName: div.programName,
+        divisionId: div.id,
+        divisionName: div.name,
+        semester: div.semester,
+        termType: divTerm,
+        academicYearId: div.academicYearId || null,
+        divisionBatch: div.admissionBatch || null,
+        subjectBatch: sub.admissionBatch || null,
+      });
+    }
+  }
+
+  return unassigned;
 }
 
 function formatAllocationRow(row) {
@@ -69,6 +123,10 @@ function formatAllocationRow(row) {
     teachingGroupType: row.teaching_group_type || null,
     roomCode: row.room_code || null,
     weeklyHours: Number(row.weekly_hours || 0),
+    role: row.role || 'PRIMARY',
+    isActive: row.is_active !== false,
+    effectiveFrom: row.effective_from || null,
+    effectiveTo: row.effective_to || null,
     createdAt: row.created_at,
   };
 }
@@ -97,6 +155,7 @@ async function getMeta(actorUserId, { term = null } = {}) {
       terms: [],
       activeTerm: null,
       selectedTerm: null,
+      unassignedClasses: [],
     };
   }
 
@@ -112,7 +171,7 @@ async function getMeta(actorUserId, { term = null } = {}) {
   }
   const termId = selectedTerm?.id || null;
 
-  const [terms, ayRes, progRes, divRes, subRes, facRes, termHoursRes] = await Promise.all([
+  const [terms, ayRes, progRes, divRes, subRes, facRes, termHoursRes, primaryRes] = await Promise.all([
     academicTermService.listTerms(db),
     db.query(
       `SELECT id, label, is_active
@@ -164,6 +223,10 @@ async function getMeta(actorUserId, { term = null } = {}) {
          p.name AS "programName",
          s.semester,
          s.credits,
+         s.course_type AS "courseType",
+         s.has_practical AS "hasPractical",
+         s.lecture_hours AS "lectureHours",
+         s.practical_hours AS "practicalHours",
          s.is_elective AS "isElective",
          s.admission_batch AS "admissionBatch",
          s.source_document AS "sourceDocument"
@@ -180,8 +243,8 @@ async function getMeta(actorUserId, { term = null } = {}) {
          fp.short_code AS "shortCode",
          fp.designation,
          fp.max_weekly_hours AS "maxWeeklyHours",
-         COALESCE(SUM(ca.weekly_hours) FILTER (WHERE ($2::int IS NULL OR ca.term_id = $2)), 0)::int AS "allocatedHours",
-         COUNT(ca.id) FILTER (WHERE ($2::int IS NULL OR ca.term_id = $2))::int AS "allocationCount"
+         COALESCE(SUM(ca.weekly_hours) FILTER (WHERE ca.is_active = TRUE AND ($2::int IS NULL OR ca.term_id = $2)), 0)::int AS "allocatedHours",
+         COUNT(ca.id) FILTER (WHERE ca.is_active = TRUE AND ($2::int IS NULL OR ca.term_id = $2))::int AS "allocationCount"
        FROM users u
        JOIN roles r ON r.id = u.role_id
        JOIN faculty_profiles fp ON fp.user_id = u.id
@@ -201,7 +264,17 @@ async function getMeta(actorUserId, { term = null } = {}) {
        JOIN academic_terms t ON t.id = ca.term_id
        JOIN faculty_profiles fp ON fp.user_id = ca.faculty_id
        WHERE fp.department_id = $1
+         AND ca.is_active = TRUE
        GROUP BY ca.faculty_id, t.academic_year_id, t.term_type`,
+      [deptId]
+    ),
+    db.query(
+      `SELECT ca.division_id AS "divisionId", ca.subject_id AS "subjectId"
+       FROM class_allocations ca
+       JOIN subjects s ON s.id = ca.subject_id
+       WHERE s.department_id = $1
+         AND ca.is_active = TRUE
+         AND ca.role = 'PRIMARY'`,
       [deptId]
     ),
   ]);
@@ -219,6 +292,13 @@ async function getMeta(actorUserId, { term = null } = {}) {
     termHoursByKey: hoursMapByFaculty.get(f.id) || {},
   }));
 
+  const unassignedClasses = deriveUnassignedClasses({
+    divisions: divRes.rows,
+    subjects: subRes.rows,
+    primaryAllocations: primaryRes.rows,
+    term: termFilter,
+  });
+
   return {
     academicYears: ayRes.rows,
     programs: progRes.rows,
@@ -228,6 +308,8 @@ async function getMeta(actorUserId, { term = null } = {}) {
     terms,
     activeTerm,
     selectedTerm,
+    unassignedClasses,
+    workloadRule: await getEffectiveWorkloadRule(db, deptId),
   };
 }
 
@@ -247,6 +329,7 @@ async function fetchAllocationById(client, allocationId, deptId) {
        (SELECT COALESCE(SUM(ca2.weekly_hours), 0)::int
         FROM class_allocations ca2
         WHERE ca2.faculty_id = ca.faculty_id
+          AND ca2.is_active = TRUE
           AND ca2.term_id IS NOT DISTINCT FROM ca.term_id) AS faculty_allocated_hours,
        ca.subject_id,
        s.code AS subject_code,
@@ -264,6 +347,10 @@ async function fetchAllocationById(client, allocationId, deptId) {
        tg.group_type AS teaching_group_type,
        ca.room_code,
        ca.weekly_hours,
+       ca.role,
+       ca.is_active,
+       ca.effective_from,
+       ca.effective_to,
        ca.created_at
      FROM class_allocations ca
      JOIN users u ON u.id = ca.faculty_id
@@ -286,6 +373,7 @@ async function listAllocations(
   actorUserId,
   {
     term = 'all',
+    status = 'ACTIVE',
     programId = null,
     semester = null,
     facultyId = null,
@@ -300,6 +388,7 @@ async function listAllocations(
   // Validate the sort whitelist before touching the database. Raw input never reaches SQL.
   const orderBy = buildAllocationOrder(sort, order);
   const termFilter = normalizeTermFilter(term);
+  const statusFilter = String(status || 'ACTIVE').trim().toUpperCase();
 
   let selectedTerm = null;
   if (termFilter !== 'ALL') {
@@ -309,6 +398,11 @@ async function listAllocations(
 
   const params = [deptId];
   const conditions = ['s.department_id = $1'];
+  if (statusFilter === 'ACTIVE') {
+    conditions.push('ca.is_active = TRUE');
+  } else if (statusFilter === 'ENDED') {
+    conditions.push('ca.is_active = FALSE');
+  }
 
   if (selectedTerm) {
     params.push(selectedTerm.id);
@@ -345,6 +439,7 @@ async function listAllocations(
     SELECT SUM(ca2.weekly_hours) AS allocated_hours
     FROM class_allocations ca2
     WHERE ca2.faculty_id = ca.faculty_id
+      AND ca2.is_active = TRUE
       AND (
         ($${loadParamIndex}::int IS NOT NULL AND ca2.term_id = $${loadParamIndex})
         OR ($${loadParamIndex}::int IS NULL AND ca2.term_id IS NOT DISTINCT FROM ca.term_id)
@@ -380,6 +475,10 @@ async function listAllocations(
        tg.group_type AS teaching_group_type,
        ca.room_code,
        ca.weekly_hours,
+       ca.role,
+       ca.is_active,
+       ca.effective_from,
+       ca.effective_to,
        ca.created_at
      FROM class_allocations ca
      JOIN users u ON u.id = ca.faculty_id
@@ -500,50 +599,89 @@ async function validateScopedAllocation(client, deptId, data, existingAllocation
     );
   }
 
-  const dupRes = await client.query(
-    `SELECT ca.id, u.name AS faculty_name
+  const role = normalizeAllocationRole(data.role || existingAllocation?.role || 'PRIMARY');
+
+  if (role === 'PRIMARY') {
+    const dupPrimaryRes = await client.query(
+      `SELECT ca.id, u.name AS faculty_name
+       FROM class_allocations ca
+       JOIN users u ON u.id = ca.faculty_id
+       WHERE ca.subject_id = $1
+         AND ca.division_id = $2
+         AND COALESCE(ca.teaching_group_id, 0) = COALESCE($3, 0)
+         AND ca.is_active = TRUE
+         AND ca.role = 'PRIMARY'
+         AND ($4::int IS NULL OR ca.id <> $4)`,
+      [data.subjectId, data.divisionId, data.teachingGroupId || null, existingAllocation?.id || null]
+    );
+    if (dupPrimaryRes.rowCount > 0) {
+      throw new AppError(
+        409,
+        'ALLOCATION_CONFLICT',
+        `Already assigned as PRIMARY to ${dupPrimaryRes.rows[0].faculty_name}. Assign as CO_TEACHER or end the existing PRIMARY assignment first.`
+      );
+    }
+  }
+
+  const dupFacultyRes = await client.query(
+    `SELECT ca.id, ca.role
      FROM class_allocations ca
-     JOIN users u ON u.id = ca.faculty_id
      WHERE ca.subject_id = $1
        AND ca.division_id = $2
        AND COALESCE(ca.teaching_group_id, 0) = COALESCE($3, 0)
-       AND ($4::int IS NULL OR ca.id <> $4)`,
-    [data.subjectId, data.divisionId, data.teachingGroupId || null, existingAllocation?.id || null]
+       AND ca.faculty_id = $4
+       AND ca.is_active = TRUE
+       AND ($5::int IS NULL OR ca.id <> $5)`,
+    [
+      data.subjectId,
+      data.divisionId,
+      data.teachingGroupId || null,
+      data.facultyId,
+      existingAllocation?.id || null,
+    ]
   );
-  if (dupRes.rowCount > 0) {
+  if (dupFacultyRes.rowCount > 0) {
     throw new AppError(
       409,
       'ALLOCATION_CONFLICT',
-      `Already assigned to ${dupRes.rows[0].faculty_name}. End or edit the existing assignment first.`
+      `${faculty.name} already holds an active ${dupFacultyRes.rows[0].role} assignment for this class.`
     );
   }
 
   const loadRes = await client.query(
     `SELECT COALESCE(SUM(ca.weekly_hours), 0)::int AS current_hours
      FROM class_allocations ca
-     WHERE ca.faculty_id = $1 AND ca.term_id = $2`,
+     WHERE ca.faculty_id = $1
+       AND ca.term_id = $2
+       AND ca.is_active = TRUE`,
     [data.facultyId, term.id]
   );
 
   const previousHours =
     existingAllocation &&
+    existingAllocation.is_active !== false &&
     existingAllocation.faculty_id === data.facultyId &&
     existingAllocation.term_id === term.id
       ? existingAllocation.weekly_hours
       : 0;
 
+  const workloadRule = await getEffectiveWorkloadRule(client, deptId);
+  const facultyCap = faculty.max_weekly_hours || workloadRule.defaultMaxWeeklyHours;
   const projection = computeWorkloadProjection(
     loadRes.rows[0]?.current_hours,
     data.weeklyHours,
-    faculty.max_weekly_hours,
+    facultyCap,
     previousHours
   );
-  assertWorkloadCap(projection, faculty.name, term.termLabel);
+  if (workloadRule.enforceHardCap !== false) {
+    assertWorkloadCap(projection, faculty.name, term.termLabel);
+  }
 
   return {
     ...projection,
     academicYearId,
     term,
+    role,
   };
 }
 
@@ -558,8 +696,9 @@ async function createAllocation(data, actor) {
 
     const insertRes = await client.query(
       `INSERT INTO class_allocations
-         (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id, room_code, weekly_hours, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id,
+          room_code, weekly_hours, role, is_active, effective_from, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, CURRENT_DATE, $10)
        RETURNING id`,
       [
         workload.academicYearId || null,
@@ -570,6 +709,7 @@ async function createAllocation(data, actor) {
         data.teachingGroupId || null,
         data.roomCode || null,
         data.weeklyHours,
+        workload.role,
         actor.id,
       ]
     );
@@ -592,6 +732,7 @@ async function createAllocation(data, actor) {
         teachingGroupId: data.teachingGroupId || null,
         roomCode: data.roomCode || null,
         weeklyHours: data.weeklyHours,
+        role: workload.role,
         workloadOverload: workload.overload,
       },
       ipAddress: actor.ipAddress,
@@ -600,6 +741,64 @@ async function createAllocation(data, actor) {
     const row = await fetchAllocationById(client, createdId, deptId);
     return { allocation: formatAllocationRow(row), workload: termWorkloadPayload(workload) };
   });
+}
+
+async function handleTimetableSlotsForEndedAllocation(client, allocationId, replacement = null) {
+  const linkedRes = await client.query(
+    `SELECT id, academic_year_id, day_of_week, start_time, end_time, room_code
+     FROM timetable_slots
+     WHERE allocation_id = $1`,
+    [allocationId]
+  );
+  if (linkedRes.rowCount === 0) return 0;
+
+  if (!replacement) {
+    throw new AppError(
+      409,
+      'TIMETABLE_SLOTS_LINKED',
+      `This assignment is linked to ${linkedRes.rowCount} timetable slot(s). Reassign the faculty or remove those timetable slots before ending it.`
+    );
+  }
+
+  const slotIds = linkedRes.rows.map((r) => r.id);
+  for (const slot of linkedRes.rows) {
+    const clashRes = await client.query(
+      `SELECT id
+       FROM timetable_slots
+       WHERE faculty_id = $1
+         AND day_of_week = $2
+         AND start_time < $3
+         AND $4 < end_time
+         AND NOT (id = ANY($5::int[]))
+         AND ($6::int IS NULL OR academic_year_id IS NULL OR academic_year_id = $6)
+       LIMIT 1`,
+      [
+        replacement.facultyId,
+        slot.day_of_week,
+        slot.end_time,
+        slot.start_time,
+        slotIds,
+        slot.academic_year_id || replacement.academicYearId || null,
+      ]
+    );
+    if (clashRes.rowCount > 0) {
+      throw new AppError(
+        409,
+        'TIMETABLE_SLOTS_CONFLICT',
+        'Reassigning linked timetable slots to this faculty member would create a timetable clash. Update or remove the conflicting timetable slot first.'
+      );
+    }
+  }
+
+  await client.query(
+    `UPDATE timetable_slots
+     SET allocation_id = $2,
+         faculty_id = $3,
+         updated_at = NOW()
+     WHERE allocation_id = $1`,
+    [allocationId, replacement.newAllocationId, replacement.facultyId]
+  );
+  return linkedRes.rowCount;
 }
 
 async function updateAllocation(allocationId, data, actor) {
@@ -613,6 +812,9 @@ async function updateAllocation(allocationId, data, actor) {
     if (!existing) {
       throw new AppError(404, 'NOT_FOUND', 'Assignment not found in your department.');
     }
+    if (existing.is_active === false) {
+      throw new AppError(409, 'ALLOCATION_ENDED', 'Ended class assignments are read-only history.');
+    }
 
     const merged = {
       academicYearId: data.academicYearId !== undefined ? data.academicYearId : existing.academic_year_id,
@@ -624,31 +826,100 @@ async function updateAllocation(allocationId, data, actor) {
         data.teachingGroupId !== undefined ? data.teachingGroupId : existing.teaching_group_id,
       roomCode: data.roomCode !== undefined ? data.roomCode : existing.room_code,
       weeklyHours: data.weeklyHours !== undefined ? data.weeklyHours : existing.weekly_hours,
+      role: data.role !== undefined ? data.role : existing.role,
     };
 
     const workload = await validateScopedAllocation(client, deptId, merged, existing);
+    const facultyChanged = Number(merged.facultyId) !== Number(existing.faculty_id);
+    const scopeChanged =
+      Number(merged.subjectId) !== Number(existing.subject_id) ||
+      Number(merged.divisionId) !== Number(existing.division_id) ||
+      Number(merged.teachingGroupId || 0) !== Number(existing.teaching_group_id || 0);
+
+    // Never overwrite faculty_id (or class scope) in place: end old row and insert new row in one transaction.
+    if (facultyChanged || scopeChanged) {
+      await client.query(
+        `UPDATE class_allocations
+         SET is_active = FALSE, effective_to = CURRENT_DATE, updated_at = NOW()
+         WHERE id = $1 AND is_active = TRUE`,
+        [allocationId]
+      );
+
+      const insRes = await client.query(
+        `INSERT INTO class_allocations
+           (academic_year_id, term_id, faculty_id, subject_id, division_id, teaching_group_id,
+            room_code, weekly_hours, role, is_active, effective_from, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, CURRENT_DATE, $10)
+         RETURNING id`,
+        [
+          workload.academicYearId || null,
+          workload.term.id,
+          merged.facultyId,
+          merged.subjectId,
+          merged.divisionId,
+          merged.teachingGroupId || null,
+          merged.roomCode || null,
+          merged.weeklyHours,
+          workload.role,
+          actor.id,
+        ]
+      );
+      const newAllocationId = insRes.rows[0].id;
+
+      const relinkedSlots = await handleTimetableSlotsForEndedAllocation(
+        client,
+        allocationId,
+        scopeChanged
+          ? null
+          : { newAllocationId, facultyId: merged.facultyId, academicYearId: workload.academicYearId }
+      );
+
+      await recordAudit(client, {
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: 'ALLOCATION_REASSIGNED',
+        entityType: 'class_allocations',
+        entityId: newAllocationId,
+        details: {
+          departmentId: deptId,
+          previousAllocationId: allocationId,
+          newAllocationId,
+          previousFacultyId: existing.faculty_id,
+          facultyId: merged.facultyId,
+          termId: workload.term.id,
+          termType: workload.term.termType,
+          academicYearId: workload.academicYearId,
+          subjectId: merged.subjectId,
+          divisionId: merged.divisionId,
+          teachingGroupId: merged.teachingGroupId || null,
+          roomCode: merged.roomCode || null,
+          weeklyHours: merged.weeklyHours,
+          role: workload.role,
+          relinkedTimetableSlots: relinkedSlots,
+          workloadOverload: workload.overload,
+        },
+        ipAddress: actor.ipAddress,
+      });
+
+      const row = await fetchAllocationById(client, newAllocationId, deptId);
+      return { allocation: formatAllocationRow(row), workload: termWorkloadPayload(workload) };
+    }
 
     await client.query(
       `UPDATE class_allocations
        SET academic_year_id = $1,
            term_id = $2,
-           faculty_id = $3,
-           subject_id = $4,
-           division_id = $5,
-           teaching_group_id = $6,
-           room_code = $7,
-           weekly_hours = $8,
+           room_code = $3,
+           weekly_hours = $4,
+           role = $5,
            updated_at = NOW()
-       WHERE id = $9`,
+       WHERE id = $6`,
       [
         workload.academicYearId || null,
         workload.term.id,
-        merged.facultyId,
-        merged.subjectId,
-        merged.divisionId,
-        merged.teachingGroupId || null,
         merged.roomCode || null,
         merged.weeklyHours,
+        workload.role,
         allocationId,
       ]
     );
@@ -671,6 +942,7 @@ async function updateAllocation(allocationId, data, actor) {
         teachingGroupId: merged.teachingGroupId || null,
         roomCode: merged.roomCode || null,
         weeklyHours: merged.weeklyHours,
+        role: workload.role,
         workloadOverload: workload.overload,
       },
       ipAddress: actor.ipAddress,
@@ -681,7 +953,7 @@ async function updateAllocation(allocationId, data, actor) {
   });
 }
 
-async function deleteAllocation(allocationId, actor) {
+async function endAllocation(allocationId, actor) {
   const deptId = await resolveDepartmentId(actor.id);
   if (!deptId) {
     throw new AppError(400, 'VALIDATION_ERROR', 'No department is assigned to this HOD account.');
@@ -692,13 +964,23 @@ async function deleteAllocation(allocationId, actor) {
     if (!existing) {
       throw new AppError(404, 'NOT_FOUND', 'Assignment not found in your department.');
     }
+    if (existing.is_active === false) {
+      throw new AppError(409, 'ALLOCATION_ALREADY_ENDED', 'This assignment has already ended.');
+    }
 
-    await client.query('DELETE FROM class_allocations WHERE id = $1', [allocationId]);
+    await handleTimetableSlotsForEndedAllocation(client, allocationId, null);
+
+    await client.query(
+      `UPDATE class_allocations
+       SET is_active = FALSE, effective_to = CURRENT_DATE, updated_at = NOW()
+       WHERE id = $1`,
+      [allocationId]
+    );
 
     await recordAudit(client, {
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: 'ALLOCATION_DELETED',
+      action: 'ALLOCATION_ENDED',
       entityType: 'class_allocations',
       entityId: allocationId,
       details: {
@@ -706,6 +988,7 @@ async function deleteAllocation(allocationId, actor) {
         termId: existing.term_id || null,
         termType: existing.term_type || null,
         facultyId: existing.faculty_id,
+        role: existing.role || 'PRIMARY',
         subjectCode: existing.subject_code,
         divisionName: existing.division_name,
         teachingGroupCode: existing.teaching_group_code || null,
@@ -713,7 +996,8 @@ async function deleteAllocation(allocationId, actor) {
       ipAddress: actor.ipAddress,
     });
 
-    return { deleted: true, id: allocationId };
+    const row = await fetchAllocationById(client, allocationId, deptId);
+    return { ended: true, deleted: true, id: allocationId, allocation: formatAllocationRow(row) };
   });
 }
 
@@ -721,9 +1005,12 @@ module.exports = {
   assertWorkloadCap,
   computeWorkloadProjection,
   createAllocation,
-  deleteAllocation,
+  deleteAllocation: endAllocation,
+  deriveUnassignedClasses,
+  endAllocation,
   formatAllocationRow,
   getMeta,
   listAllocations,
+  normalizeAllocationRole,
   updateAllocation,
 };

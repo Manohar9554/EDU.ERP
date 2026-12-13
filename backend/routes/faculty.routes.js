@@ -21,7 +21,6 @@ router.get('/scores/:allocationId', requirePermission('scores:manage'), facultyS
 router.put('/scores/:allocationId/draft', requirePermission('scores:manage'), facultyScoreController.saveDraft);
 router.post('/scores/:allocationId/notify', requirePermission('scores:manage'), facultyScoreController.saveAndNotify);
 router.post('/scores/:allocationId/submit', requirePermission('scores:manage'), facultyScoreController.submitScores);
-router.post('/scores/:allocationId/reopen', requirePermission('scores:manage'), facultyScoreController.reopenScores);
 
 router.get('/materials', requirePermission('drive:read'), materialsController.listFacultyMaterials);
 router.post('/materials', requirePermission('drive:manage'), handleMaterialUpload('file'), materialsController.uploadFacultyMaterial);

@@ -6,6 +6,7 @@ const { AppError } = require('../middleware/errorHandler');
 const { recordAudit } = require('../utils/audit');
 
 const REFRESH_COOKIE_NAME = 'mpics_refresh_token';
+const REFRESH_REUSE_GRACE_WINDOW_MS = 10_000;
 
 // Used to equalize response timing when an email does not exist, making
 // account enumeration via timing harder.
@@ -179,16 +180,17 @@ async function refreshSession({ rawRefreshToken, userAgent, ipAddress }) {
 
   const incomingHash = hashToken(rawRefreshToken);
 
-  return db.withTransaction(async (client) => {
+  const outcome = await db.withTransaction(async (client) => {
     const tokenRes = await client.query(
       `SELECT id, user_id, expires_at, revoked_at
        FROM refresh_tokens
-       WHERE token_hash = $1`,
+       WHERE token_hash = $1
+       FOR UPDATE`,
       [incomingHash]
     );
 
     const stored = tokenRes.rows[0];
-    if (!stored || stored.revoked_at || new Date(stored.expires_at) <= new Date()) {
+    if (!stored || new Date(stored.expires_at) <= new Date()) {
       throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh session revoked or expired.');
     }
 
@@ -201,8 +203,33 @@ async function refreshSession({ rawRefreshToken, userAgent, ipAddress }) {
       throw new AppError(401, 'UNAUTHORIZED', 'Account is inactive or missing.');
     }
 
-    // Rotate refresh token atomically
-    await client.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE id = $1', [stored.id]);
+    let withinGraceWindow = false;
+    if (stored.revoked_at) {
+      const revokedAgeMs = Date.now() - new Date(stored.revoked_at).getTime();
+      if (revokedAgeMs > REFRESH_REUSE_GRACE_WINDOW_MS) {
+        // Reuse outside the concurrent-tab grace window: revoke all active sessions for this user and commit.
+        await client.query(
+          `UPDATE refresh_tokens
+           SET revoked_at = NOW()
+           WHERE user_id = $1 AND revoked_at IS NULL`,
+          [stored.user_id]
+        );
+        await recordAudit(client, {
+          actorUserId: stored.user_id,
+          actorRole: userRow.role,
+          action: 'AUTH_REFRESH_REUSE_DETECTED',
+          entityType: 'users',
+          entityId: stored.user_id,
+          details: { tokenId: stored.id, revokedAgeMs },
+          ipAddress,
+        });
+        return { reuseDetected: true };
+      }
+      withinGraceWindow = true;
+    } else {
+      // Rotate refresh token atomically
+      await client.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE id = $1', [stored.id]);
+    }
 
     const newAccessToken = signAccessToken(userRow);
     const newRefreshToken = signRefreshToken(userRow);
@@ -216,11 +243,23 @@ async function refreshSession({ rawRefreshToken, userAgent, ipAddress }) {
     );
 
     return {
+      reuseDetected: false,
       accessToken: newAccessToken,
       refreshToken: newRefreshToken,
       user: sanitizeUser(userRow),
+      withinGraceWindow,
     };
   });
+
+  if (outcome.reuseDetected) {
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh session revoked or expired.');
+  }
+
+  return {
+    accessToken: outcome.accessToken,
+    refreshToken: outcome.refreshToken,
+    user: outcome.user,
+  };
 }
 
 async function logout({ rawRefreshToken, ipAddress }) {
@@ -247,6 +286,100 @@ async function logout({ rawRefreshToken, ipAddress }) {
   });
 }
 
+/**
+ * Self-service password rotation for any authenticated user. The caller's
+ * current refresh token stays valid; every other active session is revoked.
+ * Passwords and hashes are never written to audit details or logs.
+ */
+async function changePassword({
+  userId,
+  currentPassword,
+  newPassword,
+  rawRefreshToken,
+  ipAddress,
+}) {
+  if (typeof currentPassword !== 'string' || currentPassword.trim().length === 0) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'currentPassword is required.', {
+      field: 'currentPassword',
+    });
+  }
+  if (typeof newPassword !== 'string') {
+    throw new AppError(400, 'VALIDATION_ERROR', 'newPassword is required.', {
+      field: 'newPassword',
+    });
+  }
+
+  const current = currentPassword.trim();
+  const next = newPassword.trim();
+  if (next.length < 6 || next.length > 128) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'newPassword must be between 6 and 128 characters.',
+      { field: 'newPassword' }
+    );
+  }
+
+  const currentTokenHash = rawRefreshToken ? hashToken(rawRefreshToken) : null;
+
+  return db.withTransaction(async (client) => {
+    const userRes = await client.query(
+      `SELECT u.id, u.password_hash, u.is_active, r.code AS role
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+       WHERE u.id = $1
+       FOR UPDATE`,
+      [userId]
+    );
+
+    const user = userRes.rows[0];
+    if (!user || !user.is_active) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'Authenticated user not found.');
+    }
+
+    const match = await bcrypt.compare(current, user.password_hash);
+    if (!match) {
+      throw new AppError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect.');
+    }
+
+    if (current === next || (await bcrypt.compare(next, user.password_hash))) {
+      throw new AppError(
+        400,
+        'PASSWORD_UNCHANGED',
+        'New password must be different from the current password.'
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(next, 10);
+
+    await client.query(
+      'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2',
+      [passwordHash, userId]
+    );
+
+    const revoked = await client.query(
+      `UPDATE refresh_tokens
+       SET revoked_at = NOW()
+       WHERE user_id = $1
+         AND revoked_at IS NULL
+         AND ($2::text IS NULL OR token_hash <> $2)`,
+      [userId, currentTokenHash]
+    );
+
+    await recordAudit(client, {
+      actorUserId: userId,
+      actorRole: user.role,
+      action: 'PASSWORD_CHANGED',
+      entityType: 'users',
+      entityId: userId,
+      details: {},
+      ipAddress,
+    });
+
+    return { revokedOtherSessions: revoked.rowCount || 0 };
+  });
+}
+
 async function getProfile(userId) {
   const userRow = await fetchUserWithPermissions(db, 'u.id = $1', userId);
   if (!userRow) {
@@ -257,9 +390,11 @@ async function getProfile(userId) {
 
 module.exports = {
   REFRESH_COOKIE_NAME,
+  REFRESH_REUSE_GRACE_WINDOW_MS,
   getRefreshCookieOptions,
   login,
   refreshSession,
   logout,
+  changePassword,
   getProfile,
 };

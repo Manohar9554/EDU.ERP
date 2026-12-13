@@ -2,6 +2,7 @@ const express = require('express');
 const adminController = require('../controllers/adminController');
 const { authenticate } = require('../middleware/authMiddleware');
 const { requirePermission } = require('../middleware/roleMiddleware');
+const { handleStudentCsvUpload } = require('../middleware/uploadStudentCsv');
 
 const router = express.Router();
 
@@ -34,6 +35,7 @@ router.delete('/programs/:id', requirePermission('program:delete'), adminControl
 
 router.get('/divisions', requirePermission('division:read'), adminController.listDivisions);
 router.post('/divisions', requirePermission('division:create'), adminController.createDivision);
+router.put('/divisions/:id', requirePermission('division:update'), adminController.updateDivision);
 router.delete('/divisions/:id', requirePermission('division:delete'), adminController.deleteDivision);
 router.post('/teaching-groups', requirePermission('division:create'), adminController.createTeachingGroup);
 router.delete('/teaching-groups/:id', requirePermission('division:delete'), adminController.deleteTeachingGroup);
@@ -48,6 +50,20 @@ router.post('/users', requirePermission('user:create'), adminController.createUs
 router.put('/users/:id', requirePermission('user:update'), adminController.updateUser);
 router.delete('/users/:id', requirePermission('user:delete'), adminController.deleteUser);
 
+// Bulk student onboarding: dry-run preview and an all-or-nothing CSV commit.
+router.post(
+  '/students/import/preview',
+  requirePermission('user:create'),
+  handleStudentCsvUpload('file'),
+  adminController.previewStudentImport
+);
+router.post(
+  '/students/import',
+  requirePermission('user:create'),
+  handleStudentCsvUpload('file'),
+  adminController.importStudents
+);
+
 // Permission-gated Class Allocation CRUD (write access can later move to HOD by seed change only).
 router.get('/allocations', requirePermission('allocation:read'), adminController.listAllocations);
 router.post('/allocations', requirePermission('allocation:create'), adminController.createAllocation);
@@ -55,5 +71,13 @@ router.put('/allocations/:id', requirePermission('allocation:update'), adminCont
 router.delete('/allocations/:id', requirePermission('allocation:delete'), adminController.deleteAllocation);
 
 router.get('/audit-logs', requirePermission('audit:read'), adminController.listAuditLogs);
+router.get('/workload-settings', requirePermission('academic_year:read'), adminController.listWorkloadSettings);
+router.put('/workload-settings', requirePermission('term:manage'), adminController.updateWorkloadSettings);
+
+router.get('/enrollments', requirePermission('user:read', 'division:read'), adminController.listEnrollments);
+router.get('/enrollments/:studentId/history', requirePermission('user:read', 'division:read'), adminController.getEnrollmentHistory);
+router.post('/enrollments/promote/preview', requirePermission('user:update'), adminController.previewPromotion);
+router.post('/enrollments/promote', requirePermission('user:update'), adminController.promoteStudents);
+router.post('/enrollments/reassign-division', requirePermission('user:update', 'division:update'), adminController.reassignDivision);
 
 module.exports = router;

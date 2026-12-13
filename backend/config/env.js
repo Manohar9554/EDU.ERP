@@ -34,7 +34,12 @@ function validateRuntimeConfig(env = process.env) {
   if (env.NODE_ENV === 'production') {
     for (const key of ['JWT_SECRET', 'JWT_REFRESH_SECRET']) {
       const value = String(env[key]);
-      if (value.toLowerCase().includes('change-me') || value.length < MIN_PRODUCTION_SECRET_LENGTH) {
+      const normalized = value.toLowerCase();
+      if (
+        normalized.includes('change-me') ||
+        normalized.includes('change_me') ||
+        value.length < MIN_PRODUCTION_SECRET_LENGTH
+      ) {
         throw new Error(
           `${key} must be a strong random secret of at least ${MIN_PRODUCTION_SECRET_LENGTH} characters when NODE_ENV=production.`
         );

@@ -25,6 +25,7 @@ export default function AdminAllocations() {
   const [teachingGroupId, setTeachingGroupId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [facultyId, setFacultyId] = useState('');
+  const [role, setRole] = useState('PRIMARY');
   const [roomCode, setRoomCode] = useState('');
   const [weeklyHours, setWeeklyHours] = useState(4);
 
@@ -106,6 +107,7 @@ export default function AdminAllocations() {
           subjectId: Number(effectiveSubjectId),
           divisionId: Number(effectiveDivisionId),
           teachingGroupId: teachingGroupId ? Number(teachingGroupId) : null,
+          role,
           roomCode: roomCode.trim() || null,
           weeklyHours: Number(weeklyHours),
         },
@@ -123,10 +125,10 @@ export default function AdminAllocations() {
     setFeedback({ type: '', text: '' });
     try {
       await apiFetch(`/api/admin/allocations/${id}`, { method: 'DELETE' });
-      setFeedback({ type: 'safe', text: 'Class allocation removed.' });
+      setFeedback({ type: 'safe', text: 'Class allocation ended. History preserved.' });
       await loadAll();
     } catch (err) {
-      setFeedback({ type: 'bad', text: err?.message || 'Unable to remove allocation.' });
+      setFeedback({ type: 'bad', text: err?.message || 'Unable to end allocation.' });
     }
   };
 
@@ -233,6 +235,15 @@ export default function AdminAllocations() {
                 }))}
                 onChange={setFacultyId}
               />
+              <CustomSelect
+                label="Assignment Role"
+                value={role}
+                options={[
+                  { value: 'PRIMARY', label: 'Primary Teacher' },
+                  { value: 'CO_TEACHER', label: 'Co-Teacher' },
+                ]}
+                onChange={setRole}
+              />
               <label className="adm-field">
                 <span className="adm-label">Room / Lab Code</span>
                 <input
@@ -297,11 +308,16 @@ export default function AdminAllocations() {
                     <tr key={row.id}>
                       <td>
                         <div className="font-medium">{row.faculty_name}</div>
-                        {row.faculty_code && (
-                          <div className="font-mono-code text-[11px] text-[var(--ink-muted)]">
-                            {row.faculty_code}
-                          </div>
-                        )}
+                        <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                          {row.faculty_code && (
+                            <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
+                              {row.faculty_code}
+                            </span>
+                          )}
+                          <span className="adm-perm-chip">
+                            {row.role === 'CO_TEACHER' ? 'Co-Teacher' : 'Primary'}
+                          </span>
+                        </div>
                       </td>
                       <td>
                         <div className="font-medium">{row.subject_name}</div>
@@ -326,15 +342,15 @@ export default function AdminAllocations() {
                             className="adm-btn adm-btn--danger adm-btn--sm"
                             onClick={() =>
                               requestConfirm({
-                                title: 'Remove allocation?',
-                                description: `Remove the ${row.faculty_name} → ${row.subject_code} allocation for ${row.division_name}. This cannot be undone.`,
-                                confirmLabel: 'Remove allocation',
+                                title: 'End class allocation?',
+                                description: `End the ${row.faculty_name} → ${row.subject_code} (${row.division_name}) assignment? Historical attendance, marks, and materials remain preserved.`,
+                                confirmLabel: 'End assignment',
                                 action: () => handleDelete(row.id),
-                                successMsg: 'Class allocation removed.',
+                                successMsg: 'Class allocation ended.',
                               })
                             }
                           >
-                            Remove
+                            End Assignment
                           </button>
                         )}
                       </td>

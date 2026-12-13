@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   loadFacultyScoreSheet,
   loadFacultyScoreSubjects,
-  reopenFacultyScoreSheet,
-  saveAndNotifyFacultyScores,
   saveFacultyScoreDraft,
   submitFacultyScoreSheet,
 } from '../../lib/facultyApi';
@@ -184,13 +182,28 @@ function parseCsv(text) {
   });
 }
 
+function scoreStatusBadge(status, readOnly = false) {
+  if (readOnly) return { cls: 'is-neutral', label: 'Ended · Read-only' };
+  switch (status) {
+    case 'APPROVED':
+      return { cls: 'is-safe', label: 'HOD Approved · Locked' };
+    case 'SUBMITTED':
+      return { cls: 'is-safe', label: 'Submitted · Pending HOD' };
+    case 'RETURNED':
+      return { cls: 'is-bad', label: 'Returned by HOD' };
+    default:
+      return { cls: 'is-warn', label: 'Draft' };
+  }
+}
+
 function SubjectCard({ subject, onOpen }) {
+  const badge = scoreStatusBadge(subject.status, subject.readOnly);
   return (
     <button type="button" className="fac-sub-card" onClick={() => onOpen(subject.allocationId)}>
       <div className="fac-sub-card__top">
         <span className="fac-sub-code">{subject.code}</span>
-        <span className={`hod-status ${subject.locked ? 'is-safe' : 'is-warn'}`}>
-          {subject.locked ? 'Submitted' : 'Draft'}
+        <span className={`hod-status ${badge.cls}`}>
+          {badge.label}
           {subject.editCount > 0 ? ` · edited ×${subject.editCount}` : ''}
         </span>
       </div>
@@ -200,11 +213,16 @@ function SubjectCard({ subject, onOpen }) {
         {subject.teachingGroupCode ? ` (${subject.teachingGroupCode})` : ''} · {subject.courseType} ·{' '}
         {subject.hasPractical ? 'Practical' : 'Theory'} · CE {subject.ceMax}/{subject.totalMarks}
       </span>
+      {subject.status === 'RETURNED' && subject.returnReason ? (
+        <span className="text-[12px] text-[var(--bad-fg)] block mt-1">
+          HOD feedback: {subject.returnReason}
+        </span>
+      ) : null}
       <div className="fac-sub-foot">
         <span className="tabular-nums">
           {subject.studentCount} student{subject.studentCount === 1 ? '' : 's'}
         </span>
-        <span>Open marks →</span>
+        <span>{subject.locked || subject.readOnly ? 'View marks →' : 'Open marks →'}</span>
       </div>
     </button>
   );
@@ -324,7 +342,12 @@ export default function FacultyScores() {
 
   const subject = sheetState.subject;
   const students = sheetState.students;
-  const isLocked = Boolean(subject?.locked);
+  const isSheetReadOnly = Boolean(subject?.readOnly);
+  const approvalStatus = subject?.status || 'DRAFT';
+  const isApproved = approvalStatus === 'APPROVED';
+  const isSubmitted = approvalStatus === 'SUBMITTED';
+  const isReturned = approvalStatus === 'RETURNED';
+  const isLocked = Boolean(subject?.locked) || isApproved || isSubmitted || isSheetReadOnly;
 
   const components = useMemo(() => subject?.components || [], [subject]);
   const fields = useMemo(() => subject?.inputFields || [], [subject]);
@@ -556,31 +579,9 @@ export default function FacultyScores() {
       });
       hydrateSheet(updated);
       fetchSubjects();
-      setBanner({ tone: 'safe', text: 'Draft saved silently (students not notified yet).' });
+      setBanner({ tone: 'safe', text: 'Draft saved. Submit to HOD for verification when all components are complete.' });
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Unable to save draft.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveAndNotify = async () => {
-    if (!subject || isLocked || !validateBeforeSave()) return;
-    setSaving(true);
-    setBanner(null);
-    try {
-      const updated = await saveAndNotifyFacultyScores(subject.allocationId, {
-        entries: buildPartialEntriesPayload(),
-      });
-      hydrateSheet(updated);
-      fetchSubjects();
-      const count = updated.notifiedCount || 0;
-      setBanner({
-        tone: 'safe',
-        text: count > 0 ? `Saved and notified ${count} student(s) about updated marks.` : 'Saved draft (no new mark changes to notify).',
-      });
-    } catch (err) {
-      setBanner({ tone: 'bad', text: err.message || 'Unable to save and notify.' });
     } finally {
       setSaving(false);
     }
@@ -603,32 +604,12 @@ export default function FacultyScores() {
       });
       hydrateSheet(updated);
       fetchSubjects();
-      const count = updated.notifiedCount || 0;
       setBanner({
         tone: 'safe',
-        text:
-          count > 0
-            ? `Marks submitted for HOD verification, locked, and ${count} student(s) notified.`
-            : 'Marks submitted for HOD verification and locked.',
+        text: 'Marks submitted for HOD verification and locked. Students will be notified after HOD approval.',
       });
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Unable to submit marks.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleReopen = async () => {
-    if (!subject || !isLocked) return;
-    setSaving(true);
-    setBanner(null);
-    try {
-      const updated = await reopenFacultyScoreSheet(subject.allocationId);
-      hydrateSheet(updated);
-      fetchSubjects();
-      setBanner({ tone: 'safe', text: 'Editing enabled. Submit again after changes.' });
-    } catch (err) {
-      setBanner({ tone: 'bad', text: err.message || 'Unable to reopen marks.' });
     } finally {
       setSaving(false);
     }
@@ -881,13 +862,37 @@ export default function FacultyScores() {
             {students.length === 1 ? '' : 's'}
           </>
         }
-        actions={
-          <span className={`hod-status ${isLocked ? 'is-safe' : 'is-warn'}`}>
-            {isLocked ? 'Submitted' : 'Draft'}
-            {subject.editCount > 0 ? ` · edited ×${subject.editCount}` : ''}
-          </span>
-        }
+        actions={(() => {
+          const badge = scoreStatusBadge(approvalStatus, isSheetReadOnly);
+          return (
+            <span className={`hod-status ${badge.cls}`}>
+              {badge.label}
+              {subject.editCount > 0 ? ` · edited ×${subject.editCount}` : ''}
+            </span>
+          );
+        })()}
       />
+
+      {isReturned && subject.returnReason ? (
+        <div className="hod-banner is-bad" role="alert">
+          <span>
+            <strong>Returned by HOD{subject.reviewedByName ? ` (${subject.reviewedByName})` : ''}:</strong>{' '}
+            {subject.returnReason}
+          </span>
+        </div>
+      ) : isSubmitted && !isSheetReadOnly ? (
+        <div className="hod-banner is-warn" role="status">
+          <span>
+            Submitted for HOD verification and locked. Faculty cannot self-reopen; only the HOD can return this record if corrections are required.
+          </span>
+        </div>
+      ) : isApproved ? (
+        <div className="hod-banner is-safe" role="status">
+          <span>
+            CE marks approved by HOD{subject.reviewedByName ? ` (${subject.reviewedByName})` : ''} and finalized. Student visibility and notifications are enabled.
+          </span>
+        </div>
+      ) : null}
 
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
@@ -1271,18 +1276,22 @@ export default function FacultyScores() {
       )}
 
       <div className="hod-form-actions">
-        {isLocked ? (
-          <button type="button" className="hod-btn hod-btn--primary" disabled={saving} onClick={handleReopen}>
-            {saving ? 'Reopening…' : 'Edit marks again'}
-          </button>
+        {isSheetReadOnly ? (
+          <span className="text-[13px] text-[var(--ink-muted)]">
+            This class assignment has ended. Historical marks remain visible as read-only.
+          </span>
+        ) : isApproved ? (
+          <span className="text-[13px] text-[var(--safe-fg)] font-medium">
+            Approved by HOD · Locked for student record integrity.
+          </span>
+        ) : isSubmitted ? (
+          <span className="text-[13px] text-[var(--ink-muted)]">
+            Awaiting HOD verification. Ask your HOD to return this record if changes are needed.
+          </span>
         ) : (
           <>
             <button type="button" className="hod-btn hod-btn--ghost" disabled={saving} onClick={handleSaveDraft}>
               {saving ? 'Saving…' : 'Save Draft'}
-            </button>
-            <button type="button" className="hod-btn hod-btn--ghost" disabled={saving} onClick={handleSaveAndNotify}>
-              <Icon name="bell" size={15} />
-              <span>Save &amp; Notify</span>
             </button>
             <button
               type="button"
@@ -1291,11 +1300,34 @@ export default function FacultyScores() {
               title={stats.pendingCells > 0 ? 'Complete all Pending components before submitting' : undefined}
               onClick={handleSubmit}
             >
-              Submit for Verification
+              {isReturned ? 'Resubmit for Verification' : 'Submit for Verification'}
             </button>
           </>
         )}
       </div>
+
+      {Array.isArray(subject.reviews) && subject.reviews.length > 0 ? (
+        <section className="erp-card grid gap-2 mt-4" aria-label="Verification review history">
+          <h2 className="erp-card-title m-0">Verification History</h2>
+          <div className="grid gap-2">
+            {subject.reviews.map((rv) => (
+              <div
+                key={rv.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-[13px] border-t border-[var(--line)] pt-2 first:border-t-0 first:pt-0"
+              >
+                <div>
+                  <strong>{rv.action}</strong> ({rv.fromStatus} → {rv.toStatus}) by{' '}
+                  <strong>{rv.actorName}</strong>
+                  {rv.reason ? <div className="text-[var(--bad-fg)] mt-0.5">Reason: {rv.reason}</div> : null}
+                </div>
+                <span className="hod-mono text-[var(--ink-muted)]">
+                  {new Date(rv.createdAt).toLocaleString('en-IN')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

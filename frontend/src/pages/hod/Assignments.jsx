@@ -61,6 +61,8 @@ export default function Assignments() {
     terms: [],
     activeTerm: null,
     selectedTerm: null,
+    unassignedClasses: [],
+    workloadRule: null,
   });
   const [status, setStatus] = useState('loading');
   const [refreshing, setRefreshing] = useState(false);
@@ -70,6 +72,7 @@ export default function Assignments() {
   // Filters
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE');
   const [programFilter, setProgramFilter] = useState('all');
   const [termFilter, setTermFilter] = useState('all');
   const [semesterFilter, setSemesterFilter] = useState('all');
@@ -90,6 +93,7 @@ export default function Assignments() {
     batchGroup: '',
     teachingGroupId: '',
     facultyId: '',
+    role: 'PRIMARY',
     roomCode: '',
     weeklyHours: 4,
   });
@@ -120,6 +124,7 @@ export default function Assignments() {
           loadHodAssignmentMeta(),
           loadHodAssignments({
             term: termFilter,
+            status: statusFilter,
             programId: programFilter !== 'all' ? programFilter : undefined,
             semester: semesterFilter !== 'all' ? semesterFilter : undefined,
             facultyId: facultyFilter !== 'all' ? facultyFilter : undefined,
@@ -139,6 +144,8 @@ export default function Assignments() {
           terms: metaData.terms || [],
           activeTerm: metaData.activeTerm || null,
           selectedTerm: metaData.selectedTerm || null,
+          unassignedClasses: metaData.unassignedClasses || [],
+          workloadRule: metaData.workloadRule || null,
         });
         setStatus(allocRows.length ? 'ready' : 'empty');
       } catch (err) {
@@ -148,7 +155,7 @@ export default function Assignments() {
         setRefreshing(false);
       }
     },
-    [termFilter, programFilter, semesterFilter, facultyFilter, debouncedQuery, sort, order]
+    [termFilter, statusFilter, programFilter, semesterFilter, facultyFilter, debouncedQuery, sort, order]
   );
 
   useEffect(() => {
@@ -176,10 +183,29 @@ export default function Assignments() {
 
   const hasActiveFilters =
     query.trim().length > 0 ||
+    statusFilter !== 'ACTIVE' ||
     programFilter !== 'all' ||
     termFilter !== 'all' ||
     semesterFilter !== 'all' ||
     facultyFilter !== 'all';
+
+  const visibleUnassigned = useMemo(() => {
+    const q = debouncedQuery.trim().toLowerCase();
+    return (meta.unassignedClasses || []).filter((item) => {
+      if (termFilter !== 'all' && item.termType !== termFilter) return false;
+      if (programFilter !== 'all' && String(item.programId) !== String(programFilter)) return false;
+      if (semesterFilter !== 'all' && Number(item.semester) !== Number(semesterFilter)) return false;
+      if (
+        q &&
+        !`${item.subjectCode} ${item.subjectName} ${item.divisionName} ${item.programName}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [meta.unassignedClasses, termFilter, programFilter, semesterFilter, debouncedQuery]);
 
   const subjectsForProgramSemester = useCallback(
     (progId, sem, targetTerm = form.term) =>
@@ -270,8 +296,29 @@ export default function Assignments() {
       batchGroup: defaults.batchGroup,
       teachingGroupId: '',
       facultyId: meta.faculty[0]?.id || '',
+      role: 'PRIMARY',
       roomCode: '',
       weeklyHours: 4,
+    });
+    setFormError('');
+    setModalOpen(true);
+  };
+
+  const openAssignUnassigned = (item) => {
+    setEditing(null);
+    setForm({
+      academicYearId: item.academicYearId || defaultAcademicYearId,
+      term: item.termType || termFromSemester(item.semester) || 'ODD',
+      programId: item.programId,
+      semester: item.semester,
+      subjectId: item.subjectId,
+      divisionId: item.divisionId,
+      batchGroup: item.subjectBatch || 'UNASSIGNED',
+      teachingGroupId: '',
+      facultyId: meta.faculty[0]?.id || '',
+      role: 'PRIMARY',
+      roomCode: '',
+      weeklyHours: item.weeklyHoursRecommended || 4,
     });
     setFormError('');
     setModalOpen(true);
@@ -289,6 +336,7 @@ export default function Assignments() {
       batchGroup: row.subjectBatch || 'UNASSIGNED',
       teachingGroupId: row.teachingGroupId || '',
       facultyId: row.facultyId,
+      role: row.role || 'PRIMARY',
       roomCode: row.roomCode || '',
       weeklyHours: row.weeklyHours || 4,
     });
@@ -368,6 +416,7 @@ export default function Assignments() {
     const targetAyId = Number(form.academicYearId || defaultAcademicYearId || 0);
     const prevHours =
       editing &&
+      editing.isActive !== false &&
       String(editing.facultyId) === String(selectedFaculty.id) &&
       Number(editing.academicYearId || 0) === targetAyId &&
       (editing.termType || termFromSemester(editing.semester)) === form.term
@@ -416,6 +465,7 @@ export default function Assignments() {
         subjectId: Number(effectiveSubjectId),
         divisionId: Number(effectiveDivisionId),
         teachingGroupId: form.teachingGroupId ? Number(form.teachingGroupId) : null,
+        role: form.role || 'PRIMARY',
         roomCode: form.roomCode.trim() ? form.roomCode.trim().toUpperCase() : null,
         weeklyHours: Number(form.weeklyHours),
       };
@@ -504,6 +554,18 @@ export default function Assignments() {
               placeholder="Search subject, faculty, division, room"
             />
           </label>
+
+          <CustomSelect
+            label="Status"
+            inlineLabel
+            value={statusFilter}
+            options={[
+              { value: 'ACTIVE', label: 'Active' },
+              { value: 'ENDED', label: 'Ended history' },
+              { value: 'ALL', label: 'All (Active + Ended)' },
+            ]}
+            onChange={setStatusFilter}
+          />
 
           <CustomSelect
             label="Term filter"
@@ -657,8 +719,22 @@ export default function Assignments() {
                     </td>
                     <td>
                       <div className="font-medium text-[var(--ink-primary)]">{row.facultyName}</div>
-                      <div className="hod-mono text-[var(--ink-muted)]">
-                        {row.facultyCode || '—'} · +{row.weeklyHours} hrs/wk
+                      <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                        <span className="hod-mono text-[var(--ink-muted)]">
+                          {row.facultyCode || '—'} · +{row.weeklyHours} hrs/wk
+                        </span>
+                        <span
+                          className={`hod-status ${
+                            row.role === 'CO_TEACHER' ? 'is-neutral' : 'is-active'
+                          }`}
+                        >
+                          {row.role === 'CO_TEACHER' ? 'Co-Teacher' : 'Primary'}
+                        </span>
+                        {!row.isActive ? (
+                          <span className="hod-status is-warn">
+                            Ended{row.effectiveTo ? ` · ${String(row.effectiveTo).slice(0, 10)}` : ''}
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                     <td>
@@ -670,29 +746,105 @@ export default function Assignments() {
                     </td>
                     <td className="hod-mono">{row.roomCode || '—'}</td>
                     <td>
-                      <div className="flex gap-2 flex-wrap">
-                        {canUpdate ? (
-                          <button
-                            type="button"
-                            onClick={() => openEdit(row)}
-                            className="hod-btn hod-btn--sm"
-                          >
-                            Edit
-                          </button>
-                        ) : null}
-                        {canDelete ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEndError('');
-                              setEndingTarget(row);
-                            }}
-                            className="hod-btn hod-btn--danger hod-btn--sm"
-                          >
-                            End
-                          </button>
-                        ) : null}
+                      {row.isActive ? (
+                        <div className="flex gap-2 flex-wrap">
+                          {canUpdate ? (
+                            <button
+                              type="button"
+                              onClick={() => openEdit(row)}
+                              className="hod-btn hod-btn--sm"
+                            >
+                              Edit / Reassign
+                            </button>
+                          ) : null}
+                          {canDelete ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEndError('');
+                                setEndingTarget(row);
+                              }}
+                              className="hod-btn hod-btn--danger hod-btn--sm"
+                            >
+                              End Assignment
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className="hod-mono text-[var(--ink-muted)]">Read-only history</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="erp-card grid gap-3" aria-label="Unassigned scheme classes">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="erp-card-title m-0">Unassigned Scheme Classes</h2>
+            <p className="text-[13px] text-[var(--ink-secondary)] m-0">
+              Active divisions paired with batch-matching curriculum subjects that currently have no active Primary allocation.
+            </p>
+          </div>
+          <span className="hod-status tabular-nums">
+            {visibleUnassigned.length} unassigned
+          </span>
+        </div>
+
+        {visibleUnassigned.length === 0 ? (
+          <p className="text-[13px] text-[var(--ink-muted)] m-0">
+            All batch-matching scheme subjects across filtered divisions currently have an active Primary faculty assignment.
+          </p>
+        ) : (
+          <div className="hod-table-wrap">
+            <table className="hod-table">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Division / Batch</th>
+                  <th>Program / Sem</th>
+                  <th>Suggested Hrs</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleUnassigned.map((item) => (
+                  <tr key={item.key}>
+                    <td>
+                      <div className="font-semibold text-[var(--ink-primary)]">{item.subjectName}</div>
+                      <div className="hod-mono text-[var(--ink-muted)]">
+                        {item.subjectCode}
+                        {item.courseType ? ` · ${item.courseType}` : ''}
                       </div>
+                    </td>
+                    <td>
+                      <span className="font-medium text-[var(--ink-primary)]">{item.divisionName}</span>
+                      {item.divisionBatch ? (
+                        <div className="hod-mono text-[var(--ink-muted)]">Batch {item.divisionBatch}</div>
+                      ) : item.subjectBatch ? (
+                        <div className="hod-mono text-[var(--ink-muted)]">Batch {item.subjectBatch}</div>
+                      ) : null}
+                    </td>
+                    <td className="tabular-nums">
+                      {item.programName} · Sem {item.semester} ({termDisplayName(item.termType)})
+                    </td>
+                    <td className="tabular-nums">{item.weeklyHoursRecommended} hrs/wk</td>
+                    <td>
+                      {canCreate ? (
+                        <button
+                          type="button"
+                          onClick={() => openAssignUnassigned(item)}
+                          className="hod-btn hod-btn--primary hod-btn--sm"
+                        >
+                          Assign Primary
+                        </button>
+                      ) : (
+                        <span className="hod-mono text-[var(--ink-muted)]">Pending</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -888,6 +1040,16 @@ export default function Assignments() {
                   onChange={(value) => setForm((prev) => ({ ...prev, facultyId: value }))}
                 />
 
+                <CustomSelect
+                  label="Assignment Role"
+                  value={form.role}
+                  options={[
+                    { value: 'PRIMARY', label: 'Primary Teacher' },
+                    { value: 'CO_TEACHER', label: 'Co-Teacher' },
+                  ]}
+                  onChange={(value) => setForm((prev) => ({ ...prev, role: value }))}
+                />
+
                 <div className="grid grid-cols-2 gap-3">
                   <label className="hod-field">
                     <span>Room / Lab</span>
@@ -973,7 +1135,7 @@ export default function Assignments() {
                     submitting ||
                     !modalSubjects.length ||
                     !modalDivisions.length ||
-                    Boolean(workloadProjection?.overload)
+                    (meta.workloadRule?.enforceHardCap !== false && Boolean(workloadProjection?.overload))
                   }
                 >
                   {submitting ? 'Saving…' : editing ? 'Save assignment' : 'Confirm assignment'}
@@ -993,16 +1155,16 @@ export default function Assignments() {
                   End class assignment?
                 </h2>
                 <p className="hod-item__detail">
-                  This removes{' '}
+                  This marks{' '}
                   <strong>
                     {endingTarget.facultyName} ({endingTarget.facultyCode || 'Faculty'})
                   </strong>{' '}
-                  from{' '}
+                  as ended on{' '}
                   <strong>
                     {endingTarget.subjectCode} · {endingTarget.divisionName}
                     {endingTarget.teachingGroupCode ? ` (${endingTarget.teachingGroupCode})` : ''}
-                  </strong>{' '}
-                  and logs the change to the audit trail.
+                  </strong>
+                  . Historical sessions, marks, and uploaded materials stay preserved as read-only history while workload hours are released immediately.
                 </p>
               </div>
               <button

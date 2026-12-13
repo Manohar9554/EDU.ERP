@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useAuth } from '../../context/authUtils';
 import {
   deleteFacultyMaterial,
   downloadFacultyMaterial,
@@ -6,6 +7,13 @@ import {
   updateFacultyMaterial,
   uploadFacultyMaterial,
 } from '../../lib/facultyApi';
+import {
+  deleteHodMaterial,
+  downloadHodMaterial,
+  loadHodMaterials,
+  updateHodMaterial,
+  uploadHodMaterial,
+} from '../../lib/hodApi';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
@@ -39,7 +47,10 @@ function formatBytes(bytes) {
   return `${Math.round((b / (1024 * 1024)) * 10) / 10} MB`;
 }
 
-export default function FacultyMaterials() {
+export default function FacultyMaterials({ mode = 'faculty' }) {
+  const isHodMode = mode === 'hod';
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission('drive:manage');
   const [state, setState] = useState({ status: 'loading', data: null, error: '' });
   const [banner, setBanner] = useState(null);
 
@@ -85,7 +96,8 @@ export default function FacultyMaterials() {
   const fetchMaterials = useCallback(async () => {
     setState((s) => ({ ...s, status: s.data ? s.status : 'loading', error: '' }));
     try {
-      const data = await loadFacultyMaterials({
+      const loader = isHodMode ? loadHodMaterials : loadFacultyMaterials;
+      const data = await loader({
         academicYearId: yearFilter || undefined,
         semester: semFilter || undefined,
         subjectId: subjFilter || undefined,
@@ -96,7 +108,7 @@ export default function FacultyMaterials() {
     } catch (err) {
       setState({ status: 'error', data: null, error: err.message || 'Unable to load study materials.' });
     }
-  }, [yearFilter, semFilter, subjFilter, folderFilter, query]);
+  }, [isHodMode, yearFilter, semFilter, subjFilter, folderFilter, query]);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -225,10 +237,10 @@ export default function FacultyMaterials() {
       if (form.file) fd.append('file', form.file);
 
       if (editingItem) {
-        await updateFacultyMaterial(editingItem.id, fd);
+        await (isHodMode ? updateHodMaterial : updateFacultyMaterial)(editingItem.id, fd);
         setBanner({ tone: 'safe', text: `Updated "${form.title.trim()}".` });
       } else {
-        await uploadFacultyMaterial(fd);
+        await (isHodMode ? uploadHodMaterial : uploadFacultyMaterial)(fd);
         setBanner({ tone: 'safe', text: `Uploaded "${form.title.trim()}" to ${form.unitFolder || 'General'}.` });
       }
       setModalOpen(false);
@@ -244,7 +256,7 @@ export default function FacultyMaterials() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await deleteFacultyMaterial(deleteTarget.id);
+      await (isHodMode ? deleteHodMaterial : deleteFacultyMaterial)(deleteTarget.id);
       setDeleteTarget(null);
       setBanner({ tone: 'safe', text: `Removed "${deleteTarget.title}".` });
       await fetchMaterials();
@@ -258,7 +270,7 @@ export default function FacultyMaterials() {
   const handleDownload = async (item) => {
     setDownloadingId(item.id);
     try {
-      await downloadFacultyMaterial(item.id, item.fileName);
+      await (isHodMode ? downloadHodMaterial : downloadFacultyMaterial)(item.id, item.fileName);
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Unable to download file.' });
     } finally {
@@ -292,14 +304,20 @@ export default function FacultyMaterials() {
   return (
     <div className="erp-page hod-page">
       <PageHeader
-        eyebrow="Faculty workspace"
+        eyebrow={isHodMode ? 'Department workspace' : 'Faculty workspace'}
         title="Study Materials"
-        description="Upload, organize by Academic Year, Semester, Subject, and unit folder"
+        description={
+          isHodMode
+            ? 'Inspect and manage department study materials across semesters, subjects, and unit folders'
+            : 'Upload, organize by Academic Year, Semester, Subject, and unit folder'
+        }
         actions={
-          <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
-            <Icon name="upload" size={16} />
-            <span>Upload Material</span>
-          </button>
+          canManage ? (
+            <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
+              <Icon name="upload" size={16} />
+              <span>Upload Material</span>
+            </button>
+          ) : null
         }
       />
 
@@ -312,7 +330,7 @@ export default function FacultyMaterials() {
         </div>
       )}
 
-      {meta.subjects.length === 0 && (
+      {!isHodMode && meta.subjects.length === 0 && (
         <div className="hod-banner is-warn" role="status">
           <span>{NO_ASSIGNED_SUBJECTS_MSG}</span>
         </div>
@@ -358,10 +376,12 @@ export default function FacultyMaterials() {
             <p>
               Upload notes, lab manuals, or previous papers so students can access them across current and past semesters.
             </p>
-            <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
-              <Icon name="upload" size={16} />
-              <span>Upload first material</span>
-            </button>
+            {canManage ? (
+              <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
+                <Icon name="upload" size={16} />
+                <span>Upload first material</span>
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="hod-table-wrap">
@@ -406,7 +426,7 @@ export default function FacultyMaterials() {
                           <Icon name="download" size={14} />
                           <span>{downloadingId === item.id ? 'Saving…' : 'Download'}</span>
                         </button>
-                        {item.canEdit && (
+                        {item.canEdit && canManage && (
                           <>
                             <button
                               type="button"

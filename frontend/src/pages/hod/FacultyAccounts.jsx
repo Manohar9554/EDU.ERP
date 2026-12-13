@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { createHodFaculty, loadHodFaculty, updateHodFaculty } from '../../lib/hodApi';
+import { createHodFaculty, loadHodFacultyMeta, updateHodFaculty } from '../../lib/hodApi';
 import { useAuth } from '../../context/authUtils';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
@@ -60,6 +60,8 @@ export default function FacultyAccounts() {
   const canEdit = hasPermission('user:update');
 
   const [faculty, setFaculty] = useState([]);
+  const [activeTerm, setActiveTerm] = useState(null);
+  const [workloadRule, setWorkloadRule] = useState({ defaultMaxWeeklyHours: 18 });
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -79,8 +81,11 @@ export default function FacultyAccounts() {
     setStatus((prev) => (prev === 'ready' ? prev : 'loading'));
     setError('');
     try {
-      const rows = await loadHodFaculty();
+      const data = await loadHodFacultyMeta();
+      const rows = data.faculty || [];
       setFaculty(rows);
+      setActiveTerm(data.activeTerm || null);
+      if (data.workloadRule) setWorkloadRule(data.workloadRule);
       setStatus(rows.length ? 'ready' : 'empty');
     } catch (err) {
       setStatus('error');
@@ -112,7 +117,10 @@ export default function FacultyAccounts() {
 
   const openAdd = () => {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      maxWeeklyHours: workloadRule?.defaultMaxWeeklyHours || 18,
+    });
     setFormError('');
     setModalOpen(true);
   };
@@ -180,7 +188,11 @@ export default function FacultyAccounts() {
       <HodPageHeader
         eyebrow="People & access"
         title="Faculty Accounts"
-        description="Department directory, profiles, and workload capacity"
+        description={
+          activeTerm
+            ? `Active term workload (${activeTerm.academicYearLabel || ''} · ${activeTerm.termLabel}) · Default cap ${workloadRule?.defaultMaxWeeklyHours || 18} hrs/wk`
+            : 'Department directory, profiles, and active-term workload capacity'
+        }
         actions={
           canCreate ? (
             <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">

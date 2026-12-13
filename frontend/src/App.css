@@ -212,6 +212,104 @@
   cursor: not-allowed;
 }
 
+/* ── Change password dialog ────────────────────────────────────────────── */
+
+.erp-password-dialog {
+  width: min(480px, 100%);
+}
+
+.erp-password-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.erp-password-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.erp-password-label {
+  font-size: var(--text-label);
+  font-weight: 500;
+  line-height: var(--text-label-line);
+  color: var(--ink-secondary);
+}
+
+.erp-password-input {
+  width: 100%;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-e1);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
+}
+
+.erp-password-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.erp-password-input:hover {
+  border-color: var(--border-strong);
+}
+
+.erp-password-input:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
+.erp-password-hint {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-muted);
+}
+
+.erp-password-error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background-color: var(--bad-bg);
+  color: var(--bad-fg);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.erp-password-success {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background-color: var(--safe-bg);
+  color: var(--safe-fg);
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
+}
+
+.erp-password-success p {
+  margin: 0;
+}
+
+.erp-password-reveal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.erp-password-reveal input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 @media (max-width: 480px) {
   .erp-dialog__actions {
     flex-direction: column;

@@ -162,6 +162,17 @@ export async function apiFetch(path, { method = 'GET', body, headers = {}, skipR
   return data;
 }
 
+/** Uploads a single file as multipart/form-data with the in-memory Bearer token. */
+export async function apiUpload(path, file, extraFields = {}, fieldName = 'file') {
+  const body = new FormData();
+  body.append(fieldName, file);
+  for (const [key, value] of Object.entries(extraFields || {})) {
+    if (value === undefined || value === null) continue;
+    body.append(key, value);
+  }
+  return apiFetch(path, { method: 'POST', body });
+}
+
 /** Downloads a protected binary file using the in-memory Bearer token and triggers browser save. */
 export async function apiDownload(path, fallbackFilename = 'download') {
   const res = await fetchWithAuth(path, { method: 'GET' });

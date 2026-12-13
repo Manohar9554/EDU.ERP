@@ -92,7 +92,8 @@ async function getDashboard(userId) {
       `SELECT COUNT(*)::int AS count
        FROM class_allocations ca
        JOIN subjects s ON s.id = ca.subject_id
-       WHERE s.department_id = $1`,
+       WHERE s.department_id = $1
+         AND ca.is_active = TRUE`,
       [deptId]
     ),
     db.query(
@@ -128,7 +129,7 @@ async function getDashboard(userId) {
        FROM faculty_profiles fp
        JOIN users u ON u.id = fp.user_id
        JOIN roles r ON r.id = u.role_id
-       LEFT JOIN class_allocations ca ON ca.faculty_id = u.id
+       LEFT JOIN class_allocations ca ON ca.faculty_id = u.id AND ca.is_active = TRUE
        WHERE fp.department_id = $1 AND r.code IN ('FACULTY', 'HOD') AND ca.id IS NULL
        ORDER BY fp.short_code`,
       [deptId]

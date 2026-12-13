@@ -1,5 +1,7 @@
 const { AppError, asyncHandler } = require('../middleware/errorHandler');
 const adminService = require('../services/adminService');
+const enrollmentService = require('../services/enrollmentService');
+const workloadSettingsService = require('../services/workloadSettingsService');
 const {
   ensureObject,
   optionalInt,
@@ -167,8 +169,23 @@ const createDivision = asyncHandler(async (req, res) => {
     semester: requireInt(body, 'semester', { min: 1, max: 12 }),
     name: requireString(body, 'name', { min: 1, max: 30 }),
     stream: optionalString(body, 'stream', { max: 40 }) || '',
+    admissionBatch: optionalString(body, 'admissionBatch', { max: 16 }),
   };
   res.status(201).json({ division: await adminService.createDivision(data, actorMeta(req)) });
+});
+
+const updateDivision = asyncHandler(async (req, res) => {
+  const id = parseIdParam(req.params.id);
+  const body = ensureObject(req.body);
+  const data = {
+    programId: requireInt(body, 'programId'),
+    academicYearId: optionalInt(body, 'academicYearId'),
+    semester: requireInt(body, 'semester', { min: 1, max: 12 }),
+    name: requireString(body, 'name', { min: 1, max: 30 }),
+    stream: optionalString(body, 'stream', { max: 40 }) || '',
+    admissionBatch: optionalString(body, 'admissionBatch', { max: 16 }),
+  };
+  res.json({ division: await adminService.updateDivision(id, data, actorMeta(req)) });
 });
 
 const deleteDivision = asyncHandler(async (req, res) => {
@@ -272,9 +289,28 @@ const createUser = asyncHandler(async (req, res) => {
     semester: optionalInt(body, 'semester', { min: 1, max: 12 }),
     divisionId: optionalInt(body, 'divisionId'),
     teachingGroupId: optionalInt(body, 'teachingGroupId'),
+    admissionBatch: optionalString(body, 'admissionBatch', { max: 16 }),
     phone: optionalString(body, 'phone', { max: 20 }),
   };
   res.status(201).json({ user: await adminService.createUser(data, actorMeta(req)) });
+});
+
+const previewStudentImport = asyncHandler(async (req, res) => {
+  if (!req.file?.buffer) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'A CSV file is required in the "file" field.');
+  }
+  const preview = await adminService.previewStudentImportCsv(req.file.buffer);
+  res.json(preview);
+});
+
+const importStudents = asyncHandler(async (req, res) => {
+  if (!req.file?.buffer) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'A CSV file is required in the "file" field.');
+  }
+  const result = await adminService.importStudentsCsv(req.file.buffer, actorMeta(req), {
+    defaultPassword: req.body?.defaultPassword,
+  });
+  res.status(201).json(result);
 });
 
 const updateUser = asyncHandler(async (req, res) => {
@@ -302,7 +338,10 @@ const listAllocations = asyncHandler(async (req, res) => {
   const programId = req.query.programId ? parseIdParam(req.query.programId) : null;
   const semester = req.query.semester ? parseIdParam(req.query.semester) : null;
   const facultyId = req.query.facultyId ? parseIdParam(req.query.facultyId) : null;
-  res.json({ allocations: await adminService.listAllocations({ programId, semester, facultyId }) });
+  const status = typeof req.query.status === 'string' ? req.query.status : 'ACTIVE';
+  res.json({
+    allocations: await adminService.listAllocations({ programId, semester, facultyId, status }),
+  });
 });
 
 const createAllocation = asyncHandler(async (req, res) => {
@@ -315,6 +354,7 @@ const createAllocation = asyncHandler(async (req, res) => {
     teachingGroupId: optionalInt(body, 'teachingGroupId'),
     roomCode: optionalString(body, 'roomCode', { max: 20, upper: true }),
     weeklyHours: body.weeklyHours === undefined ? 4 : requireInt(body, 'weeklyHours', { min: 1, max: 24 }),
+    role: optionalString(body, 'role', { max: 20, upper: true }) || 'PRIMARY',
   };
   res.status(201).json({ allocation: await adminService.createAllocation(data, actorMeta(req)) });
 });
@@ -330,6 +370,7 @@ const updateAllocation = asyncHandler(async (req, res) => {
     teachingGroupId: optionalInt(body, 'teachingGroupId'),
     roomCode: optionalString(body, 'roomCode', { max: 20, upper: true }),
     weeklyHours: body.weeklyHours === undefined ? 4 : requireInt(body, 'weeklyHours', { min: 1, max: 24 }),
+    role: optionalString(body, 'role', { max: 20, upper: true }),
   };
   res.json({ allocation: await adminService.updateAllocation(id, data, actorMeta(req)) });
 });
@@ -340,7 +381,95 @@ const deleteAllocation = asyncHandler(async (req, res) => {
 });
 
 const listAuditLogs = asyncHandler(async (req, res) => {
-  res.json({ auditLogs: await adminService.listAuditLogs({ limit: req.query.limit }) });
+  const payload = await adminService.listAuditLogs({
+    limit: req.query.limit,
+    action: typeof req.query.action === 'string' ? req.query.action : '',
+    entityType: typeof req.query.entityType === 'string' ? req.query.entityType : '',
+    actorRole: typeof req.query.actorRole === 'string' ? req.query.actorRole : '',
+    q: typeof req.query.q === 'string' ? req.query.q : '',
+  });
+  res.json(payload);
+});
+
+const listWorkloadSettings = asyncHandler(async (_req, res) => {
+  res.json(await workloadSettingsService.listWorkloadSettings());
+});
+
+const updateWorkloadSettings = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  const departmentId = optionalInt(body, 'departmentId');
+  const defaultMaxWeeklyHours = requireInt(body, 'defaultMaxWeeklyHours', { min: 1, max: 48 });
+  const enforceHardCap = body.enforceHardCap === undefined ? true : requireBoolean(body, 'enforceHardCap');
+  const rule = await workloadSettingsService.upsertWorkloadSettings(
+    { departmentId, defaultMaxWeeklyHours, enforceHardCap },
+    actorMeta(req)
+  );
+  res.json({ rule });
+});
+
+const listEnrollments = asyncHandler(async (req, res) => {
+  const programId = req.query.programId ? parseIdParam(req.query.programId) : null;
+  const academicYearId = req.query.academicYearId ? parseIdParam(req.query.academicYearId) : null;
+  const semester = req.query.semester ? parseIdParam(req.query.semester) : null;
+  const divisionId = req.query.divisionId ? parseIdParam(req.query.divisionId) : null;
+  const status = typeof req.query.status === 'string' ? req.query.status : 'ACTIVE';
+  res.json({
+    enrollments: await enrollmentService.listEnrollments({
+      programId,
+      academicYearId,
+      semester,
+      divisionId,
+      status,
+    }),
+  });
+});
+
+const getEnrollmentHistory = asyncHandler(async (req, res) => {
+  const studentId = parseIdParam(req.params.studentId);
+  res.json(await enrollmentService.getStudentEnrollmentHistory(studentId));
+});
+
+const previewPromotion = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  if (!Array.isArray(body.studentIds)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'studentIds must be an array.');
+  }
+  const preview = await enrollmentService.previewPromotion({
+    studentIds: body.studentIds,
+    targetDivisionId: requireInt(body, 'targetDivisionId'),
+    targetAcademicYearId: optionalInt(body, 'targetAcademicYearId'),
+    targetTeachingGroupId: optionalInt(body, 'targetTeachingGroupId'),
+    reason: optionalString(body, 'reason', { max: 400 }) || '',
+  });
+  res.json(preview);
+});
+
+const promoteStudents = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  if (!Array.isArray(body.studentIds)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'studentIds must be an array.');
+  }
+  const result = await enrollmentService.promoteStudents({
+    actor: actorMeta(req),
+    studentIds: body.studentIds,
+    targetDivisionId: requireInt(body, 'targetDivisionId'),
+    targetAcademicYearId: optionalInt(body, 'targetAcademicYearId'),
+    targetTeachingGroupId: optionalInt(body, 'targetTeachingGroupId'),
+    reason: optionalString(body, 'reason', { max: 400 }) || '',
+  });
+  res.status(201).json(result);
+});
+
+const reassignDivision = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  const result = await enrollmentService.reassignDivision({
+    actor: actorMeta(req),
+    studentProfileId: requireInt(body, 'studentProfileId'),
+    targetDivisionId: requireInt(body, 'targetDivisionId'),
+    targetTeachingGroupId: optionalInt(body, 'targetTeachingGroupId'),
+    reason: optionalString(body, 'reason', { max: 400 }) || '',
+  });
+  res.status(201).json(result);
 });
 
 module.exports = {
@@ -364,6 +493,7 @@ module.exports = {
   deleteProgram,
   listDivisions,
   createDivision,
+  updateDivision,
   deleteDivision,
   createTeachingGroup,
   deleteTeachingGroup,
@@ -373,6 +503,8 @@ module.exports = {
   deleteSubject,
   listUsers,
   createUser,
+  previewStudentImport,
+  importStudents,
   updateUser,
   deleteUser,
   listAllocations,
@@ -380,4 +512,11 @@ module.exports = {
   updateAllocation,
   deleteAllocation,
   listAuditLogs,
+  listWorkloadSettings,
+  updateWorkloadSettings,
+  listEnrollments,
+  getEnrollmentHistory,
+  previewPromotion,
+  promoteStudents,
+  reassignDivision,
 };

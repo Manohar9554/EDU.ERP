@@ -1,14 +1,18 @@
-import { apiFetch } from './api';
+import { apiDownload, apiFetch } from './api';
 
 export function loadHodDashboard() {
   return apiFetch('/api/hod/dashboard');
 }
 
-export async function loadHodFaculty(query = '') {
+export function loadHodFacultyMeta(query = '') {
   const params = new URLSearchParams();
   if (query.trim()) params.set('q', query.trim());
   const suffix = params.toString() ? `?${params.toString()}` : '';
-  const payload = await apiFetch(`/api/hod/faculty${suffix}`);
+  return apiFetch(`/api/hod/faculty${suffix}`);
+}
+
+export async function loadHodFaculty(query = '') {
+  const payload = await loadHodFacultyMeta(query);
   return payload.faculty || [];
 }
 
@@ -30,6 +34,7 @@ export function loadHodAssignmentMeta(term = null) {
 export async function loadHodAssignments(filters = {}) {
   const params = new URLSearchParams();
   if (filters.term && filters.term !== 'all') params.set('term', String(filters.term).toLowerCase());
+  if (filters.status) params.set('status', String(filters.status).toUpperCase());
   if (filters.programId) params.set('programId', String(filters.programId));
   if (filters.semester) params.set('semester', String(filters.semester));
   if (filters.facultyId) params.set('facultyId', String(filters.facultyId));
@@ -107,4 +112,61 @@ export function deleteHodTimetableSlot(id) {
 
 export function publishHodTimetable() {
   return apiFetch('/api/hod/timetable/publish', { method: 'POST', body: {} });
+}
+
+function buildHodMaterialQuery(filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.academicYearId) params.set('academicYearId', String(filters.academicYearId));
+  if (filters.semester) params.set('semester', String(filters.semester));
+  if (filters.subjectId) params.set('subjectId', String(filters.subjectId));
+  if (filters.unitFolder && filters.unitFolder.trim()) params.set('unitFolder', filters.unitFolder.trim());
+  if (filters.query && filters.query.trim()) params.set('q', filters.query.trim());
+  return params.toString() ? `?${params.toString()}` : '';
+}
+
+export function loadHodMaterials(filters = {}) {
+  return apiFetch(`/api/hod/materials${buildHodMaterialQuery(filters)}`);
+}
+
+export function uploadHodMaterial(formData) {
+  return apiFetch('/api/hod/materials', { method: 'POST', body: formData });
+}
+
+export function updateHodMaterial(id, formData) {
+  return apiFetch(`/api/hod/materials/${id}`, { method: 'PUT', body: formData });
+}
+
+export function deleteHodMaterial(id) {
+  return apiFetch(`/api/hod/materials/${id}`, { method: 'DELETE' });
+}
+
+export function downloadHodMaterial(id, fileName) {
+  return apiDownload(`/api/hod/materials/${id}/download`, fileName);
+}
+
+export function loadHodScoresQueue(filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.status && filters.status !== 'ALL') params.set('status', String(filters.status).toUpperCase());
+  if (filters.semester) params.set('semester', String(filters.semester));
+  if (filters.divisionId) params.set('divisionId', String(filters.divisionId));
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return apiFetch(`/api/hod/scores/queue${suffix}`);
+}
+
+export function loadHodScoreDetail(scopeId) {
+  return apiFetch(`/api/hod/scores/${scopeId}`);
+}
+
+export function approveHodScores(scopeId, reason = null) {
+  return apiFetch(`/api/hod/scores/${scopeId}/approve`, {
+    method: 'POST',
+    body: reason ? { reason } : {},
+  });
+}
+
+export function returnHodScores(scopeId, reason) {
+  return apiFetch(`/api/hod/scores/${scopeId}/return`, {
+    method: 'POST',
+    body: { reason },
+  });
 }

@@ -130,6 +130,7 @@ async function assertFacultyAssignedToSubject(facultyUserId, subjectId, client =
      JOIN academic_years ay ON ay.id = COALESCE(ca.academic_year_id, t.academic_year_id)
      WHERE ca.faculty_id = $1
        AND ca.subject_id = $2
+       AND ca.is_active = TRUE
        AND ay.is_active = TRUE
        AND t.is_active = TRUE
      LIMIT 1`,
@@ -213,6 +214,7 @@ async function getFacultyMaterialsWorkspace(actorUserId, filters = {}, ipOrOpts 
          JOIN academic_years ay ON ay.id = COALESCE(ca.academic_year_id, t.academic_year_id)
          WHERE s.department_id = $1
            AND ca.faculty_id = $2
+           AND ca.is_active = TRUE
            AND ay.is_active = TRUE
            AND t.is_active = TRUE
          ORDER BY s.semester ASC, s.code ASC`,
@@ -309,16 +311,22 @@ async function createMaterial(actorUserId, body, file, ipOrOpts = null) {
       }
 
       const subjRes = await client.query(
-        `SELECT id, program_id, semester, department_id FROM subjects WHERE id = $1 AND department_id = $2`,
-        [subjectId, departmentId]
+        `SELECT id, program_id, semester, department_id FROM subjects WHERE id = $1`,
+        [subjectId]
       );
       if (subjRes.rowCount === 0) {
         if (!isHod) {
           throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
         }
-        throw new AppError(404, 'SUBJECT_NOT_FOUND', 'Subject not found in your department.');
+        throw new AppError(404, 'SUBJECT_NOT_FOUND', 'Subject not found.');
       }
       const subj = subjRes.rows[0];
+      if (Number(subj.department_id) !== Number(departmentId)) {
+        if (!isHod) {
+          throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
+        }
+        throw new AppError(403, 'FORBIDDEN', 'You do not have permission to upload study materials to another department.');
+      }
 
       const displayFile = sanitizeDisplayFileName(file.originalname);
       const insRes = await client.query(
@@ -415,14 +423,17 @@ async function updateMaterial(actorUserId, materialId, body, newFile = null, ipO
   try {
     await db.withTransaction(async (client) => {
       const existingRes = await client.query(
-        `SELECT * FROM study_materials WHERE id = $1 AND department_id = $2 FOR UPDATE`,
-        [materialId, departmentId]
+        `SELECT * FROM study_materials WHERE id = $1 FOR UPDATE`,
+        [materialId]
       );
       if (existingRes.rowCount === 0) {
         throw new AppError(404, 'MATERIAL_NOT_FOUND', 'Study material not found.');
       }
       const existing = existingRes.rows[0];
       existingSubjectId = existing.subject_id;
+      if (Number(existing.department_id) !== Number(departmentId)) {
+        throw new AppError(403, 'FORBIDDEN', 'You do not have permission to update study materials from another department.');
+      }
       const subjectId = body.subjectId ? Number(body.subjectId) : existing.subject_id;
       targetSubjectId = subjectId;
 
@@ -459,14 +470,20 @@ async function updateMaterial(actorUserId, materialId, body, newFile = null, ipO
       }
 
       const subjRes = await client.query(
-        `SELECT id, program_id, semester FROM subjects WHERE id = $1 AND department_id = $2`,
-        [subjectId, departmentId]
+        `SELECT id, program_id, semester, department_id FROM subjects WHERE id = $1`,
+        [subjectId]
       );
       if (subjRes.rowCount === 0) {
         if (!isHod) {
           throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
         }
-        throw new AppError(404, 'SUBJECT_NOT_FOUND', 'Subject not found in your department.');
+        throw new AppError(404, 'SUBJECT_NOT_FOUND', 'Subject not found.');
+      }
+      if (Number(subjRes.rows[0].department_id) !== Number(departmentId)) {
+        if (!isHod) {
+          throw new AppError(403, 'SUBJECT_NOT_ASSIGNED', 'This subject is not assigned to you.');
+        }
+        throw new AppError(403, 'FORBIDDEN', 'You do not have permission to move study materials to another department.');
       }
       const subj = subjRes.rows[0];
 
@@ -571,14 +588,17 @@ async function deleteMaterial(actorUserId, materialId, ipOrOpts = null) {
   try {
     await db.withTransaction(async (client) => {
       const existingRes = await client.query(
-        `SELECT id, uploaded_by, subject_id, title, stored_name FROM study_materials WHERE id = $1 AND department_id = $2 FOR UPDATE`,
-        [materialId, departmentId]
+        `SELECT id, department_id, uploaded_by, subject_id, title, stored_name FROM study_materials WHERE id = $1 FOR UPDATE`,
+        [materialId]
       );
       if (existingRes.rowCount === 0) {
         throw new AppError(404, 'MATERIAL_NOT_FOUND', 'Study material not found.');
       }
       const existing = existingRes.rows[0];
       existingSubjectId = existing.subject_id;
+      if (Number(existing.department_id) !== Number(departmentId)) {
+        throw new AppError(403, 'FORBIDDEN', 'You do not have permission to delete study materials from another department.');
+      }
 
       if (!isHod) {
         if (Number(existing.uploaded_by) !== Number(actorUserId)) {
@@ -629,13 +649,16 @@ async function getFacultyDownloadTarget(actorUserId, materialId, ipOrOpts = null
   const { isHod } = normalizeActorOptions(ipOrOpts);
   const departmentId = await resolveDepartmentForActor(actorUserId, isHod);
   const res = await db.query(
-    `SELECT id, file_name, stored_name, mime_type FROM study_materials WHERE id = $1 AND department_id = $2`,
-    [materialId, departmentId]
+    `SELECT id, department_id, file_name, stored_name, mime_type FROM study_materials WHERE id = $1`,
+    [materialId]
   );
   if (res.rowCount === 0) {
     throw new AppError(404, 'MATERIAL_NOT_FOUND', 'Study material not found.');
   }
   const row = res.rows[0];
+  if (Number(row.department_id) !== Number(departmentId)) {
+    throw new AppError(403, 'FORBIDDEN', 'You do not have permission to download study materials from another department.');
+  }
   const filePath = path.resolve(MATERIALS_UPLOAD_DIR, path.basename(row.stored_name));
   if (!fs.existsSync(filePath)) {
     throw new AppError(404, 'FILE_MISSING', 'Uploaded file is missing from server storage.');
