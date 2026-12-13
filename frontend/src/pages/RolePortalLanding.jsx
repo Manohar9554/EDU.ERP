@@ -25,11 +25,11 @@ export default function RolePortalLanding() {
               <p className="erp-page-meta">Signed in as {user?.name}</p>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={toggleTheme} className="adm-btn adm-btn--ghost">
+              <button type="button" onClick={toggleTheme} className="erp-btn erp-btn--secondary">
                 <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
                 <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
               </button>
-              <button type="button" onClick={handleLogout} className="adm-btn adm-btn--primary">
+              <button type="button" onClick={handleLogout} className="erp-btn erp-btn--primary">
                 <Icon name="logOut" size={16} />
                 <span>Sign out</span>
               </button>

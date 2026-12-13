@@ -71,7 +71,7 @@ export default function AdminAuditLogs() {
         titleId="adm-audit-page-heading"
         description="Immutable system activity log across authentication, academic setup, assignments, scores, enrollments, and materials"
         actions={
-          <button type="button" className="adm-btn adm-btn--ghost" onClick={loadLogs}>
+          <button type="button" className="erp-btn erp-btn--secondary" onClick={loadLogs}>
             Refresh
           </button>
         }
@@ -135,7 +135,7 @@ export default function AdminAuditLogs() {
             <Icon name="warn" size={22} />
             <h2 className="erp-section-title">Unable to load audit logs</h2>
             <p className="text-[14px] text-[var(--ink-secondary)] m-0">{state.error}</p>
-            <button type="button" className="adm-btn adm-btn--primary" onClick={loadLogs}>
+            <button type="button" className="erp-btn erp-btn--primary" onClick={loadLogs}>
               Retry
             </button>
           </div>
@@ -191,7 +191,7 @@ export default function AdminAuditLogs() {
                         <td className="num">
                           <button
                             type="button"
-                            className="adm-btn adm-btn--ghost adm-btn--sm"
+                            className="erp-btn erp-btn--ghost"
                             onClick={() => setExpandedId(isOpen ? null : log.id)}
                           >
                             {isOpen ? 'Hide' : 'Inspect'}

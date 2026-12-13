@@ -439,7 +439,7 @@ export default function AdminAcademics() {
                         ]}
                         onChange={(v) => setDeptForm((f) => ({ ...f, hodUserId: v }))}
                       />
-                      <button type="submit" className="adm-btn adm-btn--primary">
+                      <button type="submit" className="erp-btn erp-btn--primary">
                         Create Department
                       </button>
                     </div>
@@ -468,7 +468,7 @@ export default function AdminAcademics() {
                               {hasPermission('department:delete') && (
                                 <button
                                   type="button"
-                                  className="adm-btn adm-btn--danger adm-btn--sm"
+                                  className="erp-btn erp-btn--ghost"
                                   onClick={() =>
                                     requestConfirm({
                                       title: 'Delete department?',
@@ -539,7 +539,7 @@ export default function AdminAcademics() {
                           onChange={(e) => setAyForm((f) => ({ ...f, endsOn: e.target.value }))}
                         />
                       </label>
-                      <button type="submit" className="adm-btn adm-btn--primary">
+                      <button type="submit" className="erp-btn erp-btn--primary">
                         Create Academic Year
                       </button>
                     </div>
@@ -571,7 +571,7 @@ export default function AdminAcademics() {
                                 {!ay.is_active && hasPermission('academic_year:update') && (
                                   <button
                                     type="button"
-                                    className="adm-btn adm-btn--ghost adm-btn--sm"
+                                    className="erp-btn erp-btn--secondary"
                                     onClick={() =>
                                       runAction(
                                         () =>
@@ -589,7 +589,7 @@ export default function AdminAcademics() {
                                 {hasPermission('academic_year:delete') && (
                                   <button
                                     type="button"
-                                    className="adm-btn adm-btn--danger adm-btn--sm"
+                                    className="erp-btn erp-btn--ghost"
                                     onClick={() =>
                                       requestConfirm({
                                         title: 'Delete academic year?',
@@ -673,7 +673,7 @@ export default function AdminAcademics() {
                       </label>
                     </div>
                     <div>
-                      <button type="submit" className="adm-btn adm-btn--primary">
+                      <button type="submit" className="erp-btn erp-btn--primary">
                         Create Program
                       </button>
                     </div>
@@ -704,7 +704,7 @@ export default function AdminAcademics() {
                               {hasPermission('program:delete') && (
                                 <button
                                   type="button"
-                                  className="adm-btn adm-btn--danger adm-btn--sm"
+                                  className="erp-btn erp-btn--ghost"
                                   onClick={() =>
                                     requestConfirm({
                                       title: 'Delete program?',
@@ -821,11 +821,11 @@ export default function AdminAcademics() {
                         </label>
                       </div>
                       <div className="adm-actions" style={{ justifyContent: 'flex-start' }}>
-                        <button type="submit" className="adm-btn adm-btn--primary">
+                        <button type="submit" className="erp-btn erp-btn--primary">
                           {editingDivId ? 'Save Division' : 'Create Division'}
                         </button>
                         {editingDivId && (
-                          <button type="button" className="adm-btn adm-btn--ghost" onClick={resetDivisionForm}>
+                          <button type="button" className="erp-btn erp-btn--ghost" onClick={resetDivisionForm}>
                             Cancel
                           </button>
                         )}
@@ -888,7 +888,7 @@ export default function AdminAcademics() {
                         </label>
                       </div>
                       <div>
-                        <button type="submit" className="adm-btn adm-btn--primary">
+                        <button type="submit" className="erp-btn erp-btn--secondary">
                           Add Teaching Group
                         </button>
                       </div>
@@ -936,7 +936,7 @@ export default function AdminAcademics() {
                                 {hasPermission('division:update') && (
                                   <button
                                     type="button"
-                                    className="adm-btn adm-btn--ghost adm-btn--sm"
+                                    className="erp-btn erp-btn--secondary"
                                     onClick={() => startEditDivision(d)}
                                   >
                                     Edit
@@ -945,7 +945,7 @@ export default function AdminAcademics() {
                                 {hasPermission('division:delete') && (
                                   <button
                                     type="button"
-                                    className="adm-btn adm-btn--danger adm-btn--sm"
+                                    className="erp-btn erp-btn--ghost"
                                     onClick={() =>
                                       requestConfirm({
                                         title: 'Delete division?',
@@ -1159,11 +1159,11 @@ export default function AdminAcademics() {
                       </label>
                       <div className="adm-actions">
                         {editingSubId && (
-                          <button type="button" className="adm-btn adm-btn--ghost" onClick={resetSubjectForm}>
+                          <button type="button" className="erp-btn erp-btn--ghost" onClick={resetSubjectForm}>
                             Cancel Edit
                           </button>
                         )}
-                        <button type="submit" className="adm-btn adm-btn--primary">
+                        <button type="submit" className="erp-btn erp-btn--primary">
                           {editingSubId ? 'Save Changes' : 'Create Subject'}
                         </button>
                       </div>
@@ -1238,7 +1238,7 @@ export default function AdminAcademics() {
                                   {hasPermission('subject:update') && (
                                     <button
                                       type="button"
-                                      className="adm-btn adm-btn--ghost adm-btn--sm"
+                                      className="erp-btn erp-btn--secondary"
                                       onClick={() => startEditSubject(s)}
                                     >
                                       Edit
@@ -1247,7 +1247,7 @@ export default function AdminAcademics() {
                                   {hasPermission('subject:delete') && (
                                     <button
                                       type="button"
-                                      className="adm-btn adm-btn--danger adm-btn--sm"
+                                      className="erp-btn erp-btn--ghost"
                                       onClick={() =>
                                         requestConfirm({
                                           title: 'Delete subject?',

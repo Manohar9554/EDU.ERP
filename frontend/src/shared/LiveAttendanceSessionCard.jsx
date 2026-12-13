@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import Button from './Button';
 import Icon from './icons';
 
 const STATUS_CHOICES = ['P', 'A', 'NA'];
@@ -85,14 +86,14 @@ export default function LiveAttendanceSessionCard({
           <span className={`hod-status ${activeSession.status === 'ACTIVE' ? 'is-safe' : 'is-warn'}`}>
             {activeSession.status === 'ACTIVE' ? 'Live' : 'Closed'} · {activeSession.mode}
           </span>
-          <span className="hod-pill tabular-nums">
+          <span className="erp-chip tabular-nums">
             {activeSession.presentCount}/{detail?.roster?.length || 0} Present
           </span>
           {canMark && activeSession.status === 'ACTIVE' && (
             <>
               <button
                 type="button"
-                className="hod-btn hod-btn--ghost"
+                className="erp-btn erp-btn--ghost"
                 disabled={closing}
                 onClick={() => onCloseSession(false)}
               >
@@ -100,7 +101,7 @@ export default function LiveAttendanceSessionCard({
               </button>
               <button
                 type="button"
-                className="hod-btn hod-btn--danger"
+                className="erp-btn erp-btn--secondary"
                 disabled={closing}
                 onClick={() => onCloseSession(true)}
               >
@@ -125,7 +126,7 @@ export default function LiveAttendanceSessionCard({
             {token && (
               <div className="hod-qr-token-row">
                 <code className="hod-mono hod-qr-code">{token}</code>
-                <button type="button" className="hod-btn hod-btn--ghost" onClick={copyToken}>
+                <button type="button" className="erp-btn erp-btn--secondary" onClick={copyToken}>
                   <Icon name="qr" size={14} />
                   <span>{copiedToken ? 'Copied' : 'Copy code'}</span>
                 </button>
@@ -141,20 +142,20 @@ export default function LiveAttendanceSessionCard({
             </span>
             {canMark && detail?.roster?.length > 0 && detail.roster.some((st) => !(st.markedVia === 'QR' && st.status === 'P')) && (
               <div className="hod-row-actions">
-                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => onMarkAll('P')}>
+                <button type="button" className="erp-btn erp-btn--secondary" onClick={() => onMarkAll('P')}>
                   All Present
                 </button>
-                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => onMarkAll('A')}>
+                <button type="button" className="erp-btn erp-btn--secondary" onClick={() => onMarkAll('A')}>
                   All Absent
                 </button>
-                <button
-                  type="button"
-                  className="hod-btn hod-btn--primary"
-                  disabled={manualSaving}
+                <Button
+                  variant="primary"
+                  loading={manualSaving}
+                  loadingLabel="Saving..."
                   onClick={onSaveManual}
                 >
-                  {manualSaving ? 'Saving…' : 'Save Manual Attendance'}
-                </button>
+                  Save Manual Attendance
+                </Button>
               </div>
             )}
           </div>

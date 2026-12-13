@@ -176,7 +176,7 @@ export default function StudentPortalShell() {
                 type="button"
                 onClick={() => setNotifOpen(true)}
                 aria-label={`Notifications (${unreadCount} unread)`}
-                className="erp-mobile-theme"
+                className="erp-icon-btn"
               >
                 <Icon name="bell" size={16} />
               </button>
@@ -186,7 +186,7 @@ export default function StudentPortalShell() {
               type="button"
               onClick={() => setPasswordOpen(true)}
               aria-label="Change password"
-              className="erp-mobile-theme"
+              className="erp-icon-btn"
             >
               <Icon name="lock" size={16} />
             </button>

@@ -7,6 +7,7 @@ import {
   publishHodTimetable,
   updateHodTimetableSlot,
 } from '../../lib/hodApi';
+import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import SegmentedControl from '../../shared/SegmentedControl';
 import Icon from '../../shared/icons';
@@ -383,7 +384,7 @@ export default function Timetable() {
         <div className="erp-card hod-state" role="alert">
           <h2 className="erp-card-title">Unable to load Timetable</h2>
           <p>{state.error}</p>
-          <button type="button" className="hod-btn hod-btn--primary" onClick={fetchTimetable}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={fetchTimetable}>
             Retry
           </button>
         </div>
@@ -403,18 +404,19 @@ export default function Timetable() {
         actions={
           <div className="hod-row-actions">
             {canPublish && (
-              <button
-                type="button"
-                className="hod-btn hod-btn--ghost"
-                disabled={publishing || !unpublishedChanges}
+              <Button
+                variant="secondary"
+                loading={publishing}
+                loadingLabel="Saving..."
+                disabled={!unpublishedChanges}
                 onClick={handlePublish}
               >
                 <Icon name="checkCircle" size={16} />
-                <span>{publishing ? 'Publishing…' : 'Publish Timetable'}</span>
-              </button>
+                <span>Publish Timetable</span>
+              </Button>
             )}
             {canCreate && (
-              <button type="button" className="hod-btn hod-btn--primary" onClick={() => openCreateModal(1)}>
+              <button type="button" className="erp-btn erp-btn--primary" onClick={() => openCreateModal(1)}>
                 <Icon name="plus" size={16} />
                 <span>Add Slot</span>
               </button>
@@ -431,7 +433,7 @@ export default function Timetable() {
           {canPublish && (
             <button
               type="button"
-              className="hod-btn hod-btn--primary"
+              className="erp-btn erp-btn--secondary"
               disabled={publishing}
               onClick={handlePublish}
             >
@@ -444,7 +446,7 @@ export default function Timetable() {
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
           <span>{banner.text}</span>
-          <button type="button" className="hod-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
+          <button type="button" className="erp-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -477,7 +479,7 @@ export default function Timetable() {
                   {canCreate && (
                     <button
                       type="button"
-                      className="hod-icon-btn"
+                      className="erp-icon-btn"
                       onClick={() => openCreateModal(day.value)}
                       aria-label={`Add slot on ${day.label}`}
                     >
@@ -520,7 +522,7 @@ export default function Timetable() {
                             {canUpdate && (
                               <button
                                 type="button"
-                                className="hod-btn hod-btn--ghost"
+                                className="erp-btn erp-btn--secondary"
                                 onClick={() => openEditModal(slot)}
                               >
                                 Edit
@@ -529,7 +531,7 @@ export default function Timetable() {
                             {canDelete && (
                               <button
                                 type="button"
-                                className="hod-btn hod-btn--danger"
+                                className="erp-btn erp-btn--ghost"
                                 onClick={() => setDeleteTarget(slot)}
                               >
                                 Delete
@@ -590,12 +592,12 @@ export default function Timetable() {
                         <td>
                           <div className="hod-row-actions">
                             {canUpdate && (
-                              <button type="button" className="hod-btn hod-btn--ghost" onClick={() => openEditModal(s)}>
+                              <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openEditModal(s)}>
                                 Edit
                               </button>
                             )}
                             {canDelete && (
-                              <button type="button" className="hod-btn hod-btn--danger" onClick={() => setDeleteTarget(s)}>
+                              <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setDeleteTarget(s)}>
                                 Delete
                               </button>
                             )}
@@ -619,7 +621,7 @@ export default function Timetable() {
               <h2 className="erp-card-title" id="tt-modal-title">
                 {editingSlot ? 'Edit timetable slot' : 'Add timetable slot'}
               </h2>
-              <button type="button" className="hod-icon-btn" onClick={() => setModalOpen(false)} aria-label="Close">
+              <button type="button" className="erp-icon-btn" onClick={() => setModalOpen(false)} aria-label="Close">
                 <Icon name="close" size={16} />
               </button>
             </div>
@@ -746,16 +748,18 @@ export default function Timetable() {
               {formError && <p className="hod-form-error" role="alert">{formError}</p>}
 
               <div className="hod-form-actions">
-                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setModalOpen(false)}>
+                <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setModalOpen(false)}>
                   Cancel
                 </button>
-                <button
+                <Button
                   type="submit"
-                  className="hod-btn hod-btn--primary"
-                  disabled={saving || liveClashes.length > 0 || !form.subjectId || !form.divisionId || !form.facultyId}
+                  variant="primary"
+                  loading={saving}
+                  loadingLabel="Saving..."
+                  disabled={liveClashes.length > 0 || !form.subjectId || !form.divisionId || !form.facultyId}
                 >
-                  {saving ? 'Saving…' : editingSlot ? 'Update Slot' : 'Save Draft Slot'}
-                </button>
+                  {editingSlot ? 'Update Slot' : 'Save Draft Slot'}
+                </Button>
               </div>
             </form>
           </div>
@@ -770,7 +774,7 @@ export default function Timetable() {
               <h2 className="erp-card-title" id="tt-del-title">
                 Delete timetable slot?
               </h2>
-              <button type="button" className="hod-icon-btn" onClick={() => setDeleteTarget(null)} aria-label="Close">
+              <button type="button" className="erp-icon-btn" onClick={() => setDeleteTarget(null)} aria-label="Close">
                 <Icon name="close" size={16} />
               </button>
             </div>
@@ -778,17 +782,17 @@ export default function Timetable() {
               Remove <strong>{deleteTarget.subjectCode}</strong> ({deleteTarget.dayName} {deleteTarget.startTime}–{deleteTarget.endTime}, Room {deleteTarget.roomCode})?
             </p>
             <div className="hod-form-actions">
-              <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setDeleteTarget(null)}>
+              <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setDeleteTarget(null)}>
                 Cancel
               </button>
-              <button
-                type="button"
-                className="hod-btn hod-btn--danger"
-                disabled={deleting}
+              <Button
+                variant="danger"
+                loading={deleting}
+                loadingLabel="Saving..."
                 onClick={handleConfirmDelete}
               >
-                {deleting ? 'Removing…' : 'Delete Slot'}
-              </button>
+                Delete Slot
+              </Button>
             </div>
           </div>
         </div>

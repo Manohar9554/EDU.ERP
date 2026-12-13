@@ -176,7 +176,7 @@ export default function LandingPage() {
             <div className="lp-nav-actions">
               <button
                 type="button"
-                className="lp-icon-btn"
+                className="erp-icon-btn"
                 onClick={toggleTheme}
                 aria-pressed={theme === 'dark'}
                 aria-label={nextThemeLabel}
@@ -184,13 +184,13 @@ export default function LandingPage() {
               >
                 <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
               </button>
-              <Link to={portalHref} className="lp-btn-primary lp-nav-cta">
+              <Link to={portalHref} className="erp-btn erp-btn--secondary lp-nav-cta">
                 <span>{isAuthenticated ? 'Workspace' : 'Sign in'}</span>
                 <Icon name="arrowRight" size={15} />
               </Link>
               <button
                 type="button"
-                className="lp-icon-btn lp-menu-btn"
+                className="erp-icon-btn lp-menu-btn"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
                 aria-expanded={mobileMenuOpen}
@@ -216,7 +216,7 @@ export default function LandingPage() {
               </span>
               <button
                 type="button"
-                className="lp-icon-btn"
+                className="erp-icon-btn"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
               >
@@ -254,7 +254,7 @@ export default function LandingPage() {
 
           <Link
             to={portalHref}
-            className="lp-btn-primary lp-btn-lg"
+            className="erp-btn erp-btn--primary"
             onClick={() => setMobileMenuOpen(false)}
           >
             <span>{portalCtaLabel}</span>
@@ -287,11 +287,11 @@ export default function LandingPage() {
                 </p>
 
                 <div className="lp-hero-cta">
-                  <Link to={portalHref} className="lp-btn-primary lp-btn-lg">
+                  <Link to={portalHref} className="erp-btn erp-btn--primary">
                     <span>{portalCtaLabel}</span>
-                    <Icon name="arrowRight" size={17} />
+                    <Icon name="arrowRight" size={16} />
                   </Link>
-                  <a href="#modules" className="lp-btn-secondary lp-btn-lg">
+                  <a href="#modules" className="erp-btn erp-btn--secondary">
                     <span>Explore modules</span>
                   </a>
                 </div>
@@ -402,9 +402,9 @@ export default function LandingPage() {
                   Sign in with your institutional account to access your assigned workspace.
                 </p>
               </div>
-              <Link to={portalHref} className="lp-btn-primary lp-btn-lg">
+              <Link to={portalHref} className="erp-btn erp-btn--secondary">
                 <span>{portalCtaLabel}</span>
-                <Icon name="arrowRight" size={17} />
+                <Icon name="arrowRight" size={16} />
               </Link>
             </div>
           </div>

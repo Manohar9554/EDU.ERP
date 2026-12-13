@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react';
+import Button from './Button';
 import useDialogA11y from './useDialogA11y';
 
 export default function ConfirmDialog({
@@ -54,23 +55,22 @@ export default function ConfirmDialog({
         </div>
 
         <div className="erp-dialog__actions">
-          <button
+          <Button
             ref={cancelRef}
-            type="button"
-            className="erp-dialog__btn is-ghost"
+            variant="ghost"
             onClick={onCancel}
             disabled={busy}
           >
             {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className={`erp-dialog__btn is-${tone}`}
+          </Button>
+          <Button
+            variant={tone === 'danger' ? 'danger' : 'primary'}
             onClick={onConfirm}
-            disabled={busy}
+            loading={busy}
+            loadingLabel="Saving..."
           >
-            {busy ? 'Working…' : confirmLabel}
-          </button>
+            {confirmLabel}
+          </Button>
         </div>
       </div>
     </div>

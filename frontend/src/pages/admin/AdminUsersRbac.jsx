@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../context/authUtils';
 import { apiFetch, apiUpload } from '../../lib/api';
+import Button from '../../shared/Button';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
 import PageHeader from '../../shared/PageHeader';
@@ -603,7 +604,7 @@ export default function AdminUsersRbac() {
                   )}
                 </div>
                 <div>
-                  <button type="submit" className="adm-btn adm-btn--primary">
+                  <button type="submit" className="erp-btn erp-btn--primary">
                     Create Account
                   </button>
                 </div>
@@ -619,7 +620,7 @@ export default function AdminUsersRbac() {
                     until every row passes validation.
                   </p>
                 </div>
-                <button type="button" className="adm-btn adm-btn--primary" onClick={openImportModal}>
+                <button type="button" className="erp-btn erp-btn--secondary" onClick={openImportModal}>
                   Bulk Import Students (CSV)
                 </button>
               </div>
@@ -686,7 +687,7 @@ export default function AdminUsersRbac() {
                                 {hasPermission('user:update') && !isSelf && (
                                   <button
                                     type="button"
-                                    className="adm-btn adm-btn--ghost adm-btn--sm"
+                                    className="erp-btn erp-btn--secondary"
                                     onClick={() => toggleUserStatus(u)}
                                   >
                                     {u.is_active ? 'Disable' : 'Enable'}
@@ -695,7 +696,7 @@ export default function AdminUsersRbac() {
                                 {hasPermission('user:delete') && !isSelf && (
                                   <button
                                     type="button"
-                                    className="adm-btn adm-btn--danger adm-btn--sm"
+                                    className="erp-btn erp-btn--ghost"
                                     onClick={() =>
                                       requestConfirm({
                                         title: 'Delete user?',
@@ -786,7 +787,7 @@ export default function AdminUsersRbac() {
                 <div className="adm-actions" style={{ justifyContent: 'flex-start' }}>
                   <button
                     type="submit"
-                    className="adm-btn adm-btn--primary"
+                    className={`erp-btn ${promoPreview ? 'erp-btn--secondary' : 'erp-btn--primary'}`}
                     disabled={selectedStudentIds.length === 0 || !promoForm.targetDivisionId}
                   >
                     Preview Transition
@@ -846,7 +847,7 @@ export default function AdminUsersRbac() {
                     <div className="adm-actions" style={{ justifyContent: 'flex-start' }}>
                       <button
                         type="button"
-                        className="adm-btn adm-btn--primary"
+                        className="erp-btn erp-btn--primary"
                         disabled={promoPreview.ineligibleCount > 0 || promoPreview.eligibleCount === 0}
                         onClick={() =>
                           requestConfirm({
@@ -873,7 +874,7 @@ export default function AdminUsersRbac() {
                       >
                         Confirm &amp; Execute
                       </button>
-                      <button type="button" className="adm-btn adm-btn--ghost" onClick={() => setPromoPreview(null)}>
+                      <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setPromoPreview(null)}>
                         Dismiss Preview
                       </button>
                     </div>
@@ -976,7 +977,7 @@ export default function AdminUsersRbac() {
                             <td className="num">
                               <button
                                 type="button"
-                                className="adm-btn adm-btn--ghost adm-btn--sm"
+                                className="erp-btn erp-btn--secondary"
                                 onClick={() => openStudentHistory(enr.studentProfileId)}
                               >
                                 Timeline
@@ -1003,7 +1004,7 @@ export default function AdminUsersRbac() {
                       {historyData.student.divisionName || 'Unassigned'} · Batch {historyData.student.admissionBatch || '—'}
                     </p>
                   </div>
-                  <button type="button" className="adm-btn adm-btn--ghost adm-btn--sm" onClick={() => setHistoryData(null)}>
+                  <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setHistoryData(null)}>
                     Close Timeline
                   </button>
                 </div>
@@ -1118,7 +1119,7 @@ export default function AdminUsersRbac() {
               <button
                 ref={importCloseRef}
                 type="button"
-                className="adm-btn adm-btn--ghost adm-btn--sm"
+                className="erp-btn erp-btn--ghost"
                 onClick={closeImportModal}
                 disabled={importBusy}
               >
@@ -1162,7 +1163,7 @@ export default function AdminUsersRbac() {
                   {!importResult.usedSharedPassword && (
                     <button
                       type="button"
-                      className="adm-btn adm-btn--primary"
+                      className="erp-btn erp-btn--primary"
                       onClick={handleDownloadCredentials}
                     >
                       Download Credentials CSV
@@ -1170,7 +1171,7 @@ export default function AdminUsersRbac() {
                   )}
                   <button
                     type="button"
-                    className="adm-btn adm-btn--ghost"
+                    className="erp-btn erp-btn--ghost"
                     onClick={closeImportModal}
                   >
                     Done
@@ -1182,7 +1183,7 @@ export default function AdminUsersRbac() {
                 <div className="adm-import-actions">
                   <button
                     type="button"
-                    className="adm-btn adm-btn--ghost"
+                    className="erp-btn erp-btn--secondary"
                     onClick={handleDownloadTemplate}
                     disabled={importBusy}
                   >
@@ -1190,7 +1191,7 @@ export default function AdminUsersRbac() {
                   </button>
                   <button
                     type="button"
-                    className="adm-btn adm-btn--primary"
+                    className={`erp-btn ${importPreview ? 'erp-btn--secondary' : 'erp-btn--primary'}`}
                     onClick={() => importInputRef.current?.click()}
                     disabled={importBusy}
                   >
@@ -1350,23 +1351,21 @@ export default function AdminUsersRbac() {
                     </div>
 
                     <div className="adm-import-actions adm-import-actions--end">
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn--primary"
+                      <Button
+                        variant="primary"
+                        loading={importBusy}
+                        loadingLabel="Saving..."
                         onClick={handleCommitImport}
                         disabled={
-                          importBusy ||
                           importPreview.errorCount > 0 ||
                           importPreview.validCount === 0 ||
                           (sharedPasswordEnabled && sharedPassword.trim().length < 6)
                         }
                       >
-                        {importBusy
-                          ? 'Importing...'
-                          : `Import ${importPreview.validCount} Student${
-                              importPreview.validCount === 1 ? '' : 's'
-                            }`}
-                      </button>
+                        {`Import ${importPreview.validCount} Student${
+                          importPreview.validCount === 1 ? '' : 's'
+                        }`}
+                      </Button>
                     </div>
                   </>
                 )}

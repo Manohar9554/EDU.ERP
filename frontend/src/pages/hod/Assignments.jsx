@@ -7,6 +7,7 @@ import {
   updateHodAssignment,
 } from '../../lib/hodApi';
 import { useAuth } from '../../context/authUtils';
+import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import SegmentedControl from '../../shared/SegmentedControl';
@@ -520,7 +521,7 @@ export default function Assignments() {
         description="Assign department faculty to subjects, divisions, and teaching groups for Odd or Even terms"
         actions={
           canCreate ? (
-            <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">
+            <button type="button" onClick={openAdd} className="erp-btn erp-btn--primary">
               <Icon name="plus" size={16} />
               Assign Faculty
             </button>
@@ -533,7 +534,7 @@ export default function Assignments() {
           <span>{banner.text}</span>
           <button
             type="button"
-            className="hod-icon-btn"
+            className="erp-icon-btn"
             onClick={() => setBanner({ type: '', text: '' })}
             aria-label="Dismiss notice"
           >
@@ -660,7 +661,7 @@ export default function Assignments() {
             <Icon name="warn" size={22} />
             <p className="hod-empty__title">Assignments unavailable</p>
             <p className="hod-empty__detail">{error}</p>
-            <button type="button" onClick={() => reload({ initial: true })} className="hod-btn">
+            <button type="button" onClick={() => reload({ initial: true })} className="erp-btn erp-btn--secondary">
               Try again
             </button>
           </div>
@@ -752,7 +753,7 @@ export default function Assignments() {
                             <button
                               type="button"
                               onClick={() => openEdit(row)}
-                              className="hod-btn hod-btn--sm"
+                              className="erp-btn erp-btn--secondary"
                             >
                               Edit / Reassign
                             </button>
@@ -764,7 +765,7 @@ export default function Assignments() {
                                 setEndError('');
                                 setEndingTarget(row);
                               }}
-                              className="hod-btn hod-btn--danger hod-btn--sm"
+                              className="erp-btn erp-btn--ghost"
                             >
                               End Assignment
                             </button>
@@ -838,7 +839,7 @@ export default function Assignments() {
                         <button
                           type="button"
                           onClick={() => openAssignUnassigned(item)}
-                          className="hod-btn hod-btn--primary hod-btn--sm"
+                          className="erp-btn erp-btn--secondary"
                         >
                           Assign Primary
                         </button>
@@ -867,7 +868,7 @@ export default function Assignments() {
                   division/group, and faculty.
                 </p>
               </div>
-              <button type="button" onClick={closeModal} className="hod-icon-btn" aria-label="Close">
+              <button type="button" onClick={closeModal} className="erp-icon-btn" aria-label="Close">
                 <Icon name="close" size={18} />
               </button>
             </div>
@@ -1125,21 +1126,22 @@ export default function Assignments() {
               ) : null}
 
               <div className="hod-form-actions">
-                <button type="button" onClick={closeModal} className="hod-btn" disabled={submitting}>
+                <button type="button" onClick={closeModal} className="erp-btn erp-btn--ghost" disabled={submitting}>
                   Cancel
                 </button>
-                <button
+                <Button
                   type="submit"
-                  className="hod-btn hod-btn--primary"
+                  variant="primary"
+                  loading={submitting}
+                  loadingLabel="Saving..."
                   disabled={
-                    submitting ||
                     !modalSubjects.length ||
                     !modalDivisions.length ||
                     (meta.workloadRule?.enforceHardCap !== false && Boolean(workloadProjection?.overload))
                   }
                 >
-                  {submitting ? 'Saving…' : editing ? 'Save assignment' : 'Confirm assignment'}
-                </button>
+                  {editing ? 'Save assignment' : 'Confirm assignment'}
+                </Button>
               </div>
             </form>
           </div>
@@ -1170,7 +1172,7 @@ export default function Assignments() {
               <button
                 type="button"
                 onClick={() => !endingBusy && setEndingTarget(null)}
-                className="hod-icon-btn"
+                className="erp-icon-btn"
                 aria-label="Close"
               >
                 <Icon name="close" size={18} />
@@ -1186,20 +1188,20 @@ export default function Assignments() {
             <div className="hod-form-actions">
               <button
                 type="button"
-                className="hod-btn"
+                className="erp-btn erp-btn--ghost"
                 disabled={endingBusy}
                 onClick={() => setEndingTarget(null)}
               >
                 Keep assignment
               </button>
-              <button
-                type="button"
-                className="hod-btn hod-btn--danger"
-                disabled={endingBusy}
+              <Button
+                variant="danger"
+                loading={endingBusy}
+                loadingLabel="Saving..."
                 onClick={confirmEndAssignment}
               >
-                {endingBusy ? 'Ending…' : 'End assignment'}
-              </button>
+                End assignment
+              </Button>
             </div>
           </div>
         </div>

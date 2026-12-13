@@ -35,7 +35,7 @@ export default class ErrorBoundary extends Component {
               <button
                 type="button"
                 onClick={() => this.setState({ hasError: false, message: '' })}
-                className="min-h-[44px] px-5 rounded-lg bg-[var(--accent)] text-[var(--accent-on)] text-[14px] font-semibold border-0 cursor-pointer hover:bg-[var(--accent-hover)] transition-colors"
+                className="erp-btn erp-btn--primary"
               >
                 Try again
               </button>
@@ -46,7 +46,7 @@ export default class ErrorBoundary extends Component {
                     this.setState({ hasError: false, message: '' });
                     this.props.onBack();
                   }}
-                  className="min-h-[44px] px-5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] text-[14px] font-semibold cursor-pointer hover:bg-[var(--bg-subtle)] transition-colors"
+                  className="erp-btn erp-btn--secondary"
                 >
                   Back to Hub
                 </button>

@@ -220,7 +220,7 @@ function Progress({ semesters }) {
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-control)',
-                boxShadow: 'var(--shadow-e3)',
+                boxShadow: 'var(--shadow-e1)',
                 color: 'var(--ink-primary)',
                 fontSize: 12,
                 padding: '8px 12px',
@@ -387,7 +387,7 @@ const ErrorState = ({ msg, onRetry }) => (
   <div className="result-card erp-card result-state" role="alert">
     <h3>Couldn&apos;t load your results</h3>
     <p>{msg}</p>
-    <button type="button" className="result-btn result-btn--primary" onClick={onRetry}>
+    <button type="button" className="erp-btn erp-btn--primary" onClick={onRetry}>
       Try again
     </button>
   </div>
@@ -517,7 +517,7 @@ export default function ResultModule({
           <div className="result-actions">
             <button
               type="button"
-              className="result-btn result-btn--primary"
+              className="erp-btn erp-btn--primary"
               onClick={download}
               disabled={pdfBusy || state.status !== 'ready' || tab !== 2}
             >
@@ -526,7 +526,7 @@ export default function ResultModule({
             </button>
             <button
               type="button"
-              className="result-btn result-btn--ghost"
+              className="erp-btn erp-btn--secondary"
               onClick={() => window.print()}
             >
               <Icon name="print" size={15} />

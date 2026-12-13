@@ -252,7 +252,7 @@ export default function HodDashboard() {
             <h1 className="erp-section-title">Dashboard unavailable</h1>
             <p className="hod-subtext">{state.error}</p>
           </div>
-          <button type="button" onClick={fetchDashboard} className="hod-btn hod-btn--primary">
+          <button type="button" onClick={fetchDashboard} className="erp-btn erp-btn--primary">
             Try again
           </button>
         </div>
@@ -325,7 +325,7 @@ export default function HodDashboard() {
               <div className="hod-hero__actions">
                 <button
                   type="button"
-                  className="hod-btn hod-btn--on-dark"
+                  className="erp-btn erp-btn--primary"
                   onClick={() => navigate('/hod/attendance')}
                 >
                   Review attendance
@@ -333,7 +333,7 @@ export default function HodDashboard() {
                 </button>
                 <button
                   type="button"
-                  className="hod-btn hod-btn--on-dark-ghost"
+                  className="erp-btn erp-btn--secondary"
                   onClick={() => navigate('/hod/faculty')}
                 >
                   Manage faculty
@@ -405,7 +405,7 @@ export default function HodDashboard() {
                     <div className="hod-carousel-nav" aria-label="Carousel navigation">
                       <button
                         type="button"
-                        className="hod-carousel-btn"
+                        className="erp-icon-btn"
                         onClick={() => stepCarousel(-1)}
                         disabled={activeIndex <= 0}
                         aria-label="Previous attention card"
@@ -414,7 +414,7 @@ export default function HodDashboard() {
                       </button>
                       <button
                         type="button"
-                        className="hod-carousel-btn"
+                        className="erp-icon-btn"
                         onClick={() => stepCarousel(1)}
                         disabled={activeIndex >= carouselCards.length - 1}
                         aria-label="Next attention card"
@@ -500,7 +500,7 @@ export default function HodDashboard() {
                         <div className="hod-carousel-card__foot">
                           <button
                             type="button"
-                            className="hod-text-action"
+                            className="erp-btn erp-btn--secondary"
                             onClick={() => navigate(card.targetPath)}
                           >
                             <span>{card.actionLabel}</span>

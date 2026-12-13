@@ -124,7 +124,7 @@ export default function CustomSelect({
         aria-labelledby={label && !inlineLabel ? labelId : undefined}
         aria-label={inlineLabel ? label : undefined}
         onClick={toggleOpen}
-        className="w-full min-w-0 min-h-[44px] sm:min-h-[40px] sm:h-[40px] px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-e1)] text-[var(--ink-primary)] text-[14px] font-medium transition-transform duration-[160ms] ease-[var(--ease-out)] hover:border-[var(--border-strong)] active:bg-[var(--bg-subtle)] cursor-pointer text-left motion-reduce:transition-none"
+        className="w-full min-w-0 min-h-[32px] h-[32px] px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] text-[14px] font-medium transition-colors duration-[150ms] ease-[var(--ease-out)] hover:bg-[var(--bg-hover)] cursor-pointer text-left motion-reduce:transition-none"
       >
         <span className="flex items-center gap-2 min-w-0">
           {icon && (
@@ -148,7 +148,7 @@ export default function CustomSelect({
           id={listId}
           role="listbox"
           aria-label={label}
-          className="absolute z-50 left-0 right-0 mt-1 p-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-e3)] max-h-60 overflow-auto list-none m-0"
+          className="absolute z-50 left-0 right-0 mt-1 p-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-e1)] max-h-60 overflow-auto list-none m-0"
         >
           {normalized.map((opt, idx) => {
             const isSelected = opt.value === value;
@@ -172,15 +172,15 @@ export default function CustomSelect({
                   aria-selected={isSelected}
                   onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => selectIndex(idx)}
-                  className={`min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-[var(--radius-chip)] text-[14px] flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`min-h-[32px] px-3 py-1 rounded-[var(--radius-chip)] text-[14px] flex items-center justify-between gap-2 cursor-pointer ${
                     isHighlighted
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--accent-text)]'
                       : 'text-[var(--ink-primary)]'
                   } ${isSelected ? 'font-semibold' : 'font-normal'}`}
                 >
                   <span className="truncate">{opt.label}</span>
                   {isSelected && (
-                    <span className="text-[var(--accent)] shrink-0">
+                    <span className="text-[var(--accent-text)] shrink-0">
                       <Icon name="check" size={14} />
                     </span>
                   )}

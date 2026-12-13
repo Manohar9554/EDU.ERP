@@ -18,9 +18,6 @@
   flex: 1;
   min-width: 0;
   background-color: var(--bg-canvas);
-  background-image: var(--bg-wash);
-  background-repeat: no-repeat;
-  background-position: top center;
 }
 
 .erp-workspace:focus {
@@ -130,7 +127,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background-color: var(--bg-elevated);
-  box-shadow: var(--shadow-e3);
+  box-shadow: var(--shadow-e1);
 }
 
 .erp-dialog__copy {
@@ -162,56 +159,6 @@
   gap: var(--space-2);
 }
 
-.erp-dialog__btn {
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-control);
-  font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.erp-dialog__btn.is-ghost {
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
-}
-
-.erp-dialog__btn.is-ghost:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background-color: var(--bg-subtle);
-}
-
-.erp-dialog__btn.is-danger {
-  border: 1px solid transparent;
-  background-color: var(--bad-fg);
-  color: var(--bad-on);
-}
-
-.erp-dialog__btn.is-danger:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--bad-fg) 88%, black);
-}
-
-.erp-dialog__btn.is-primary {
-  border: 1px solid transparent;
-  background-color: var(--accent);
-  color: var(--accent-on);
-}
-
-.erp-dialog__btn.is-primary:hover:not(:disabled) {
-  background-color: var(--accent-hover);
-}
-
-.erp-dialog__btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 /* ── Change password dialog ────────────────────────────────────────────── */
 
 .erp-password-dialog {
@@ -237,13 +184,12 @@
 
 .erp-password-input {
   width: 100%;
-  min-height: 44px;
-  height: 44px;
+  min-height: 32px;
+  height: 32px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   background-color: var(--bg-surface);
-  box-shadow: var(--shadow-e1);
   color: var(--ink-primary);
   font: inherit;
   font-size: var(--text-body);
@@ -255,12 +201,10 @@
 }
 
 .erp-password-input:hover {
-  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
 }
 
 .erp-password-input:focus-visible {
-  outline: 2px solid var(--focus-ring-color);
-  outline-offset: 2px;
   border-color: var(--accent);
 }
 
@@ -315,7 +259,7 @@
     flex-direction: column;
   }
 
-  .erp-dialog__btn {
+  .erp-dialog__actions .erp-btn {
     width: 100%;
   }
 }
@@ -341,7 +285,7 @@
 .erp-card--interactive:hover {
   transform: translateY(-2px);
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-e2);
+  box-shadow: var(--shadow-e1);
 }
 
 .erp-card__head {
@@ -441,33 +385,6 @@
   gap: var(--space-2);
 }
 
-.erp-mobile-theme {
-  min-width: 44px;
-  min-height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  box-shadow: var(--shadow-e1);
-  color: var(--ink-secondary);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    transform 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
-    color 160ms var(--ease-out);
-}
-
-.erp-mobile-theme:hover {
-  border-color: var(--border-strong);
-  color: var(--ink-primary);
-}
-
-.erp-mobile-theme:active {
-  transform: scale(0.95);
-}
-
 /* ── Mobile bottom tab bar (< 960px) ───────────────────────────────────── */
 
 .erp-bottom-nav {
@@ -479,7 +396,7 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background-color: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
-  box-shadow: 0 -10px 30px -18px var(--overlay);
+  box-shadow: var(--shadow-e1);
 }
 
 .erp-bottom-nav__list {
@@ -541,12 +458,12 @@
 }
 
 .erp-bottom-tab.is-active {
-  color: var(--role-accent, var(--accent));
+  color: var(--accent-text);
 }
 
 .erp-bottom-tab.is-active .erp-bottom-tab__icon {
-  background-color: var(--role-accent-soft, var(--accent-soft));
-  color: var(--role-accent, var(--accent));
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .erp-bottom-tab.is-active .erp-bottom-tab__label {
@@ -608,7 +525,6 @@
   border-radius: var(--radius-control);
   background-color: var(--accent);
   color: var(--accent-on);
-  box-shadow: var(--shadow-accent);
   font-size: 15px;
   font-weight: 700;
   display: grid;
@@ -681,7 +597,7 @@
 }
 
 .erp-side-item:hover {
-  background-color: color-mix(in srgb, var(--bg-surface) 60%, transparent);
+  background-color: var(--bg-hover);
   color: var(--ink-primary);
 }
 
@@ -703,30 +619,29 @@
 }
 
 .erp-side-item:hover .erp-side-item__icon {
-  color: var(--accent);
+  color: var(--ink-primary);
 }
 
 .erp-side-item.is-active {
-  background-color: var(--bg-surface);
-  border-color: var(--border-subtle);
-  box-shadow: var(--shadow-e1);
-  color: var(--ink-primary);
-  font-weight: 600;
+  background-color: var(--bg-subtle);
+  border-color: transparent;
+  color: var(--accent-text);
+  font-weight: 500;
 }
 
 .erp-side-item.is-active::before {
   content: "";
   position: absolute;
-  left: 7px;
-  top: 11px;
-  bottom: 11px;
-  width: 3px;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
   border-radius: var(--radius-pill);
-  background-color: var(--role-accent, var(--accent));
+  background-color: var(--accent);
 }
 
 .erp-side-item.is-active .erp-side-item__icon {
-  color: var(--role-accent, var(--accent));
+  color: var(--accent-text);
 }
 
 .erp-sidebar__footer {
@@ -772,10 +687,10 @@
 .erp-side-avatar {
   width: var(--space-8);
   height: var(--space-8);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background-color: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--text-label);
   font-weight: 700;
   display: grid;
@@ -806,7 +721,7 @@
 }
 
 .erp-side-theme:hover {
-  background-color: color-mix(in srgb, var(--bg-surface) 62%, transparent);
+  background-color: var(--bg-hover);
   color: var(--ink-primary);
 }
 

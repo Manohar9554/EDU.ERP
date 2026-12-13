@@ -448,11 +448,11 @@ export default function AttendanceDashboard({
               />
 
               <div className="att-nav">
-                <button type="button" onClick={() => shift(-1)} aria-label={`Previous ${view}`}>
+                <button type="button" className="erp-icon-btn" onClick={() => shift(-1)} aria-label={`Previous ${view}`}>
                   <Icon name="chevLeft" size={16} />
                 </button>
                 <strong className="tabular-nums">{label}</strong>
-                <button type="button" onClick={() => shift(1)} aria-label={`Next ${view}`}>
+                <button type="button" className="erp-icon-btn" onClick={() => shift(1)} aria-label={`Next ${view}`}>
                   <Icon name="chevRight" size={16} />
                 </button>
               </div>
@@ -548,7 +548,7 @@ export default function AttendanceDashboard({
                         <div className="att-popover__actions">
                           <button
                             type="button"
-                            className="att-link-btn"
+                            className="erp-btn erp-btn--ghost"
                             onClick={() => openDay(cur)}
                           >
                             Day view
@@ -556,7 +556,7 @@ export default function AttendanceDashboard({
                           </button>
                           <button
                             type="button"
-                            className="att-close-btn"
+                            className="erp-icon-btn"
                             onClick={() => setPopoverKey(null)}
                             aria-label="Clear selected day"
                           >
@@ -645,7 +645,7 @@ export default function AttendanceDashboard({
                       {nextClassDay && (
                         <button
                           type="button"
-                          className="att-btn-primary"
+                          className="erp-btn erp-btn--secondary"
                           onClick={() => openDay(nextClassDay)}
                         >
                           Jump to next day ({fmt(nextClassDay)})
@@ -654,7 +654,7 @@ export default function AttendanceDashboard({
                       {!nextClassDay && prevClassDay && (
                         <button
                           type="button"
-                          className="att-btn-primary"
+                          className="erp-btn erp-btn--secondary"
                           onClick={() => openDay(prevClassDay)}
                         >
                           Previous class day ({fmt(prevClassDay)})
@@ -662,7 +662,7 @@ export default function AttendanceDashboard({
                       )}
                       <button
                         type="button"
-                        className="att-btn-ghost"
+                        className="erp-btn erp-btn--ghost"
                         onClick={() => setView("month")}
                       >
                         Month view

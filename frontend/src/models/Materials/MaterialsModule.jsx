@@ -164,7 +164,7 @@ export default function MaterialsModule() {
         <div className="erp-card mat-state" role="alert">
           <h3>Couldn&apos;t load study materials</h3>
           <p>{state.error}</p>
-          <button type="button" className="mat-dl-btn" onClick={fetchMaterials}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={fetchMaterials}>
             Try again
           </button>
         </div>
@@ -282,7 +282,7 @@ export default function MaterialsModule() {
 
                       <button
                         type="button"
-                        className="mat-dl-btn"
+                        className="erp-btn erp-btn--secondary"
                         disabled={downloadingId === item.id}
                         onClick={() => handleDownload(item)}
                       >

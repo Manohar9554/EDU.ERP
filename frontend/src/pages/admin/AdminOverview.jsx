@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../context/authUtils';
+import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
@@ -130,7 +131,7 @@ export default function AdminOverview() {
           <Icon name="warn" size={22} />
           <h2 className="erp-section-title">Unable to load Admin overview</h2>
           <p className="text-[14px] text-[var(--ink-secondary)] m-0">{state.error}</p>
-          <button type="button" onClick={load} className="adm-btn adm-btn--primary">
+          <button type="button" onClick={load} className="erp-btn erp-btn--primary">
             Retry
           </button>
         </div>
@@ -159,7 +160,7 @@ export default function AdminOverview() {
           <button
             type="button"
             onClick={() => navigate('/admin/allocations')}
-            className="adm-btn adm-btn--primary"
+            className="erp-btn erp-btn--secondary"
           >
             <Icon name="plus" size={16} />
             Allocate Class
@@ -236,9 +237,9 @@ export default function AdminOverview() {
                 </p>
               </div>
               {canManageTerm && (
-                <button type="submit" className="adm-btn adm-btn--primary" disabled={workloadForm.busy}>
-                  {workloadForm.busy ? 'Saving…' : 'Save Workload Rule'}
-                </button>
+                <Button type="submit" variant="primary" loading={workloadForm.busy} loadingLabel="Saving...">
+                  Save Workload Rule
+                </Button>
               )}
             </div>
             <div className="adm-form-grid">
@@ -276,7 +277,7 @@ export default function AdminOverview() {
                 style={{
                   backgroundColor: 'var(--warn-bg)',
                   color: 'var(--warn-fg)',
-                  borderColor: 'color-mix(in srgb, var(--warn-fg) 25%, transparent)',
+                  borderColor: 'var(--warn-border)',
                 }}
               >
                 <Icon name="warn" size={16} className="shrink-0 mt-0.5" />
@@ -310,7 +311,7 @@ export default function AdminOverview() {
               {hasPermission('audit:read') && (
                 <button
                   type="button"
-                  className="adm-btn adm-btn--ghost adm-btn--sm"
+                  className="erp-btn erp-btn--secondary"
                   onClick={() => navigate('/admin/audit-logs')}
                 >
                   Open Full Audit Logs →

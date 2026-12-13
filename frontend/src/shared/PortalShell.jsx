@@ -62,7 +62,7 @@ export default function PortalShell({
             onClick={toggleTheme}
             aria-pressed={theme === 'dark'}
             aria-label={nextThemeLabel}
-            className="erp-mobile-theme"
+            className="erp-icon-btn"
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
           </button>
@@ -70,7 +70,7 @@ export default function PortalShell({
             type="button"
             onClick={handleLogout}
             aria-label="Sign out"
-            className="erp-mobile-theme"
+            className="erp-icon-btn"
           >
             <Icon name="logOut" size={16} />
           </button>

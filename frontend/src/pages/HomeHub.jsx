@@ -141,7 +141,7 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
           <button
             type="button"
             onClick={fetchHub}
-            className="hub-btn-primary"
+            className="erp-btn erp-btn--primary"
           >
             Try again
           </button>
@@ -249,7 +249,7 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
             <button
               type="button"
               onClick={resetFilters}
-              className="hub-btn-primary"
+              className="erp-btn erp-btn--primary"
             >
               Reset filters
             </button>

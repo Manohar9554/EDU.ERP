@@ -44,7 +44,7 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
           <button
             type="button"
             onClick={() => navigate(defaultRouteForRole(user.role), { replace: true })}
-            className="min-h-[40px] px-4 rounded-[var(--radius-control)] bg-[var(--accent)] text-[var(--accent-on)] text-[13px] font-semibold border-0 cursor-pointer"
+            className="erp-btn erp-btn--primary"
           >
             Go to your workspace
           </button>

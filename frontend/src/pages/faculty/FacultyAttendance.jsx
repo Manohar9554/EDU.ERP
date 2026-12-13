@@ -6,6 +6,7 @@ import {
   saveFacultyManualAttendance,
   startFacultyAttendanceSession,
 } from '../../lib/facultyApi';
+import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import LiveAttendanceSessionCard from '../../shared/LiveAttendanceSessionCard';
 import Icon from '../../shared/icons';
@@ -303,7 +304,7 @@ export default function FacultyAttendance() {
         <div className="erp-card hod-state" role="alert">
           <h2 className="erp-card-title">Unable to load Faculty Attendance</h2>
           <p>{workspace.error}</p>
-          <button type="button" className="hod-btn hod-btn--primary" onClick={fetchWorkspace}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={fetchWorkspace}>
             Retry
           </button>
         </div>
@@ -324,7 +325,7 @@ export default function FacultyAttendance() {
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
           <span>{banner.text}</span>
-          <button type="button" className="hod-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
+          <button type="button" className="erp-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -355,7 +356,7 @@ export default function FacultyAttendance() {
                   <span className="hod-mono hod-tt-time tabular-nums">
                     {p.startTime}–{p.endTime}
                   </span>
-                  <span className="hod-pill">Rm {p.roomCode}</span>
+                  <span className="erp-chip">Rm {p.roomCode}</span>
                 </div>
                 <strong className="hod-tt-subj">
                   {p.subjectCode} · {p.subjectName}
@@ -369,7 +370,7 @@ export default function FacultyAttendance() {
                 <div className="hod-tt-card__actions">
                   <button
                     type="button"
-                    className="hod-btn hod-btn--primary"
+                    className="erp-btn erp-btn--secondary"
                     disabled={starting}
                     onClick={() => {
                       setTargetKey(`slot:${p.id}`);
@@ -382,7 +383,7 @@ export default function FacultyAttendance() {
                   </button>
                   <button
                     type="button"
-                    className="hod-btn hod-btn--ghost"
+                    className="erp-btn erp-btn--ghost"
                     disabled={starting}
                     onClick={() => {
                       setTargetKey(`slot:${p.id}`);
@@ -478,7 +479,7 @@ export default function FacultyAttendance() {
 
                 <button
                   type="button"
-                  className="hod-btn hod-btn--ghost"
+                  className="erp-btn erp-btn--secondary"
                   disabled={gpsBusy}
                   onClick={captureBrowserGps}
                 >
@@ -528,20 +529,16 @@ export default function FacultyAttendance() {
           )}
 
           <div className="hod-form-actions">
-            <button
+            <Button
               type="submit"
-              className="hod-btn hod-btn--primary"
-              disabled={starting || !targetOptions.length}
+              variant={detail?.session ? 'secondary' : 'primary'}
+              loading={starting}
+              loadingLabel="Saving..."
+              disabled={!targetOptions.length}
             >
               <Icon name={mode === 'QR' ? 'qr' : 'check'} size={16} />
-              <span>
-                {starting
-                  ? 'Starting…'
-                  : mode === 'QR'
-                    ? 'Launch Live QR Period'
-                    : 'Open Manual Roll Call'}
-              </span>
-            </button>
+              <span>{mode === 'QR' ? 'Launch Live QR Period' : 'Open Manual Roll Call'}</span>
+            </Button>
           </div>
         </form>
       </section>

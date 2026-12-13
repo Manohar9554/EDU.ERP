@@ -60,19 +60,22 @@
 
 .mat-search-input {
   width: 100%;
-  height: 44px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 var(--space-3) 0 36px;
   border-radius: var(--radius-control);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-strong);
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font: inherit;
   font-size: var(--text-body);
 }
 
+.mat-search-input:hover {
+  background-color: var(--bg-hover);
+}
+
 .mat-search-input:focus-visible {
-  outline: 2px solid var(--focus-ring-color);
-  outline-offset: 2px;
   border-color: var(--accent);
 }
 
@@ -165,10 +168,10 @@
 .mat-badge {
   display: inline-flex;
   align-items: center;
-  padding: var(--space-1) var(--space-2);
+  padding: 2px var(--space-2);
   border-radius: var(--radius-pill);
   font-size: var(--text-label);
-  font-weight: 600;
+  font-weight: 500;
   line-height: var(--text-label-line);
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -177,46 +180,14 @@
 
 .mat-badge.is-current {
   background-color: var(--safe-bg);
-  border-color: transparent;
+  border-color: var(--safe-border);
   color: var(--safe-fg);
 }
 
 .mat-badge.is-prev {
   background-color: var(--warn-bg);
-  border-color: transparent;
+  border-color: var(--warn-border);
   color: var(--warn-fg);
-}
-
-.mat-dl-btn {
-  height: 40px;
-  padding: 0 var(--space-4);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  border-radius: var(--radius-control);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
-  background-color: var(--accent-soft);
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.mat-dl-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  background-color: var(--accent);
-  color: var(--accent-on);
-}
-
-.mat-dl-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .mat-state {

@@ -92,7 +92,7 @@ export default function AttendanceModule({ theme = 'light', loadAttendance = loa
         title="Couldn't load your attendance"
         body={state.error}
         action={
-          <button type="button" className="att-btn-primary" onClick={() => fetchIt()}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={() => fetchIt()}>
             Try again
           </button>
         }
@@ -105,11 +105,11 @@ export default function AttendanceModule({ theme = 'light', loadAttendance = loa
         body="Your teachers haven't marked attendance for this semester. Check back after your first class."
         action={
           <>
-            <button type="button" className="att-btn-primary" onClick={() => setQrOpen(true)}>
+            <button type="button" className="erp-btn erp-btn--primary" onClick={() => setQrOpen(true)}>
               <Icon name="qr" size={16} />
               <span>Scan QR Attendance</span>
             </button>
-            <button type="button" className="att-btn-ghost" onClick={() => fetchIt()}>
+            <button type="button" className="erp-btn erp-btn--secondary" onClick={() => fetchIt()}>
               Refresh
             </button>
           </>
@@ -124,7 +124,7 @@ export default function AttendanceModule({ theme = 'light', loadAttendance = loa
         startYear={state.payload.startYear}
         theme={theme}
         headerAction={
-          <button type="button" className="att-btn-primary" onClick={() => setQrOpen(true)}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={() => setQrOpen(true)}>
             <Icon name="qr" size={16} />
             <span>Scan QR Attendance</span>
           </button>

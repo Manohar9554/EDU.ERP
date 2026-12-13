@@ -5,6 +5,7 @@ import {
   loadHodScoresQueue,
   returnHodScores,
 } from '../../lib/hodApi';
+import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import HodPageHeader from './HodPageHeader';
@@ -187,7 +188,7 @@ export default function HodScoresVerification() {
     if (detailState.status === 'error' || !detailState.approval) {
       return (
         <div className="erp-page">
-          <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setSelectedId(null)}>
+          <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setSelectedId(null)}>
             <Icon name="arrowLeft" size={16} />
             <span>Back to verification queue</span>
           </button>
@@ -210,7 +211,7 @@ export default function HodScoresVerification() {
       <div className="erp-page">
         <button
           type="button"
-          className="hod-btn hod-btn--ghost"
+          className="erp-btn erp-btn--ghost"
           onClick={() => {
             setSelectedId(null);
             setBanner({ type: '', text: '' });
@@ -234,7 +235,7 @@ export default function HodScoresVerification() {
             <span>{banner.text}</span>
             <button
               type="button"
-              className="hod-icon-btn"
+              className="erp-icon-btn"
               onClick={() => setBanner({ type: '', text: '' })}
               aria-label="Dismiss"
             >
@@ -328,7 +329,7 @@ export default function HodScoresVerification() {
             <div className="hod-form-actions">
               <button
                 type="button"
-                className="hod-btn hod-btn--danger"
+                className="erp-btn erp-btn--secondary"
                 disabled={actionBusy}
                 onClick={() => {
                   setReturnError('');
@@ -337,10 +338,11 @@ export default function HodScoresVerification() {
               >
                 Return to Faculty
               </button>
-              <button
-                type="button"
-                className="hod-btn hod-btn--primary"
-                disabled={actionBusy || !approval.allComplete}
+              <Button
+                variant="primary"
+                loading={actionBusy}
+                loadingLabel="Saving..."
+                disabled={!approval.allComplete}
                 title={
                   !approval.allComplete
                     ? 'Cannot approve while any student has Pending components'
@@ -348,8 +350,8 @@ export default function HodScoresVerification() {
                 }
                 onClick={handleApprove}
               >
-                {actionBusy ? 'Approving…' : 'Approve & Notify Students'}
-              </button>
+                Approve &amp; Notify Students
+              </Button>
             </div>
           ) : null}
         </section>
@@ -396,7 +398,7 @@ export default function HodScoresVerification() {
                 <button
                   type="button"
                   onClick={() => !actionBusy && setReturnModalOpen(false)}
-                  className="hod-icon-btn"
+                  className="erp-icon-btn"
                   aria-label="Close"
                 >
                   <Icon name="close" size={18} />
@@ -408,6 +410,7 @@ export default function HodScoresVerification() {
                   <span>Reason for return (required)</span>
                   <textarea
                     id={returnReasonId}
+                    className="erp-input"
                     rows={3}
                     maxLength={1000}
                     required
@@ -426,15 +429,15 @@ export default function HodScoresVerification() {
                 <div className="hod-form-actions">
                   <button
                     type="button"
-                    className="hod-btn"
+                    className="erp-btn erp-btn--ghost"
                     disabled={actionBusy}
                     onClick={() => setReturnModalOpen(false)}
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="hod-btn hod-btn--danger" disabled={actionBusy}>
-                    {actionBusy ? 'Returning…' : 'Confirm Return'}
-                  </button>
+                  <Button type="submit" variant="danger" loading={actionBusy} loadingLabel="Saving...">
+                    Confirm Return
+                  </Button>
                 </div>
               </form>
             </div>
@@ -498,7 +501,7 @@ export default function HodScoresVerification() {
         ) : queueState.status === 'error' ? (
           <div className="text-center py-6" role="alert">
             <p className="text-[var(--bad-fg)]">{queueState.error}</p>
-            <button type="button" className="hod-btn mt-2" onClick={loadQueue}>
+            <button type="button" className="erp-btn erp-btn--primary mt-2" onClick={loadQueue}>
               Retry
             </button>
           </div>
@@ -568,7 +571,7 @@ export default function HodScoresVerification() {
                       <td>
                         <button
                           type="button"
-                          className="hod-btn hod-btn--primary hod-btn--sm"
+                          className="erp-btn erp-btn--secondary"
                           onClick={() => openDetail(row.id)}
                         >
                           {row.status === 'SUBMITTED' ? 'Verify' : 'Inspect'}

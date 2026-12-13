@@ -14,6 +14,7 @@ import {
   updateHodMaterial,
   uploadHodMaterial,
 } from '../../lib/hodApi';
+import Button from '../../shared/Button';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
@@ -293,7 +294,7 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
         <div className="erp-card hod-state" role="alert">
           <h2 className="erp-card-title">Unable to load Study Materials</h2>
           <p>{state.error}</p>
-          <button type="button" className="hod-btn hod-btn--primary" onClick={fetchMaterials}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={fetchMaterials}>
             Retry
           </button>
         </div>
@@ -313,7 +314,7 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
         }
         actions={
           canManage ? (
-            <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
+            <button type="button" className="erp-btn erp-btn--primary" onClick={openUploadModal}>
               <Icon name="upload" size={16} />
               <span>Upload Material</span>
             </button>
@@ -324,7 +325,7 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
           <span>{banner.text}</span>
-          <button type="button" className="hod-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
+          <button type="button" className="erp-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -377,7 +378,7 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
               Upload notes, lab manuals, or previous papers so students can access them across current and past semesters.
             </p>
             {canManage ? (
-              <button type="button" className="hod-btn hod-btn--primary" onClick={openUploadModal}>
+              <button type="button" className="erp-btn erp-btn--secondary" onClick={openUploadModal}>
                 <Icon name="upload" size={16} />
                 <span>Upload first material</span>
               </button>
@@ -411,7 +412,7 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
                       </div>
                     </td>
                     <td>
-                      <span className="hod-pill">{item.unitFolder}</span>
+                      <span className="erp-chip">{item.unitFolder}</span>
                     </td>
                     <td>{TYPE_LABELS[item.materialType] || item.materialType}</td>
                     <td className="hod-mono tabular-nums">{formatBytes(item.fileSizeBytes)}</td>
@@ -419,25 +420,25 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
                       <div className="hod-row-actions">
                         <button
                           type="button"
-                          className="hod-btn hod-btn--sm"
+                          className="erp-btn erp-btn--secondary"
                           disabled={downloadingId === item.id}
                           onClick={() => handleDownload(item)}
                         >
                           <Icon name="download" size={14} />
-                          <span>{downloadingId === item.id ? 'Saving…' : 'Download'}</span>
+                          <span>{downloadingId === item.id ? 'Saving...' : 'Download'}</span>
                         </button>
                         {item.canEdit && canManage && (
                           <>
                             <button
                               type="button"
-                              className="hod-btn hod-btn--sm"
+                              className="erp-btn erp-btn--secondary"
                               onClick={() => openEditModal(item)}
                             >
                               Edit
                             </button>
                             <button
                               type="button"
-                              className="hod-btn hod-btn--sm hod-btn--danger"
+                              className="erp-btn erp-btn--ghost"
                               onClick={() => setDeleteTarget(item)}
                             >
                               Delete
@@ -473,7 +474,7 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
               <button
                 ref={uploadCloseRef}
                 type="button"
-                className="hod-icon-btn"
+                className="erp-icon-btn"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close"
               >
@@ -582,16 +583,18 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
               {formError && <p className="hod-form-error" role="alert">{formError}</p>}
 
               <div className="hod-form-actions">
-                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setModalOpen(false)}>
+                <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setModalOpen(false)}>
                   Cancel
                 </button>
-                <button
+                <Button
                   type="submit"
-                  className="hod-btn hod-btn--primary"
-                  disabled={saving || meta.subjects.length === 0}
+                  variant="primary"
+                  loading={saving}
+                  loadingLabel="Saving..."
+                  disabled={meta.subjects.length === 0}
                 >
-                  {saving ? 'Saving…' : editingItem ? 'Save Changes' : 'Upload Material'}
-                </button>
+                  {editingItem ? 'Save Changes' : 'Upload Material'}
+                </Button>
               </div>
             </form>
           </div>

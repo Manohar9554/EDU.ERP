@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { apiFetch } from '../lib/api';
+import Button from './Button';
 import useDialogA11y from './useDialogA11y';
 
 const EMPTY_FORM = {
@@ -130,14 +131,13 @@ export default function ChangePasswordDialog({ open, onClose }) {
               </p>
             </div>
             <div className="erp-dialog__actions">
-              <button
+              <Button
                 ref={currentInputRef}
-                type="button"
-                className="erp-dialog__btn is-primary"
+                variant="primary"
                 onClick={close}
               >
                 Done
-              </button>
+              </Button>
             </div>
           </>
         ) : (
@@ -216,17 +216,16 @@ export default function ChangePasswordDialog({ open, onClose }) {
             ) : null}
 
             <div className="erp-dialog__actions">
-              <button
-                type="button"
-                className="erp-dialog__btn is-ghost"
+              <Button
+                variant="ghost"
                 onClick={close}
                 disabled={busy}
               >
                 Cancel
-              </button>
-              <button type="submit" className="erp-dialog__btn is-primary" disabled={busy}>
-                {busy ? 'Changing…' : 'Change password'}
-              </button>
+              </Button>
+              <Button type="submit" variant="primary" loading={busy} loadingLabel="Saving...">
+                Change password
+              </Button>
             </div>
           </form>
         )}

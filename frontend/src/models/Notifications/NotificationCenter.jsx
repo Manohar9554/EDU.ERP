@@ -180,7 +180,7 @@ export default function NotificationCenter({
               <div className="ntf-drawer__actions">
                 <button
                   type="button"
-                  className="ntf-text-btn"
+                  className="erp-btn erp-btn--ghost"
                   disabled={markingAll || listState.unreadCount === 0}
                   onClick={handleMarkAllRead}
                 >
@@ -189,7 +189,7 @@ export default function NotificationCenter({
                 <button
                   ref={drawerCloseRef}
                   type="button"
-                  className="ntf-close-btn"
+                  className="erp-icon-btn"
                   onClick={onClose}
                   aria-label="Close notifications"
                 >
@@ -222,7 +222,7 @@ export default function NotificationCenter({
               {listState.status === 'error' && (
                 <div className="ntf-empty" role="alert">
                   <span>{listState.error}</span>
-                  <button type="button" className="ntf-btn-ghost" onClick={() => fetchNotifications(category)}>
+                  <button type="button" className="erp-btn erp-btn--secondary" onClick={() => fetchNotifications(category)}>
                     Retry
                   </button>
                 </div>
@@ -296,7 +296,7 @@ export default function NotificationCenter({
                 <span>{detailState.error}</span>
                 <button
                   type="button"
-                  className="ntf-btn-ghost"
+                  className="erp-btn erp-btn--ghost"
                   onClick={() => closeDetail()}
                 >
                   Close
@@ -320,7 +320,7 @@ export default function NotificationCenter({
                   <button
                     ref={detailCloseRef}
                     type="button"
-                    className="ntf-close-btn"
+                    className="erp-icon-btn"
                     onClick={() => closeDetail()}
                     aria-label="Close popup"
                   >
@@ -388,7 +388,7 @@ export default function NotificationCenter({
                 <div className="ntf-modal__foot">
                   <button
                     type="button"
-                    className="ntf-btn-primary"
+                    className="erp-btn erp-btn--primary"
                     onClick={() => closeDetail()}
                   >
                     Close
@@ -413,7 +413,7 @@ export default function NotificationCenter({
                   <button
                     ref={detailCloseRef}
                     type="button"
-                    className="ntf-close-btn"
+                    className="erp-icon-btn"
                     onClick={() => closeDetail()}
                     aria-label="Close popup"
                   >
@@ -436,14 +436,14 @@ export default function NotificationCenter({
                 <div className="ntf-modal__foot">
                   <button
                     type="button"
-                    className="ntf-btn-ghost"
+                    className="erp-btn erp-btn--ghost"
                     onClick={() => closeDetail()}
                   >
                     Close
                   </button>
                   <button
                     type="button"
-                    className="ntf-btn-primary"
+                    className="erp-btn erp-btn--primary"
                     onClick={() => {
                       closeDetail();
                       onClose();

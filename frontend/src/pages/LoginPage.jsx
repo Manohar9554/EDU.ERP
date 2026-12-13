@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
 import BrandLogo from '../shared/BrandLogo';
+import Button from '../shared/Button';
 import Icon from '../shared/icons';
 import { useColorScheme } from '../shared/theme';
 import './LoginPage.css';
@@ -97,7 +98,7 @@ export default function LoginPage() {
         </Link>
 
         <div className="login-topbar__actions">
-          <Link to="/" className="login-back-btn">
+          <Link to="/" className="erp-btn erp-btn--ghost login-back-btn" aria-label="Back to home">
             <Icon name="arrowLeft" size={15} />
             <span>Back to home</span>
           </Link>
@@ -106,7 +107,7 @@ export default function LoginPage() {
             onClick={toggleTheme}
             aria-pressed={theme === 'dark'}
             aria-label={nextThemeLabel}
-            className="login-theme-btn"
+            className="erp-icon-btn"
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
           </button>
@@ -205,10 +206,16 @@ export default function LoginPage() {
               />
             </div>
 
-            <button type="submit" className="login-submit" disabled={submitting}>
-              <span>{submitting ? 'Signing in…' : 'Sign in'}</span>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={submitting}
+              loadingLabel="Signing in..."
+              className="login-submit"
+            >
+              <span>Sign in</span>
               <Icon name="arrowRight" size={16} />
-            </button>
+            </Button>
           </form>
 
           <p className="login-foot">

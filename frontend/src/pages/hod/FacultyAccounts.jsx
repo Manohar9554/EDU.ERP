@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { createHodFaculty, loadHodFacultyMeta, updateHodFaculty } from '../../lib/hodApi';
 import { useAuth } from '../../context/authUtils';
+import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import HodPageHeader from './HodPageHeader';
@@ -195,7 +196,7 @@ export default function FacultyAccounts() {
         }
         actions={
           canCreate ? (
-            <button type="button" onClick={openAdd} className="hod-btn hod-btn--primary">
+            <button type="button" onClick={openAdd} className="erp-btn erp-btn--primary">
               <Icon name="plus" size={16} />
               Add Faculty
             </button>
@@ -234,7 +235,7 @@ export default function FacultyAccounts() {
             <Icon name="warn" size={22} />
             <p className="hod-empty__title">Faculty accounts unavailable</p>
             <p className="hod-empty__detail">{error}</p>
-            <button type="button" onClick={reload} className="hod-btn">
+            <button type="button" onClick={reload} className="erp-btn erp-btn--secondary">
               Try again
             </button>
           </div>
@@ -289,11 +290,11 @@ export default function FacultyAccounts() {
                     </td>
                     <td>
                       <div className="flex gap-2 flex-wrap">
-                        <button type="button" onClick={() => setProfile(member)} className="hod-btn hod-btn--sm">
+                        <button type="button" onClick={() => setProfile(member)} className="erp-btn erp-btn--ghost">
                           Profile
                         </button>
                         {canEdit ? (
-                          <button type="button" onClick={() => openEdit(member)} className="hod-btn hod-btn--sm">
+                          <button type="button" onClick={() => openEdit(member)} className="erp-btn erp-btn--secondary">
                             Edit
                           </button>
                         ) : null}
@@ -319,7 +320,7 @@ export default function FacultyAccounts() {
                   {editing ? 'Update profile, status, and access details.' : 'Create a FACULTY account in your department.'}
                 </p>
               </div>
-              <button type="button" onClick={closeModal} className="hod-icon-btn" aria-label="Close">
+              <button type="button" onClick={closeModal} className="erp-icon-btn" aria-label="Close">
                 <Icon name="close" size={18} />
               </button>
             </div>
@@ -410,12 +411,12 @@ export default function FacultyAccounts() {
               ) : null}
 
               <div className="hod-form-actions">
-                <button type="button" onClick={closeModal} className="hod-btn" disabled={submitting}>
+                <button type="button" onClick={closeModal} className="erp-btn erp-btn--ghost" disabled={submitting}>
                   Cancel
                 </button>
-                <button type="submit" className="hod-btn hod-btn--primary" disabled={submitting}>
-                  {submitting ? 'Saving…' : editing ? 'Save changes' : 'Add faculty'}
-                </button>
+                <Button type="submit" variant="primary" loading={submitting} loadingLabel="Saving...">
+                  {editing ? 'Save changes' : 'Add faculty'}
+                </Button>
               </div>
             </form>
           </div>
@@ -437,7 +438,7 @@ export default function FacultyAccounts() {
                   <p className="hod-item__detail truncate">{profile.email}</p>
                 </div>
               </div>
-              <button type="button" onClick={() => setProfile(null)} className="hod-icon-btn" aria-label="Close profile">
+              <button type="button" onClick={() => setProfile(null)} className="erp-icon-btn" aria-label="Close profile">
                 <Icon name="close" size={18} />
               </button>
             </div>
@@ -457,7 +458,7 @@ export default function FacultyAccounts() {
             {canEdit ? (
               <button
                 type="button"
-                className="hod-btn hod-btn--primary"
+                className="erp-btn erp-btn--primary"
                 onClick={() => {
                   const member = profile;
                   setProfile(null);

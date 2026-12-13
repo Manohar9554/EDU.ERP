@@ -17,7 +17,7 @@
   padding: var(--space-5);
   background-color: var(--bg-surface);
   border-left: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-e3);
+  box-shadow: var(--shadow-e1);
 }
 
 .ntf-drawer__head {
@@ -31,45 +31,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.ntf-text-btn {
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-chip);
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--text-label);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ntf-text-btn:hover:not(:disabled) {
-  background-color: var(--accent-soft);
-}
-
-.ntf-text-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.ntf-close-btn {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-chip);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  color: var(--ink-secondary);
-  cursor: pointer;
-}
-
-.ntf-close-btn:hover {
-  border-color: var(--border-strong);
-  color: var(--ink-primary);
 }
 
 .ntf-list {
@@ -95,11 +56,12 @@
 
 .ntf-item.is-unread {
   background-color: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  border-color: var(--border-strong);
 }
 
 .ntf-item:hover {
-  border-color: var(--accent);
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
 }
 
 .ntf-unread-count {
@@ -122,7 +84,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-label);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ntf-unread-dot {
@@ -170,7 +132,7 @@
 
 .ntf-action-error {
   padding: var(--space-3) var(--space-4);
-  border: 1px solid color-mix(in srgb, var(--bad-fg) 24%, transparent);
+  border: 1px solid var(--bad-border);
   border-radius: var(--radius-control);
   background-color: var(--bad-bg);
   color: var(--bad-fg);
@@ -199,7 +161,7 @@
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
-  box-shadow: var(--shadow-e3);
+  box-shadow: var(--shadow-e1);
 }
 
 .ntf-modal__head {
@@ -216,7 +178,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-label);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: 2px;
 }
 
@@ -314,24 +276,28 @@
 .ntf-badge {
   display: inline-flex;
   align-items: center;
-  padding: var(--space-1) var(--space-3);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   font-size: var(--text-label);
   line-height: var(--text-label-line);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .ntf-badge.is-safe {
+  border-color: var(--safe-border);
   background-color: var(--safe-bg);
   color: var(--safe-fg);
 }
 
 .ntf-badge.is-warn {
+  border-color: var(--warn-border);
   background-color: var(--warn-bg);
   color: var(--warn-fg);
 }
 
 .ntf-badge.is-bad {
+  border-color: var(--bad-border);
   background-color: var(--bad-bg);
   color: var(--bad-fg);
 }
@@ -340,30 +306,6 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
-}
-
-.ntf-btn-primary,
-.ntf-btn-ghost {
-  height: 44px;
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-control);
-  font: inherit;
-  font-size: var(--text-body);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ntf-btn-primary {
-  border: 1px solid var(--accent);
-  background-color: var(--accent);
-  color: var(--accent-on);
-}
-
-.ntf-btn-ghost {
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
 }
 
 /* Sidebar & Topbar unread badge */

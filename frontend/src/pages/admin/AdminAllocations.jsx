@@ -267,7 +267,7 @@ export default function AdminAllocations() {
             </div>
 
             <div>
-              <button type="submit" className="adm-btn adm-btn--primary">
+              <button type="submit" className="erp-btn erp-btn--primary">
                 Allocate Class
               </button>
             </div>
@@ -339,7 +339,7 @@ export default function AdminAllocations() {
                         {hasPermission('allocation:delete') && (
                           <button
                             type="button"
-                            className="adm-btn adm-btn--danger adm-btn--sm"
+                            className="erp-btn erp-btn--ghost"
                             onClick={() =>
                               requestConfirm({
                                 title: 'End class allocation?',

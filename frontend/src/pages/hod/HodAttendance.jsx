@@ -7,6 +7,7 @@ import {
   saveHodManualAttendance,
   updateHodGeofence,
 } from '../../lib/hodApi';
+import Button from '../../shared/Button';
 import LiveAttendanceSessionCard from '../../shared/LiveAttendanceSessionCard';
 import Icon from '../../shared/icons';
 import HodPageHeader from './HodPageHeader';
@@ -195,7 +196,7 @@ export default function HodAttendance() {
         <div className="erp-card hod-state" role="alert">
           <h2 className="erp-card-title">Unable to load Attendance Monitor</h2>
           <p>{overview.error}</p>
-          <button type="button" className="hod-btn hod-btn--primary" onClick={fetchOverview}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={fetchOverview}>
             Retry
           </button>
         </div>
@@ -215,7 +216,7 @@ export default function HodAttendance() {
         description="Department attendance oversight, manual overrides, campus GPS defaults, and below-75% defaulters"
         actions={
           canMark ? (
-            <button type="button" className="hod-btn hod-btn--ghost" onClick={openGeoModal}>
+            <button type="button" className="erp-btn erp-btn--secondary" onClick={openGeoModal}>
               <Icon name="mapPin" size={16} />
               <span>
                 {geofence?.campusLat != null
@@ -230,7 +231,7 @@ export default function HodAttendance() {
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
           <span>{banner.text}</span>
-          <button type="button" className="hod-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
+          <button type="button" className="erp-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -360,7 +361,7 @@ export default function HodAttendance() {
               <h2 className="erp-card-title" id="geo-modal-title">
                 Department Campus GPS Defaults
               </h2>
-              <button type="button" className="hod-icon-btn" onClick={() => setGeoModalOpen(false)} aria-label="Close">
+              <button type="button" className="erp-icon-btn" onClick={() => setGeoModalOpen(false)} aria-label="Close">
                 <Icon name="close" size={16} />
               </button>
             </div>
@@ -372,7 +373,7 @@ export default function HodAttendance() {
 
               <button
                 type="button"
-                className="hod-btn hod-btn--ghost"
+                className="erp-btn erp-btn--secondary"
                 disabled={gpsBusy}
                 onClick={() =>
                   captureBrowserGps((lat, lng) => {
@@ -425,12 +426,12 @@ export default function HodAttendance() {
               {geoError && <p className="hod-form-error" role="alert">{geoError}</p>}
 
               <div className="hod-form-actions">
-                <button type="button" className="hod-btn hod-btn--ghost" onClick={() => setGeoModalOpen(false)}>
+                <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setGeoModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="hod-btn hod-btn--primary" disabled={geoSaving}>
-                  {geoSaving ? 'Saving…' : 'Save Campus GPS'}
-                </button>
+                <Button type="submit" variant="primary" loading={geoSaving} loadingLabel="Saving...">
+                  Save Campus GPS
+                </Button>
               </div>
             </form>
           </div>

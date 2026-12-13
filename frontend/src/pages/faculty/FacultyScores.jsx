@@ -5,6 +5,7 @@ import {
   saveFacultyScoreDraft,
   submitFacultyScoreSheet,
 } from '../../lib/facultyApi';
+import Button from '../../shared/Button';
 import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
@@ -704,7 +705,7 @@ export default function FacultyScores() {
           <div className="erp-card hod-state" role="alert">
             <h2 className="erp-card-title">Unable to load assigned subjects</h2>
             <p>{listState.error}</p>
-            <button type="button" className="hod-btn hod-btn--primary" onClick={fetchSubjects}>
+            <button type="button" className="erp-btn erp-btn--primary" onClick={fetchSubjects}>
               Retry
             </button>
           </div>
@@ -798,7 +799,7 @@ export default function FacultyScores() {
         <div className="erp-card hod-state" role="alert">
           <h2 className="erp-card-title">Unable to load score sheet</h2>
           <p>{sheetState.error || 'Score sheet unavailable.'}</p>
-          <button type="button" className="hod-btn hod-btn--primary" onClick={() => openSubject(selectedId)}>
+          <button type="button" className="erp-btn erp-btn--primary" onClick={() => openSubject(selectedId)}>
             Retry
           </button>
         </div>
@@ -897,7 +898,7 @@ export default function FacultyScores() {
       {banner && (
         <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
           <span>{banner.text}</span>
-          <button type="button" className="hod-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
+          <button type="button" className="erp-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -923,11 +924,11 @@ export default function FacultyScores() {
           </div>
 
           <div className="hod-row-actions">
-            <button type="button" className="hod-btn hod-btn--ghost" onClick={handleExportCsv}>
+            <button type="button" className="erp-btn erp-btn--secondary" onClick={handleExportCsv}>
               <Icon name="download" size={15} />
               <span>Export CSV</span>
             </button>
-            <label className={`hod-btn hod-btn--ghost fac-file-label ${isLocked ? 'is-disabled' : ''}`}>
+            <label className={`erp-btn erp-btn--secondary fac-file-label ${isLocked ? 'is-disabled' : ''}`}>
               <Icon name="upload" size={15} />
               <span>Import CSV</span>
               <input type="file" accept=".csv" hidden disabled={isLocked} onChange={handleImportCsv} />
@@ -1001,7 +1002,7 @@ export default function FacultyScores() {
                 {studentQuery ? (
                   <button
                     type="button"
-                    className="fac-search-clear"
+                    className="erp-btn erp-btn--ghost"
                     onClick={() => setStudentQuery('')}
                   >
                     Clear
@@ -1037,7 +1038,7 @@ export default function FacultyScores() {
                 <div className="fac-actions" style={{ justifyContent: 'center' }}>
                   <button
                     type="button"
-                    className="hod-btn hod-btn--primary"
+                    className="erp-btn erp-btn--secondary"
                     onClick={() => setEntryMode('reedit')}
                   >
                     <span>Open Re-edit list ({students.length})</span>
@@ -1050,7 +1051,7 @@ export default function FacultyScores() {
                 <h2 className="erp-card-title">No students match &ldquo;{studentQuery.trim()}&rdquo;</h2>
                 <p>Try searching by the last 3 enrollment digits (for example 046), roll number, or student name.</p>
                 <div className="fac-actions" style={{ justifyContent: 'center' }}>
-                  <button type="button" className="hod-btn" onClick={() => setStudentQuery('')}>
+                  <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setStudentQuery('')}>
                     Clear search
                   </button>
                 </div>
@@ -1194,7 +1195,7 @@ export default function FacultyScores() {
                             {showSuggested && (
                               <button
                                 type="button"
-                                className="fac-suggest-btn"
+                                className="erp-btn erp-btn--ghost"
                                 title="Apply suggested attendance mark"
                                 onClick={() => setCell(sid, attKey, String(c.suggestedAm))}
                               >
@@ -1217,7 +1218,7 @@ export default function FacultyScores() {
                           <td>
                             <button
                               type="button"
-                              className={`hod-btn hod-btn--sm ${rowReadyForNext ? 'hod-btn--primary' : ''}`}
+                              className="erp-btn erp-btn--secondary"
                               disabled={!rowReadyForNext}
                               title={
                                 rowReadyForNext
@@ -1255,7 +1256,7 @@ export default function FacultyScores() {
                   </span>
                 ) : null}
               </div>
-              <button type="button" className="hod-btn hod-btn--sm" onClick={() => setEntryMode('reedit')}>
+              <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setEntryMode('reedit')}>
                 View all ({students.length})
               </button>
             </div>
@@ -1290,18 +1291,18 @@ export default function FacultyScores() {
           </span>
         ) : (
           <>
-            <button type="button" className="hod-btn hod-btn--ghost" disabled={saving} onClick={handleSaveDraft}>
-              {saving ? 'Saving…' : 'Save Draft'}
-            </button>
-            <button
+            <Button type="button" variant="secondary" loading={saving} loadingLabel="Saving..." onClick={handleSaveDraft}>
+              Save Draft
+            </Button>
+            <Button
               type="button"
-              className="hod-btn hod-btn--primary"
+              variant="primary"
               disabled={saving || stats.pendingCells > 0}
               title={stats.pendingCells > 0 ? 'Complete all Pending components before submitting' : undefined}
               onClick={handleSubmit}
             >
               {isReturned ? 'Resubmit for Verification' : 'Submit for Verification'}
-            </button>
+            </Button>
           </>
         )}
       </div>

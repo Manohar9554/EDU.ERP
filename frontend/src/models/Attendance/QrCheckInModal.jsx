@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { submitStudentQrAttendance } from '../../lib/studentApi';
+import Button from '../../shared/Button';
 import Icon from '../../shared/icons';
 import useDialogA11y from '../../shared/useDialogA11y';
 
@@ -224,7 +225,7 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
           <button
             ref={closeRef}
             type="button"
-            className="att-pop__close"
+            className="erp-icon-btn"
             onClick={closeModal}
             aria-label="Close QR attendance modal"
           >
@@ -254,7 +255,7 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
               )}
             </div>
           </div>
-          <button type="button" className="att-btn-ghost att-btn-sm" onClick={requestGps}>
+          <button type="button" className="erp-btn erp-btn--secondary" onClick={requestGps}>
             Refresh GPS
           </button>
         </div>
@@ -286,7 +287,7 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
             </div>
             <button
               type="button"
-              className="att-btn-primary att-qr-success__done"
+              className="erp-btn erp-btn--primary att-qr-success__done"
               onClick={closeModal}
             >
               Done
@@ -299,12 +300,12 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
               {cameraOn ? (
                 <div className="att-qr-video-box">
                   <video ref={videoRef} playsInline muted className="att-qr-video" />
-                  <button type="button" className="att-btn-ghost att-btn-sm" onClick={stopCamera}>
+                  <button type="button" className="erp-btn erp-btn--secondary" onClick={stopCamera}>
                     Stop Camera
                   </button>
                 </div>
               ) : (
-                <button type="button" className="att-btn-ghost" onClick={startCamera}>
+                <button type="button" className="erp-btn erp-btn--secondary" onClick={startCamera}>
                   <Icon name="camera" size={16} />
                   <span>Open Camera to Scan QR</span>
                 </button>
@@ -340,13 +341,19 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
               )}
 
               <div className="att-qr-actions">
-                <button type="button" className="att-btn-ghost" onClick={closeModal}>
+                <button type="button" className="erp-btn erp-btn--ghost" onClick={closeModal}>
                   Cancel
                 </button>
-                <button type="submit" className="att-btn-primary" disabled={submitting || !token.trim()}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={submitting}
+                  loadingLabel="Saving..."
+                  disabled={!token.trim()}
+                >
                   <Icon name="qr" size={16} />
-                  <span>{submitting ? 'Verifying…' : 'Mark Present'}</span>
-                </button>
+                  <span>Mark Present</span>
+                </Button>
               </div>
             </form>
           </div>
