@@ -13,12 +13,12 @@ College ERP academic portal built with React 19, Vite, Express, and PostgreSQL. 
 
 | Area | Status | Details |
 | --- | --- | --- |
-| Public Landing (`/`) & Sign In (`/login`) | Done | Editorial landing page, back navigation, and login via institutional email **or** student enrollment number |
+| Public Landing (`/`) & Sign In (`/login`) | Done | Editorial landing page, back navigation, password visibility toggle, and login via institutional email **or** student enrollment number |
 | Authentication & Security | Done | In-memory JWT access tokens, rotating `HttpOnly` refresh cookies, per-IP & per-account rate limiting, security headers, transactional `audit_logs` |
-| RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN`, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Active Academic Term switcher (Odd/Even term enforcement), Admin RBAC matrix editor, subject exam-pattern & `admission_batch` management (`theory-50` / `theory-100` / `practical`, `L+P` credits/hours, `MAJOR`–`VAC`), academics, users, allocations, audit logs |
-| HOD Workspace (`/hod/*`) | Done | Department KPIs, attention carousel, faculty accounts & per-term workload caps, batch-aware cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence, HOD study-materials oversight |
-| Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans), Manual roll call, Scheme-derived Internal Scores (configurable `theory-50` CE 25, `theory-100` CE 50, `practical` CE 50 profiles, unified component marks, `Pending` vs `0` & `Partial`/`Complete` gating, per-component editor audit trail, **Marking Queue** slide-up flow, **Re-edit** search by last 3 digits/roll/name, CSV import/export, `Save Draft` / `Save & Notify` / `Submit`), Assignment-scoped Study Materials (`multer` upload, unit folders, edit/delete) |
-| Student Portal (`/portal`, `/student/*`) | Done | Hub snapshot cards, batch-aware subject filtering, Attendance (Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (SGPA/CGPA, comparison, PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect) |
+| RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN`, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Active Academic Term switcher (Odd/Even term enforcement), Admin RBAC matrix editor, bulk CSV student onboarding (dry-run preview + optional shared initial password), select-all & transactional bulk user delete, enrollment/promotion history, subject exam-pattern & `admission_batch` management (`theory-50` / `theory-100` / `practical`, `L+P` credits/hours, `MAJOR`–`VAC`), academics, users, allocations, audit logs |
+| HOD Workspace (`/hod/*`) | Done | Department KPIs, attention carousel, faculty accounts & per-term workload caps, batch-aware cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence, **Marks Verification** (`/hod/scores`: clickable rows, **Verify / Inspect** actions, return with feedback, or approve & notify students), HOD study-materials oversight |
+| Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans, **Close QR** danger action), dedicated **Recent Sessions** sidebar page (`/faculty/sessions`), Manual roll call, Scheme-derived Internal Scores (`theory-50` CE 25, `theory-100` CE 50, `practical` CE 50 profiles, unified component marks, `Pending` vs `0` & `Partial`/`Complete` gating, per-component editor audit trail, compact desktop-fit table, **Marking queue** slide-up flow, **Re-edit** showing completed students only until submitted with search by last 3 digits/roll/name, plain-language pending-marks guidance, CSV import/export, **Save Draft** / **Submit for Verification**), Assignment-scoped Study Materials (`multer` upload, unit folders, edit/delete) |
+| Student Portal (`/portal`, `/student/*`) | Done | Hub snapshot cards, batch-aware subject filtering, Attendance (live DB sync from `attendance_records` with no HOD gate, Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (**Internal Assessment** tab powered by approved backend marks with `Overall` = better of `IA-1` / `IA-2`, dynamic course summary card & empty state; University Examination SGPA/CGPA, comparison, monochrome PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect), self-service **Change password** dialog |
 | Principal Portal | Placeholder | Defined in RBAC matrix (`analytics:principal:read`, `approval:hod_requests`); renders `/portal` summary |
 
 ## How the System Works
@@ -44,7 +44,7 @@ flowchart LR
   end
 
   subgraph Storage["Persistence"]
-    PG["PostgreSQL (Migrations 001-020 + audit_logs)"]
+    PG["PostgreSQL (Migrations 001-024 + audit_logs)"]
     Disk["Local File Storage (backend/uploads)"]
   end
 
@@ -74,7 +74,9 @@ flowchart TD
   Faculty -->|"Uploads Notes by Assigned Subject & Unit Folder"| MatFlow["Study Materials (Assignment-Scoped multer)"]
 
   AttFlow -->|"QR Verified -> Present Locked; Manual A -> Alert"| Student["Student (/student)"]
-  ScoreFlow -->|"Save & Notify / Submit -> Single-Subject Marks Notification"| Student
+  ScoreFlow -->|"Submit for Verification"| HodVerify["HOD Marks Verification (/hod/scores)"]
+  HodVerify -->|"Approve & Notify Students"| Student
+  HodVerify -.->|"Return with Feedback"| ScoreFlow
   MatFlow -->|"Upload -> Direct Redirect Notification + Backlog Revision"| Student
 ```
 
@@ -97,8 +99,8 @@ sequenceDiagram
   API-->>Faculty: "2s Live Poll -> Row Locked as Present · QR & Session Count Synced"
 
   Note over Faculty,Student: "Marks & Materials Notifications"
-  Faculty->>API: "Save Draft (silent) -> Save & Notify / Submit"
-  API-->>Student: "MARKS Notification -> Opens 1-Subject Marks Breakdown Popup"
+  Faculty->>API: "Save Draft (silent) -> Submit for Verification"
+  API-->>Student: "HOD Approves -> MARKS Notification Opens 1-Subject Breakdown Popup"
   Faculty->>API: "Upload Study Material / Save Manual Absent (A)"
   API-->>Student: "MATERIAL Redirects to Materials | ATTENDANCE Alerts on Absent or < 75%"
 ```
@@ -107,7 +109,7 @@ sequenceDiagram
 
 - **Frontend:** React 19, Vite 8 (`@vitejs/plugin-react`, `@tailwindcss/vite`, `@vitejs/plugin-basic-ssl`), React Router 7, Recharts, jsPDF + `jspdf-autotable`, `qrcode`, `jsqr`
 - **Backend:** Express 4, PostgreSQL (`pg`), `bcryptjs`, `jsonwebtoken`, `multer`, `cookie-parser`, `cors`, `dotenv`
-- **Brand & Design System:** Custom architectural `BrandLogo` SVG mark + `favicon.svg`, `Plus Jakarta Sans` + `JetBrains Mono`, shared light/dark theme tokens, accessible shared `PortalShell`, `PageHeader`, `CustomSelect`, `SegmentedControl`, and `ConfirmDialog` components
+- **Brand & Design System:** Custom architectural `BrandLogo` SVG mark + `favicon.svg`, `Plus Jakarta Sans` + `JetBrains Mono`, white-first monochrome light/dark theme tokens (`--bg-subtle` table headers with `--ink-muted` labels, translucent semantic status chips, `--danger-fill` confirmations, unified `2px --accent` focus rings, WCAG 4.5:1 verified), monochrome PDF marksheet export, accessible shared `Button` / `IconButton`, `PortalShell`, `PageHeader`, `CustomSelect`, `SegmentedControl`, `TableSortHeader`, `ConfirmDialog`, and `ChangePasswordDialog` components
 
 ## Repository Structure
 
@@ -127,36 +129,37 @@ EDU.ERP/
 │       ├── data/                        # Display fallback profile
 │       ├── lib/
 │       │   ├── api.js                   # Fetch wrapper, auto same-origin LAN/HTTPS resolution, refresh
+│       │   ├── formatUtils.js           # Shared abbreviated-month date formatting helpers
 │       │   ├── hodApi.js                # HOD API client
 │       │   ├── facultyApi.js            # Faculty attendance, scores, materials API client
-│       │   └── studentApi.js            # Student overview, attendance, QR scan, results, materials, notifications
+│       │   └── studentApi.js            # Student overview, attendance, QR scan, internal marks, results, materials, notifications
 │       ├── models/
 │       │   ├── Attendance/              # AttendanceDashboard, AttendanceModule, QrCheckInModal
-│       │   ├── ExamResult/              # ResultModule + Recharts progression + PDF marksheet
+│       │   ├── ExamResult/              # ResultModule, InternalAssessmentTab + Recharts progression + monochrome PDF marksheet
 │       │   ├── Materials/               # MaterialsModule (current & previous semester revision)
 │       │   └── Notifications/           # NotificationCenter drawer & single-subject popup
 │       ├── pages/
 │       │   ├── LandingPage.jsx          # Public showcase & role preview page
-│       │   ├── LoginPage.jsx            # Email or enrollment number sign-in
+│       │   ├── LoginPage.jsx            # Email or enrollment number sign-in with password toggle
 │       │   ├── RolePortalLanding.jsx    # Fallback portal view
 │       │   ├── HomeHub.jsx              # Student hub snapshot cards
-│       │   ├── admin/                   # Admin overview, academics, users/RBAC, allocations
-│       │   ├── hod/                     # HOD dashboard, faculty, assignments, timetable, attendance
-│       │   ├── faculty/                 # Faculty QR/manual attendance, scores, materials
+│       │   ├── admin/                   # Admin overview, academics, users/RBAC (bulk CSV import/delete), allocations, audit logs
+│       │   ├── hod/                     # HOD dashboard, faculty, assignments, timetable, attendance, marks verification
+│       │   ├── faculty/                 # Faculty QR/manual attendance, recent sessions (/faculty/sessions), scores, materials
 │       │   └── student/                 # Student portal shell & sidebar/bottom nav
-│       ├── shared/                      # BrandLogo, PortalShell, PageHeader, CustomSelect, SegmentedControl,
-│       │                                # ConfirmDialog, LiveAttendanceSessionCard, icons, theme, useDialogA11y
+│       ├── shared/                      # BrandLogo, Button, ChangePasswordDialog, PortalShell, PageHeader, CustomSelect, SegmentedControl,
+│       │                                # TableSortHeader, ConfirmDialog, LiveAttendanceSessionCard, icons, theme, useDialogA11y
 │       └── modules/registry.js          # Student module registry
 ├── backend/
 │   ├── config/                          # PostgreSQL Pool + startup env validation
 │   ├── controllers/                     # Auth, Admin, HOD, Faculty, Student, Materials, Notifications
 │   ├── db/
-│   │   ├── migrations/                  # 001–020 SQL migrations
+│   │   ├── migrations/                  # 001–024 SQL migrations
 │   │   └── seeds/                       # Roles, permissions, Ganpat BCA schemes & baseline users
-│   ├── middleware/                      # Auth, RBAC, uploadMaterial, rateLimit, securityHeaders, errorHandler
+│   ├── middleware/                      # Auth, RBAC, uploadMaterial, uploadStudentCsv, rateLimit, securityHeaders, errorHandler
 │   ├── routes/                          # auth, admin, hod, faculty, student
-│   ├── services/                        # Business logic, scheme profiles, terms, attendance QR/GPS, materials, notifications, audit
-│   ├── tests/                           # 10 test suites (51 unit tests via Node test runner)
+│   ├── services/                        # Business logic, scheme profiles, terms, enrollments, CE approvals, attendance QR/GPS, materials, notifications, audit
+│   ├── tests/                           # 17 test suites via Node test runner
 │   ├── uploads/                         # Uploaded study materials (git-ignored)
 │   ├── .env.example
 │   └── server.js
