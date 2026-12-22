@@ -303,6 +303,52 @@
   background-color: var(--bg-surface);
 }
 
+.login-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-input--password {
+  padding-inline-end: 38px;
+}
+
+.login-password-toggle {
+  position: absolute;
+  right: 2px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.login-password-toggle:hover {
+  background-color: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.login-password-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .login-password-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}
+
 .login-alert {
   display: flex;
   align-items: flex-start;

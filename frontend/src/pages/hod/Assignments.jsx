@@ -7,10 +7,12 @@ import {
   updateHodAssignment,
 } from '../../lib/hodApi';
 import { useAuth } from '../../context/authUtils';
+import { formatShortDate } from '../../lib/formatUtils';
 import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import SegmentedControl from '../../shared/SegmentedControl';
+import TableSortHeader from '../../shared/TableSortHeader';
 import {
   TERM_OPTIONS,
   semesterMatchesTerm,
@@ -513,6 +515,19 @@ export default function Assignments() {
     }
   };
 
+  const toggleHeaderSort = (field) => {
+    if (field === 'subject_name' && (sort === 'subject_code' || sort === 'subject_name')) {
+      setOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+    if (sort === field) {
+      setOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSort(field);
+      setOrder('asc');
+    }
+  };
+
   return (
     <div className="erp-page">
       <HodPageHeader
@@ -544,7 +559,7 @@ export default function Assignments() {
       ) : null}
 
       <section className="erp-card grid gap-4" aria-label="Department class assignments">
-        <div className="hod-filter-bar">
+        <div className="hod-filter-bar hod-filter-bar--assignments">
           <label className="hod-search" htmlFor={searchId}>
             <Icon name="search" size={16} />
             <input
@@ -638,7 +653,7 @@ export default function Assignments() {
               aria-label={`Sort ${order === 'asc' ? 'descending' : 'ascending'}`}
               title={order === 'asc' ? 'Ascending' : 'Descending'}
             >
-              <Icon name={order === 'asc' ? 'trendUp' : 'trendDown'} size={15} />
+              <Icon name={order === 'asc' ? 'sortAsc' : 'sortDesc'} size={15} />
               <span>{order === 'asc' ? 'Asc' : 'Desc'}</span>
             </button>
           </div>
@@ -680,20 +695,50 @@ export default function Assignments() {
             <table className="hod-table">
               <thead>
                 <tr>
-                  <th>Subject</th>
-                  <th>Program / Sem</th>
-                  <th>Division / Group</th>
-                  <th>Faculty</th>
-                  <th>Term workload</th>
+                  <TableSortHeader
+                    label="Subject"
+                    active={sort === 'subject_code' || sort === 'subject_name'}
+                    direction={order}
+                    hint={sort === 'subject_code' ? 'Code' : sort === 'subject_name' ? 'Name' : ''}
+                    onSort={() => toggleHeaderSort('subject_name')}
+                  />
+                  <TableSortHeader
+                    label="Program / Sem"
+                    active={sort === 'semester'}
+                    direction={order}
+                    hint="Sem"
+                    onSort={() => toggleHeaderSort('semester')}
+                  />
+                  <TableSortHeader
+                    label="Division / Group"
+                    active={sort === 'division'}
+                    direction={order}
+                    onSort={() => toggleHeaderSort('division')}
+                  />
+                  <TableSortHeader
+                    label="Faculty"
+                    active={sort === 'faculty_name'}
+                    direction={order}
+                    onSort={() => toggleHeaderSort('faculty_name')}
+                  />
+                  <TableSortHeader
+                    label="Term workload"
+                    align="right"
+                    active={sort === 'weekly_hours'}
+                    direction={order}
+                    hint="Hrs/wk"
+                    title="Sort by assigned weekly hours"
+                    onSort={() => toggleHeaderSort('weekly_hours')}
+                  />
                   <th>Room</th>
-                  <th>Actions</th>
+                  <th className="num">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {allocations.map((row) => (
                   <tr key={row.id}>
                     <td>
-                      <div className="font-semibold text-[var(--ink-primary)]">{row.subjectName}</div>
+                      <div className="erp-primary-cell">{row.subjectName}</div>
                       <div className="hod-mono text-[var(--ink-muted)]">{row.subjectCode}</div>
                     </td>
                     <td className="tabular-nums">
@@ -709,7 +754,7 @@ export default function Assignments() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-medium text-[var(--ink-primary)]">{row.divisionName}</span>
                         {row.teachingGroupCode ? (
-                          <span className="hod-status is-active hod-mono">{row.teachingGroupCode}</span>
+                          <span className="hod-status is-info hod-mono">{row.teachingGroupCode}</span>
                         ) : null}
                       </div>
                       {row.divisionBatch ? (
@@ -719,26 +764,26 @@ export default function Assignments() {
                       ) : null}
                     </td>
                     <td>
-                      <div className="font-medium text-[var(--ink-primary)]">{row.facultyName}</div>
+                      <div className="erp-primary-cell">{row.facultyName}</div>
                       <div className="flex items-center gap-2 flex-wrap mt-0.5">
                         <span className="hod-mono text-[var(--ink-muted)]">
                           {row.facultyCode || '—'} · +{row.weeklyHours} hrs/wk
                         </span>
                         <span
                           className={`hod-status ${
-                            row.role === 'CO_TEACHER' ? 'is-neutral' : 'is-active'
+                            row.role === 'CO_TEACHER' ? 'is-neutral' : 'is-info'
                           }`}
                         >
                           {row.role === 'CO_TEACHER' ? 'Co-Teacher' : 'Primary'}
                         </span>
                         {!row.isActive ? (
-                          <span className="hod-status is-warn">
-                            Ended{row.effectiveTo ? ` · ${String(row.effectiveTo).slice(0, 10)}` : ''}
+                          <span className="hod-status is-warn erp-date-cell">
+                            Ended{row.effectiveTo ? ` · ${formatShortDate(row.effectiveTo)}` : ''}
                           </span>
                         ) : null}
                       </div>
                     </td>
-                    <td>
+                    <td className="num">
                       <span
                         className={`hod-status tabular-nums ${row.overload ? 'is-warn' : 'is-active'}`}
                       >
@@ -746,16 +791,18 @@ export default function Assignments() {
                       </span>
                     </td>
                     <td className="hod-mono">{row.roomCode || '—'}</td>
-                    <td>
+                    <td className="num">
                       {row.isActive ? (
-                        <div className="flex gap-2 flex-wrap">
+                        <div className="erp-table-actions">
                           {canUpdate ? (
                             <button
                               type="button"
                               onClick={() => openEdit(row)}
-                              className="erp-btn erp-btn--secondary"
+                              className="erp-table-icon-btn"
+                              title="Edit / Reassign"
+                              aria-label={`Edit or reassign ${row.subjectCode} (${row.divisionName})`}
                             >
-                              Edit / Reassign
+                              <Icon name="edit" size={15} />
                             </button>
                           ) : null}
                           {canDelete ? (
@@ -765,14 +812,16 @@ export default function Assignments() {
                                 setEndError('');
                                 setEndingTarget(row);
                               }}
-                              className="erp-btn erp-btn--ghost"
+                              className="erp-table-icon-btn erp-table-icon-btn--danger"
+                              title="End assignment"
+                              aria-label={`End assignment for ${row.subjectCode} (${row.divisionName})`}
                             >
-                              End Assignment
+                              <Icon name="trash" size={15} />
                             </button>
                           ) : null}
                         </div>
                       ) : (
-                        <span className="hod-mono text-[var(--ink-muted)]">Read-only history</span>
+                        <span className="hod-mono text-[var(--ink-muted)]">Read-only</span>
                       )}
                     </td>
                   </tr>
@@ -808,15 +857,15 @@ export default function Assignments() {
                   <th>Subject</th>
                   <th>Division / Batch</th>
                   <th>Program / Sem</th>
-                  <th>Suggested Hrs</th>
-                  <th>Action</th>
+                  <th className="num">Suggested Hrs</th>
+                  <th className="num">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleUnassigned.map((item) => (
                   <tr key={item.key}>
                     <td>
-                      <div className="font-semibold text-[var(--ink-primary)]">{item.subjectName}</div>
+                      <div className="erp-primary-cell">{item.subjectName}</div>
                       <div className="hod-mono text-[var(--ink-muted)]">
                         {item.subjectCode}
                         {item.courseType ? ` · ${item.courseType}` : ''}
@@ -833,18 +882,22 @@ export default function Assignments() {
                     <td className="tabular-nums">
                       {item.programName} · Sem {item.semester} ({termDisplayName(item.termType)})
                     </td>
-                    <td className="tabular-nums">{item.weeklyHoursRecommended} hrs/wk</td>
-                    <td>
+                    <td className="num tabular-nums">{item.weeklyHoursRecommended} hrs/wk</td>
+                    <td className="num">
                       {canCreate ? (
-                        <button
-                          type="button"
-                          onClick={() => openAssignUnassigned(item)}
-                          className="erp-btn erp-btn--secondary"
-                        >
-                          Assign Primary
-                        </button>
+                        <div className="erp-table-actions">
+                          <button
+                            type="button"
+                            onClick={() => openAssignUnassigned(item)}
+                            className="erp-table-icon-btn erp-table-icon-btn--accent"
+                            title="Assign primary faculty"
+                            aria-label={`Assign primary faculty for ${item.subjectCode} (${item.divisionName})`}
+                          >
+                            <Icon name="userPlus" size={15} />
+                          </button>
+                        </div>
                       ) : (
-                        <span className="hod-mono text-[var(--ink-muted)]">Pending</span>
+                        <span className="hod-status is-warn">Pending</span>
                       )}
                     </td>
                   </tr>

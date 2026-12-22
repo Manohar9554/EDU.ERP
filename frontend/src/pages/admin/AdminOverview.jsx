@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
+import { formatShortDateTime } from '../../lib/formatUtils';
 import { useAuth } from '../../context/authUtils';
 import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
@@ -337,7 +338,7 @@ export default function AdminOverview() {
                   {recentAuditLogs.map((log) => (
                     <tr key={log.id}>
                       <td>
-                        <span className="font-mono-code text-[12px] font-medium text-[var(--ink-primary)]">
+                        <span className="font-mono-code text-[12px] erp-primary-cell">
                           {log.action}
                         </span>
                       </td>
@@ -352,8 +353,8 @@ export default function AdminOverview() {
                           {log.actor_name || log.actor_role || 'System'}
                         </span>
                       </td>
-                      <td className="tabular-nums text-[12px] text-[var(--ink-muted)]">
-                        {new Date(log.created_at).toLocaleString()}
+                      <td className="erp-date-cell text-[12px] text-[var(--ink-muted)]">
+                        {formatShortDateTime(log.created_at)}
                       </td>
                     </tr>
                   ))}

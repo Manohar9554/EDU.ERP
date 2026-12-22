@@ -104,6 +104,19 @@
   --info-bg: rgb(37 99 235 / 0.08);
   --info-border: rgb(37 99 235 / 0.24);
 
+  /* Shared data table tokens */
+  --table-row-h: 60px;
+  --table-head-h: 46px;
+  --table-head-bg: #F2F3F6;
+  --table-head-active-bg: rgb(37 99 235 / 0.07);
+  --table-head-border: rgb(9 9 11 / 0.10);
+  --table-row-border: rgb(9 9 11 / 0.055);
+  --table-row-hover: rgb(9 9 11 / 0.025);
+  --table-row-selected: rgb(37 99 235 / 0.075);
+  --table-row-selected-hover: rgb(37 99 235 / 0.11);
+  --table-wrap-border: rgb(9 9 11 / 0.08);
+  --table-accent: var(--info-fg);
+
   --overlay: rgb(9 9 11 / 0.50);
   --shadow-e1: 0 1px 2px rgb(9 9 11 / 0.05), 0 1px 1px rgb(9 9 11 / 0.03);
 
@@ -155,6 +168,17 @@
   --info-fg: #7FA0FF;
   --info-bg: rgb(127 160 255 / 0.10);
   --info-border: rgb(127 160 255 / 0.24);
+
+  /* Shared data table tokens (dark) */
+  --table-head-bg: #1B1B1F;
+  --table-head-active-bg: rgb(127 160 255 / 0.10);
+  --table-head-border: rgb(255 255 255 / 0.10);
+  --table-row-border: rgb(255 255 255 / 0.055);
+  --table-row-hover: rgb(255 255 255 / 0.03);
+  --table-row-selected: rgb(127 160 255 / 0.12);
+  --table-row-selected-hover: rgb(127 160 255 / 0.16);
+  --table-wrap-border: rgb(255 255 255 / 0.08);
+  --table-accent: var(--info-fg);
 
   --overlay: rgb(9 9 11 / 0.72);
   --shadow-e1: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 2px 6px rgb(0 0 0 / 0.45);
@@ -514,22 +538,6 @@ textarea.erp-input {
   background-color: var(--border-strong);
 }
 
-.erp-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--text-label);
-  font-weight: 500;
-  line-height: var(--text-label-line);
-  white-space: nowrap;
-  box-shadow: none;
-}
-
 .erp-chip--safe {
   border-color: var(--safe-border);
   background-color: var(--safe-bg);
@@ -633,4 +641,308 @@ textarea.erp-input {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ── Shared minimal underline tabs ─────────────────────────────────────── */
+
+.erp-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--table-row-border);
+  background: transparent;
+}
+
+.erp-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.erp-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.erp-tab::after {
+  content: "";
+  position: absolute;
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: 0;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--table-accent);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.erp-tab:hover {
+  color: var(--ink-primary);
+}
+
+.erp-tab.is-active {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.erp-tab.is-active::after {
+  transform: scaleX(1);
+}
+
+.erp-tab:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius-chip);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .erp-tab {
+    min-height: 44px;
+    padding: 0 var(--space-3);
+    font-size: 13px;
+  }
+}
+
+/* ── Shared data table controls & primitives ───────────────────────────── */
+
+.erp-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.erp-search__icon {
+  position: absolute;
+  left: 12px;
+  color: var(--ink-muted);
+  pointer-events: none;
+  flex-shrink: 0;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.erp-search:focus-within .erp-search__icon {
+  color: var(--table-accent);
+}
+
+.erp-search__input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 var(--space-3) 0 38px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.erp-search__input::placeholder {
+  color: var(--ink-muted);
+}
+
+.erp-search__input:hover {
+  background-color: var(--bg-hover);
+}
+
+.erp-search__input:focus-visible {
+  border-color: var(--table-accent);
+  outline: 2px solid var(--table-accent);
+  outline-offset: 1px;
+}
+
+.erp-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.erp-sort-btn.is-right {
+  margin-inline-start: auto;
+}
+
+.erp-sort-btn:hover {
+  color: var(--ink-primary);
+  background-color: var(--table-row-hover);
+}
+
+.erp-sort-btn.is-active {
+  color: var(--table-accent);
+}
+
+.erp-sort-icon {
+  flex-shrink: 0;
+  color: var(--table-accent);
+  opacity: 0.55;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.erp-sort-btn:hover .erp-sort-icon,
+.erp-sort-icon.is-active {
+  opacity: 1;
+}
+
+.erp-sort-meta {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--table-accent);
+  opacity: 0.9;
+}
+
+.erp-primary-cell {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.erp-table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.erp-table-icon-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background-color: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.erp-table-icon-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--border-subtle);
+  color: var(--ink-primary);
+}
+
+.erp-table-icon-btn--danger:hover:not(:disabled) {
+  background-color: var(--bad-bg);
+  border-color: var(--bad-border);
+  color: var(--bad-fg);
+}
+
+.erp-table-icon-btn--safe:hover:not(:disabled) {
+  background-color: var(--safe-bg);
+  border-color: var(--safe-border);
+  color: var(--safe-fg);
+}
+
+.erp-table-icon-btn--accent:hover:not(:disabled) {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-fg);
+}
+
+.erp-table-icon-btn.is-active {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-fg);
+}
+
+.erp-table-icon-btn:disabled {
+  color: var(--ink-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .erp-table-icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+}
+
+.erp-checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--table-accent);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.erp-table-detail-row td {
+  background-color: var(--bg-subtle);
+  padding: var(--space-3) var(--space-4) !important;
+  height: auto !important;
+}
+
+.erp-table-detail-row:hover td {
+  background-color: var(--bg-subtle) !important;
+}
+
+.erp-date-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: var(--text-label);
+  font-weight: 500;
+  line-height: var(--text-label-line);
+  white-space: nowrap;
+  box-shadow: none;
 }

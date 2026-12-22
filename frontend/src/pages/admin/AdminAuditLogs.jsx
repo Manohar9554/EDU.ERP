@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/api';
+import { formatShortDateTime } from '../../lib/formatUtils';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
@@ -80,15 +81,18 @@ export default function AdminAuditLogs() {
       <div className="adm-body">
         <div className="erp-card grid gap-4">
           <div className="adm-form-grid">
-            <label className="adm-field">
+            <label className="adm-field adm-search-slot">
               <span className="adm-label">Search</span>
-              <input
-                type="search"
-                className="adm-input"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Actor, action, entity, details…"
-              />
+              <span className="erp-search">
+                <Icon name="search" size={16} className="erp-search__icon" />
+                <input
+                  type="search"
+                  className="erp-search__input"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Actor, action, entity, details…"
+                />
+              </span>
             </label>
             <CustomSelect
               label="Action"
@@ -167,42 +171,53 @@ export default function AdminAuditLogs() {
                   {auditLogs.map((log) => {
                     const isOpen = expandedId === log.id;
                     return (
-                      <tr key={log.id}>
-                        <td className="tabular-nums text-[12px] text-[var(--ink-muted)] whitespace-nowrap">
-                          {new Date(log.created_at).toLocaleString()}
-                        </td>
-                        <td>
-                          <span className="adm-pill is-accent font-mono-code text-[11px]">{log.action}</span>
-                        </td>
-                        <td className="text-[13px] text-[var(--ink-secondary)]">
-                          {log.entity_type}
-                          {log.entity_id ? ` #${log.entity_id}` : ''}
-                        </td>
-                        <td>
-                          <div className="font-medium text-[13px]">{log.actor_name || 'System'}</div>
-                          <div className="text-[11px] text-[var(--ink-muted)]">
-                            {log.actor_role || '—'}
-                            {log.actor_email ? ` · ${log.actor_email}` : ''}
-                          </div>
-                        </td>
-                        <td className="font-mono-code text-[12px] text-[var(--ink-muted)]">
-                          {log.ip_address || '—'}
-                        </td>
-                        <td className="num">
-                          <button
-                            type="button"
-                            className="erp-btn erp-btn--ghost"
-                            onClick={() => setExpandedId(isOpen ? null : log.id)}
-                          >
-                            {isOpen ? 'Hide' : 'Inspect'}
-                          </button>
-                          {isOpen && (
-                            <pre className="mt-2 p-2 text-left text-[11px] font-mono-code rounded-[var(--radius-chip)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] overflow-x-auto max-w-md">
-                              {JSON.stringify(log.details || {}, null, 2)}
-                            </pre>
-                          )}
-                        </td>
-                      </tr>
+                      <Fragment key={log.id}>
+                        <tr className={isOpen ? 'is-selected' : undefined}>
+                          <td className="erp-date-cell text-[12px] text-[var(--ink-muted)]">
+                            {formatShortDateTime(log.created_at)}
+                          </td>
+                          <td>
+                            <span className="adm-pill is-info font-mono-code text-[11px]">{log.action}</span>
+                          </td>
+                          <td className="text-[13px] text-[var(--ink-secondary)]">
+                            {log.entity_type}
+                            {log.entity_id ? ` #${log.entity_id}` : ''}
+                          </td>
+                          <td>
+                            <div className="erp-primary-cell text-[13px]">{log.actor_name || 'System'}</div>
+                            <div className="text-[11px] text-[var(--ink-muted)]">
+                              {log.actor_role || '—'}
+                              {log.actor_email ? ` · ${log.actor_email}` : ''}
+                            </div>
+                          </td>
+                          <td className="font-mono-code text-[12px] text-[var(--ink-muted)]">
+                            {log.ip_address || '—'}
+                          </td>
+                          <td className="num">
+                            <div className="erp-table-actions">
+                              <button
+                                type="button"
+                                className={`erp-table-icon-btn erp-table-icon-btn--accent ${isOpen ? 'is-active' : ''}`}
+                                onClick={() => setExpandedId(isOpen ? null : log.id)}
+                                title={isOpen ? 'Hide event details' : 'Inspect event details'}
+                                aria-label={isOpen ? `Hide details for ${log.action}` : `Inspect details for ${log.action}`}
+                                aria-expanded={isOpen}
+                              >
+                                <Icon name={isOpen ? 'eyeOff' : 'eye'} size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="erp-table-detail-row">
+                            <td colSpan={6}>
+                              <pre className="m-0 p-3 text-left text-[12px] font-mono-code rounded-[var(--radius-chip)] bg-[var(--bg-surface)] border border-[var(--table-row-border)] text-[var(--ink-primary)] overflow-x-auto">
+                                {JSON.stringify(log.details || {}, null, 2)}
+                              </pre>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

@@ -563,7 +563,7 @@ export default function Timetable() {
                     <th>Faculty</th>
                     <th>Room</th>
                     <th>Status</th>
-                    {(canUpdate || canDelete) && <th>Actions</th>}
+                    {(canUpdate || canDelete) && <th className="num">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -574,7 +574,7 @@ export default function Timetable() {
                         {s.startTime}–{s.endTime}
                       </td>
                       <td>
-                        <strong>{s.subjectCode}</strong>
+                        <strong className="erp-primary-cell">{s.subjectCode}</strong>
                         <div className="hod-cell-sub">{s.subjectName}</div>
                       </td>
                       <td>
@@ -589,16 +589,28 @@ export default function Timetable() {
                         </span>
                       </td>
                       {(canUpdate || canDelete) && (
-                        <td>
-                          <div className="hod-row-actions">
+                        <td className="num">
+                          <div className="erp-table-actions">
                             {canUpdate && (
-                              <button type="button" className="erp-btn erp-btn--secondary" onClick={() => openEditModal(s)}>
-                                Edit
+                              <button
+                                type="button"
+                                className="erp-table-icon-btn"
+                                onClick={() => openEditModal(s)}
+                                title="Edit slot"
+                                aria-label={`Edit ${s.subjectCode} slot on ${s.dayName} ${s.startTime}`}
+                              >
+                                <Icon name="edit" size={15} />
                               </button>
                             )}
                             {canDelete && (
-                              <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setDeleteTarget(s)}>
-                                Delete
+                              <button
+                                type="button"
+                                className="erp-table-icon-btn erp-table-icon-btn--danger"
+                                onClick={() => setDeleteTarget(s)}
+                                title="Delete slot"
+                                aria-label={`Delete ${s.subjectCode} slot on ${s.dayName} ${s.startTime}`}
+                              >
+                                <Icon name="trash" size={15} />
                               </button>
                             )}
                           </div>

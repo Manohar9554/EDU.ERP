@@ -48,6 +48,7 @@ router.delete('/subjects/:id', requirePermission('subject:delete'), adminControl
 router.get('/users', requirePermission('user:read'), adminController.listUsers);
 router.post('/users', requirePermission('user:create'), adminController.createUser);
 router.put('/users/:id', requirePermission('user:update'), adminController.updateUser);
+router.post('/users/bulk-delete', requirePermission('user:delete'), adminController.deleteUsers);
 router.delete('/users/:id', requirePermission('user:delete'), adminController.deleteUser);
 
 // Bulk student onboarding: dry-run preview and an all-or-nothing CSV commit.

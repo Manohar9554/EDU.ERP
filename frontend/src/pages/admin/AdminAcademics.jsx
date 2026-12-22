@@ -3,6 +3,7 @@ import { useAuth } from '../../context/authUtils';
 import { apiFetch } from '../../lib/api';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
+import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
 
@@ -369,7 +370,7 @@ export default function AdminAcademics() {
           value={tab}
           options={TABS}
           onChange={setTab}
-          className="w-full lg:w-[620px]"
+          className="w-full"
         />
 
         {feedback.text && (
@@ -462,25 +463,29 @@ export default function AdminAcademics() {
                         {data.departments.map((d) => (
                           <tr key={d.id}>
                             <td className="font-mono-code text-[12px]">{d.code}</td>
-                            <td className="font-medium">{d.name}</td>
+                            <td className="erp-primary-cell">{d.name}</td>
                             <td>{d.hod_name || 'Unassigned'}</td>
                             <td className="num">
                               {hasPermission('department:delete') && (
-                                <button
-                                  type="button"
-                                  className="erp-btn erp-btn--ghost"
-                                  onClick={() =>
-                                    requestConfirm({
-                                      title: 'Delete department?',
-                                      description: `Permanently remove ${d.code} — ${d.name}. Existing assignments may be affected.`,
-                                      confirmLabel: 'Delete department',
-                                      action: () => apiFetch(`/api/admin/departments/${d.id}`, { method: 'DELETE' }),
-                                      successMsg: `Removed ${d.code}.`,
-                                    })
-                                  }
-                                >
-                                  Remove
-                                </button>
+                                <div className="erp-table-actions">
+                                  <button
+                                    type="button"
+                                    className="erp-table-icon-btn erp-table-icon-btn--danger"
+                                    title="Remove department"
+                                    aria-label={`Remove department ${d.code} — ${d.name}`}
+                                    onClick={() =>
+                                      requestConfirm({
+                                        title: 'Delete department?',
+                                        description: `Permanently remove ${d.code} — ${d.name}. Existing assignments may be affected.`,
+                                        confirmLabel: 'Delete department',
+                                        action: () => apiFetch(`/api/admin/departments/${d.id}`, { method: 'DELETE' }),
+                                        successMsg: `Removed ${d.code}.`,
+                                      })
+                                    }
+                                  >
+                                    <Icon name="trash" size={15} />
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -560,18 +565,20 @@ export default function AdminAcademics() {
                       <tbody>
                         {data.academicYears.map((ay) => (
                           <tr key={ay.id}>
-                            <td className="font-medium tabular-nums">{ay.label}</td>
+                            <td className="erp-primary-cell tabular-nums">{ay.label}</td>
                             <td>
                               <span className={`adm-pill ${ay.is_active ? 'is-safe' : 'is-neutral'}`}>
                                 {ay.is_active ? 'Active' : 'Inactive'}
                               </span>
                             </td>
                             <td className="num">
-                              <div className="adm-actions">
+                              <div className="erp-table-actions">
                                 {!ay.is_active && hasPermission('academic_year:update') && (
                                   <button
                                     type="button"
-                                    className="erp-btn erp-btn--secondary"
+                                    className="erp-table-icon-btn erp-table-icon-btn--safe"
+                                    title="Set active"
+                                    aria-label={`Set academic year ${ay.label} active`}
                                     onClick={() =>
                                       runAction(
                                         () =>
@@ -583,13 +590,15 @@ export default function AdminAcademics() {
                                       )
                                     }
                                   >
-                                    Set Active
+                                    <Icon name="checkCircle" size={15} />
                                   </button>
                                 )}
                                 {hasPermission('academic_year:delete') && (
                                   <button
                                     type="button"
-                                    className="erp-btn erp-btn--ghost"
+                                    className="erp-table-icon-btn erp-table-icon-btn--danger"
+                                    title="Remove academic year"
+                                    aria-label={`Remove academic year ${ay.label}`}
                                     onClick={() =>
                                       requestConfirm({
                                         title: 'Delete academic year?',
@@ -600,7 +609,7 @@ export default function AdminAcademics() {
                                       })
                                     }
                                   >
-                                    Remove
+                                    <Icon name="trash" size={15} />
                                   </button>
                                 )}
                               </div>
@@ -697,26 +706,30 @@ export default function AdminAcademics() {
                         {data.programs.map((p) => (
                           <tr key={p.id}>
                             <td className="font-mono-code text-[12px]">{p.code}</td>
-                            <td className="font-medium">{p.name}</td>
+                            <td className="erp-primary-cell">{p.name}</td>
                             <td>{p.department_code}</td>
                             <td className="num tabular-nums">{p.total_semesters}</td>
                             <td className="num">
                               {hasPermission('program:delete') && (
-                                <button
-                                  type="button"
-                                  className="erp-btn erp-btn--ghost"
-                                  onClick={() =>
-                                    requestConfirm({
-                                      title: 'Delete program?',
-                                      description: `Permanently remove ${p.code} — ${p.name}. Existing divisions and subjects may be affected.`,
-                                      confirmLabel: 'Delete program',
-                                      action: () => apiFetch(`/api/admin/programs/${p.id}`, { method: 'DELETE' }),
-                                      successMsg: `Removed ${p.name}.`,
-                                    })
-                                  }
-                                >
-                                  Remove
-                                </button>
+                                <div className="erp-table-actions">
+                                  <button
+                                    type="button"
+                                    className="erp-table-icon-btn erp-table-icon-btn--danger"
+                                    title="Remove program"
+                                    aria-label={`Remove program ${p.code} — ${p.name}`}
+                                    onClick={() =>
+                                      requestConfirm({
+                                        title: 'Delete program?',
+                                        description: `Permanently remove ${p.code} — ${p.name}. Existing divisions and subjects may be affected.`,
+                                        confirmLabel: 'Delete program',
+                                        action: () => apiFetch(`/api/admin/programs/${p.id}`, { method: 'DELETE' }),
+                                        successMsg: `Removed ${p.name}.`,
+                                      })
+                                    }
+                                  >
+                                    <Icon name="trash" size={15} />
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -913,7 +926,7 @@ export default function AdminAcademics() {
                       <tbody>
                         {data.divisions.map((d) => (
                           <tr key={d.id}>
-                            <td className="font-medium">{d.name}</td>
+                            <td className="erp-primary-cell">{d.name}</td>
                             <td>{d.program_name}</td>
                             <td className="tabular-nums">{d.admission_batch || 'All / Unassigned'}</td>
                             <td className="num tabular-nums">{d.semester}</td>
@@ -932,20 +945,24 @@ export default function AdminAcademics() {
                               </div>
                             </td>
                             <td className="num">
-                              <div className="adm-actions">
+                              <div className="erp-table-actions">
                                 {hasPermission('division:update') && (
                                   <button
                                     type="button"
-                                    className="erp-btn erp-btn--secondary"
+                                    className="erp-table-icon-btn"
+                                    title="Edit division"
+                                    aria-label={`Edit division ${d.name}`}
                                     onClick={() => startEditDivision(d)}
                                   >
-                                    Edit
+                                    <Icon name="edit" size={15} />
                                   </button>
                                 )}
                                 {hasPermission('division:delete') && (
                                   <button
                                     type="button"
-                                    className="erp-btn erp-btn--ghost"
+                                    className="erp-table-icon-btn erp-table-icon-btn--danger"
+                                    title="Remove division"
+                                    aria-label={`Remove division ${d.name}`}
                                     onClick={() =>
                                       requestConfirm({
                                         title: 'Delete division?',
@@ -956,7 +973,7 @@ export default function AdminAcademics() {
                                       })
                                     }
                                   >
-                                    Remove
+                                    <Icon name="trash" size={15} />
                                   </button>
                                 )}
                               </div>
@@ -1214,7 +1231,7 @@ export default function AdminAcademics() {
                           return (
                             <tr key={s.id}>
                               <td className="font-mono-code text-[12px]">{s.code}</td>
-                              <td className="font-medium">
+                              <td className="erp-primary-cell">
                                 <span>{s.name}</span>
                                 {s.is_elective ? (
                                   <span className="adm-pill is-warn ml-2">Elective</span>
@@ -1224,7 +1241,7 @@ export default function AdminAcademics() {
                                 <span className="adm-pill is-neutral">{s.course_type || 'MAJOR'}</span>
                               </td>
                               <td>
-                                <span className={`adm-pill ${pCode === 'practical' ? 'is-accent' : 'is-safe'}`}>
+                                <span className={`adm-pill ${pCode === 'practical' ? 'is-info' : 'is-safe'}`}>
                                   {pMeta?.shortLabel || pCode} · {s.ce_max}/{s.see_max}
                                 </span>
                               </td>
@@ -1234,20 +1251,24 @@ export default function AdminAcademics() {
                                 {s.credits} cr (L{s.lecture_credits ?? s.credits}+P{s.practical_credits ?? 0} · {s.lecture_hours ?? s.credits}+{s.practical_hours ?? 0}h)
                               </td>
                               <td className="num">
-                                <div className="adm-actions">
+                                <div className="erp-table-actions">
                                   {hasPermission('subject:update') && (
                                     <button
                                       type="button"
-                                      className="erp-btn erp-btn--secondary"
+                                      className="erp-table-icon-btn"
+                                      title="Edit subject"
+                                      aria-label={`Edit subject ${s.code} — ${s.name}`}
                                       onClick={() => startEditSubject(s)}
                                     >
-                                      Edit
+                                      <Icon name="edit" size={15} />
                                     </button>
                                   )}
                                   {hasPermission('subject:delete') && (
                                     <button
                                       type="button"
-                                      className="erp-btn erp-btn--ghost"
+                                      className="erp-table-icon-btn erp-table-icon-btn--danger"
+                                      title="Remove subject"
+                                      aria-label={`Remove subject ${s.code} — ${s.name}`}
                                       onClick={() =>
                                         requestConfirm({
                                           title: 'Delete subject?',
@@ -1258,7 +1279,7 @@ export default function AdminAcademics() {
                                         })
                                       }
                                     >
-                                      Remove
+                                      <Icon name="trash" size={15} />
                                     </button>
                                   )}
                                 </div>

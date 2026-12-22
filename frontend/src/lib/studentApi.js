@@ -26,6 +26,10 @@ export function loadStudentResults(filters = {}) {
   return apiFetch(`/api/student/results${buildQuery(filters)}`);
 }
 
+export function loadStudentInternalMarks() {
+  return apiFetch('/api/student/internal-marks');
+}
+
 export function submitStudentQrAttendance(data) {
   return apiFetch('/api/student/attendance/qr-scan', { method: 'POST', body: data });
 }

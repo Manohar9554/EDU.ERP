@@ -334,6 +334,11 @@ const deleteUser = asyncHandler(async (req, res) => {
   res.json(await adminService.deleteUser(id, actorMeta(req)));
 });
 
+const deleteUsers = asyncHandler(async (req, res) => {
+  const body = ensureObject(req.body);
+  res.json(await adminService.deleteUsers(body.ids, actorMeta(req)));
+});
+
 const listAllocations = asyncHandler(async (req, res) => {
   const programId = req.query.programId ? parseIdParam(req.query.programId) : null;
   const semester = req.query.semester ? parseIdParam(req.query.semester) : null;
@@ -507,6 +512,7 @@ module.exports = {
   importStudents,
   updateUser,
   deleteUser,
+  deleteUsers,
   listAllocations,
   createAllocation,
   updateAllocation,

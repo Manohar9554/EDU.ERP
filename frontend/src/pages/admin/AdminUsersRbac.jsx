@@ -4,6 +4,7 @@ import { apiFetch, apiUpload } from '../../lib/api';
 import Button from '../../shared/Button';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
+import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
 import useDialogA11y from '../../shared/useDialogA11y';
@@ -75,6 +76,7 @@ export default function AdminUsersRbac() {
   const [historyData, setHistoryData] = useState(null);
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
   const [confirm, setConfirm] = useState(null);
@@ -215,6 +217,32 @@ export default function AdminUsersRbac() {
     () => enrollments.filter((e) => e.enrollmentStatus === 'ACTIVE'),
     [enrollments]
   );
+
+  const canDeleteUsers = hasPermission('user:delete');
+  const selectableUsers = useMemo(
+    () => users.filter((u) => u.id !== currentUser?.id),
+    [users, currentUser?.id]
+  );
+  const visibleSelectedUserIds = useMemo(() => {
+    const allowed = new Set(selectableUsers.map((u) => u.id));
+    return selectedUserIds.filter((id) => allowed.has(id));
+  }, [selectableUsers, selectedUserIds]);
+  const allUsersSelected =
+    selectableUsers.length > 0 && visibleSelectedUserIds.length === selectableUsers.length;
+  const someUsersSelected = visibleSelectedUserIds.length > 0 && !allUsersSelected;
+  const selectAllUsersRef = useRef(null);
+
+  useEffect(() => {
+    if (selectAllUsersRef.current) {
+      selectAllUsersRef.current.indeterminate = someUsersSelected;
+    }
+  }, [someUsersSelected]);
+
+  const toggleUserSelection = (userId) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  };
 
   const toggleStudentSelection = (studentProfileId) => {
     setPromoPreview(null);
@@ -449,7 +477,7 @@ export default function AdminUsersRbac() {
           value={tab}
           options={TABS}
           onChange={setTab}
-          className="w-full sm:w-[540px]"
+          className="w-full"
         />
 
         {feedback.text && (
@@ -621,7 +649,8 @@ export default function AdminUsersRbac() {
                   </p>
                 </div>
                 <button type="button" className="erp-btn erp-btn--secondary" onClick={openImportModal}>
-                  Bulk Import Students (CSV)
+                  <Icon name="upload" size={15} />
+                  <span>Bulk Import Students (CSV)</span>
                 </button>
               </div>
             )}
@@ -629,15 +658,18 @@ export default function AdminUsersRbac() {
             <div className="erp-card grid gap-4">
               <div className="adm-card-head">
                 <h2 className="erp-card-title">User Accounts</h2>
-                <div className="flex flex-wrap gap-3">
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search name, email, code…"
-                    className="adm-input w-56"
-                    aria-label="Search users"
-                  />
+                <div className="flex flex-wrap items-center gap-3 flex-1 justify-end min-w-0">
+                  <div className="erp-search adm-user-search">
+                    <Icon name="search" size={16} className="erp-search__icon" />
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search name, email, code…"
+                      className="erp-search__input"
+                      aria-label="Search users"
+                    />
+                  </div>
                   <CustomSelect
                     label="Filter role"
                     inlineLabel
@@ -649,6 +681,46 @@ export default function AdminUsersRbac() {
                 </div>
               </div>
 
+              {canDeleteUsers && visibleSelectedUserIds.length > 0 && (
+                <div className="adm-banner is-bad" role="region" aria-label="Selected user actions">
+                  <span className="tabular-nums">
+                    {visibleSelectedUserIds.length} user{visibleSelectedUserIds.length === 1 ? '' : 's'} selected
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn--ghost"
+                      onClick={() => setSelectedUserIds([])}
+                    >
+                      <Icon name="close" size={14} />
+                      <span>Clear selection</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn--danger"
+                      onClick={() =>
+                        requestConfirm({
+                          title: `Delete ${visibleSelectedUserIds.length} user${visibleSelectedUserIds.length === 1 ? '' : 's'}?`,
+                          description: `Permanently remove the ${visibleSelectedUserIds.length} selected account${visibleSelectedUserIds.length === 1 ? '' : 's'}. They will no longer be able to sign in.`,
+                          confirmLabel: `Delete ${visibleSelectedUserIds.length} user${visibleSelectedUserIds.length === 1 ? '' : 's'}`,
+                          action: async () => {
+                            await apiFetch('/api/admin/users/bulk-delete', {
+                              method: 'POST',
+                              body: { ids: visibleSelectedUserIds },
+                            });
+                            setSelectedUserIds([]);
+                          },
+                          successMsg: `Removed ${visibleSelectedUserIds.length} selected user${visibleSelectedUserIds.length === 1 ? '' : 's'}.`,
+                        })
+                      }
+                    >
+                      <Icon name="trash" size={14} />
+                      <span>Delete selected ({visibleSelectedUserIds.length})</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {loading ? (
                 <div className="erp-skel h-48" />
               ) : (
@@ -656,6 +728,23 @@ export default function AdminUsersRbac() {
                   <table className="adm-table">
                     <thead>
                       <tr>
+                        {canDeleteUsers && (
+                          <th scope="col" className="col-check">
+                            <input
+                              ref={selectAllUsersRef}
+                              type="checkbox"
+                              className="erp-checkbox"
+                              aria-label="Select all users"
+                              disabled={selectableUsers.length === 0}
+                              checked={allUsersSelected}
+                              onChange={(e) =>
+                                setSelectedUserIds(
+                                  e.target.checked ? selectableUsers.map((row) => row.id) : []
+                                )
+                              }
+                            />
+                          </th>
+                        )}
                         <th scope="col">Name</th>
                         <th scope="col">Email</th>
                         <th scope="col">Role</th>
@@ -667,12 +756,26 @@ export default function AdminUsersRbac() {
                     <tbody>
                       {users.map((u) => {
                         const isSelf = u.id === currentUser?.id;
+                        const isSelected = canDeleteUsers && !isSelf && selectedUserIds.includes(u.id);
                         return (
-                          <tr key={u.id}>
-                            <td className="font-medium">{u.name}</td>
+                          <tr key={u.id} className={isSelected ? 'is-selected' : undefined}>
+                            {canDeleteUsers && (
+                              <td className="col-check">
+                                {!isSelf ? (
+                                  <input
+                                    type="checkbox"
+                                    className="erp-checkbox"
+                                    aria-label={`Select ${u.name}`}
+                                    checked={isSelected}
+                                    onChange={() => toggleUserSelection(u.id)}
+                                  />
+                                ) : null}
+                              </td>
+                            )}
+                            <td className="erp-primary-cell">{u.name}</td>
                             <td className="text-[var(--ink-secondary)]">{u.email}</td>
                             <td>
-                              <span className="adm-pill is-accent">{u.role_name}</span>
+                              <span className="adm-pill is-info">{u.role_name}</span>
                             </td>
                             <td className="font-mono-code text-[12px] text-[var(--ink-muted)]">
                               {u.short_code || u.roll_number || '—'}
@@ -683,31 +786,38 @@ export default function AdminUsersRbac() {
                               </span>
                             </td>
                             <td className="num">
-                              <div className="adm-actions">
+                              <div className="erp-table-actions">
                                 {hasPermission('user:update') && !isSelf && (
                                   <button
                                     type="button"
-                                    className="erp-btn erp-btn--secondary"
+                                    className={`erp-table-icon-btn ${u.is_active ? 'erp-table-icon-btn--danger' : 'erp-table-icon-btn--safe'}`}
+                                    title={u.is_active ? 'Disable account' : 'Enable account'}
+                                    aria-label={u.is_active ? `Disable ${u.name}` : `Enable ${u.name}`}
                                     onClick={() => toggleUserStatus(u)}
                                   >
-                                    {u.is_active ? 'Disable' : 'Enable'}
+                                    <Icon name={u.is_active ? 'userX' : 'userCheck'} size={15} />
                                   </button>
                                 )}
-                                {hasPermission('user:delete') && !isSelf && (
+                                {canDeleteUsers && !isSelf && (
                                   <button
                                     type="button"
-                                    className="erp-btn erp-btn--ghost"
+                                    className="erp-table-icon-btn erp-table-icon-btn--danger"
+                                    title="Delete user"
+                                    aria-label={`Delete ${u.name}`}
                                     onClick={() =>
                                       requestConfirm({
                                         title: 'Delete user?',
                                         description: `Permanently remove ${u.name} (${u.email}). This account will no longer be able to sign in.`,
                                         confirmLabel: 'Delete user',
-                                        action: () => apiFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' }),
+                                        action: async () => {
+                                          await apiFetch(`/api/admin/users/${u.id}`, { method: 'DELETE' });
+                                          setSelectedUserIds((prev) => prev.filter((id) => id !== u.id));
+                                        },
                                         successMsg: `Removed ${u.email}.`,
                                       })
                                     }
                                   >
-                                    Delete
+                                    <Icon name="trash" size={15} />
                                   </button>
                                 )}
                               </div>
@@ -734,7 +844,7 @@ export default function AdminUsersRbac() {
                       Transitions create a new enrollment record and log promotion history without duplicating student profiles or altering past marks/attendance.
                     </p>
                   </div>
-                  <span className="adm-pill is-accent tabular-nums">
+                  <span className="adm-pill is-info tabular-nums">
                     {selectedStudentIds.length} selected
                   </span>
                 </div>
@@ -790,7 +900,8 @@ export default function AdminUsersRbac() {
                     className={`erp-btn ${promoPreview ? 'erp-btn--secondary' : 'erp-btn--primary'}`}
                     disabled={selectedStudentIds.length === 0 || !promoForm.targetDivisionId}
                   >
-                    Preview Transition
+                    <Icon name="eye" size={15} />
+                    <span>Preview Transition</span>
                   </button>
                 </div>
 
@@ -824,12 +935,12 @@ export default function AdminUsersRbac() {
                           {promoPreview.items.map((item) => (
                             <tr key={item.studentProfileId}>
                               <td className="font-mono-code text-[12px]">{item.rollNumber}</td>
-                              <td className="font-medium">{item.studentName}</td>
+                              <td className="erp-primary-cell">{item.studentName}</td>
                               <td>
                                 Sem {item.currentSemester} · {item.currentDivisionName || 'No div'}
                               </td>
                               <td>
-                                <span className="adm-pill is-neutral">{item.transitionKind}</span>
+                                <span className="adm-pill is-info">{item.transitionKind}</span>
                               </td>
                               <td>
                                 {item.eligible ? (
@@ -872,10 +983,12 @@ export default function AdminUsersRbac() {
                           })
                         }
                       >
-                        Confirm &amp; Execute
+                        <Icon name="checkCircle" size={15} />
+                        <span>Confirm &amp; Execute</span>
                       </button>
                       <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setPromoPreview(null)}>
-                        Dismiss Preview
+                        <Icon name="close" size={15} />
+                        <span>Dismiss Preview</span>
                       </button>
                     </div>
                   </div>
@@ -916,9 +1029,10 @@ export default function AdminUsersRbac() {
                   <table className="adm-table">
                     <thead>
                       <tr>
-                        <th scope="col">
+                        <th scope="col" className="col-check">
                           <input
                             type="checkbox"
+                            className="erp-checkbox"
                             aria-label="Select all active students"
                             checked={
                               activeEnrollments.length > 0 &&
@@ -943,20 +1057,30 @@ export default function AdminUsersRbac() {
                     <tbody>
                       {enrollments.map((enr) => {
                         const isActiveRow = enr.enrollmentStatus === 'ACTIVE';
+                        const isSelected = isActiveRow && selectedStudentIds.includes(enr.studentProfileId);
+                        const statusChipClass =
+                          enr.enrollmentStatus === 'ACTIVE'
+                            ? 'is-safe'
+                            : enr.enrollmentStatus === 'PROMOTED'
+                              ? 'is-info'
+                              : enr.enrollmentStatus === 'REASSIGNED'
+                                ? 'is-warn'
+                                : 'is-neutral';
                         return (
-                          <tr key={enr.id}>
-                            <td>
+                          <tr key={enr.id} className={isSelected ? 'is-selected' : undefined}>
+                            <td className="col-check">
                               {isActiveRow ? (
                                 <input
                                   type="checkbox"
+                                  className="erp-checkbox"
                                   aria-label={`Select ${enr.rollNumber}`}
-                                  checked={selectedStudentIds.includes(enr.studentProfileId)}
+                                  checked={isSelected}
                                   onChange={() => toggleStudentSelection(enr.studentProfileId)}
                                 />
                               ) : null}
                             </td>
                             <td className="font-mono-code text-[12px]">{enr.rollNumber}</td>
-                            <td className="font-medium">{enr.studentName}</td>
+                            <td className="erp-primary-cell">{enr.studentName}</td>
                             <td>
                               {enr.programCode} · Sem {enr.semester}
                             </td>
@@ -970,18 +1094,22 @@ export default function AdminUsersRbac() {
                               {enr.termType ? ` · ${enr.termType}` : ''}
                             </td>
                             <td>
-                              <span className={`adm-pill ${isActiveRow ? 'is-safe' : 'is-neutral'}`}>
+                              <span className={`adm-pill ${statusChipClass}`}>
                                 {enr.enrollmentStatus}
                               </span>
                             </td>
                             <td className="num">
-                              <button
-                                type="button"
-                                className="erp-btn erp-btn--secondary"
-                                onClick={() => openStudentHistory(enr.studentProfileId)}
-                              >
-                                Timeline
-                              </button>
+                              <div className="erp-table-actions">
+                                <button
+                                  type="button"
+                                  className="erp-table-icon-btn erp-table-icon-btn--accent"
+                                  title="View enrollment timeline"
+                                  aria-label={`View enrollment timeline for ${enr.studentName}`}
+                                  onClick={() => openStudentHistory(enr.studentProfileId)}
+                                >
+                                  <Icon name="clock" size={15} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1024,12 +1152,12 @@ export default function AdminUsersRbac() {
                       {historyData.promotionHistory.map((h) => (
                         <tr key={h.id}>
                           <td>
-                            <span className="adm-pill is-accent">{h.actionType}</span>
+                            <span className="adm-pill is-info">{h.actionType}</span>
                           </td>
                           <td>
                             {h.fromSemester ? `Sem ${h.fromSemester} · ${h.fromDivisionName || '—'}` : 'Initial'}
                           </td>
-                          <td>
+                          <td className="erp-primary-cell">
                             Sem {h.toSemester} · {h.toDivisionName || '—'}
                             {h.toTeachingGroupCode ? ` (${h.toTeachingGroupCode})` : ''}
                           </td>
@@ -1166,7 +1294,8 @@ export default function AdminUsersRbac() {
                       className="erp-btn erp-btn--primary"
                       onClick={handleDownloadCredentials}
                     >
-                      Download Credentials CSV
+                      <Icon name="download" size={15} />
+                      <span>Download Credentials CSV</span>
                     </button>
                   )}
                   <button
@@ -1187,7 +1316,8 @@ export default function AdminUsersRbac() {
                     onClick={handleDownloadTemplate}
                     disabled={importBusy}
                   >
-                    Download CSV Template
+                    <Icon name="download" size={15} />
+                    <span>Download CSV Template</span>
                   </button>
                   <button
                     type="button"
@@ -1195,7 +1325,8 @@ export default function AdminUsersRbac() {
                     onClick={() => importInputRef.current?.click()}
                     disabled={importBusy}
                   >
-                    Choose CSV File
+                    <Icon name="upload" size={15} />
+                    <span>Choose CSV File</span>
                   </button>
                   <input
                     ref={importInputRef}

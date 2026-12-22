@@ -2,17 +2,20 @@
 .fac-sub-grid {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 
 .fac-sub-card {
   display: grid;
+  grid-template-rows: auto auto 1fr auto;
   gap: var(--space-2);
+  min-width: 0;
   padding: var(--space-5);
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
   box-shadow: var(--shadow-e1);
+  overflow: hidden;
   text-align: left;
   cursor: pointer;
   transition:
@@ -29,9 +32,17 @@
 
 .fac-sub-card__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  min-width: 0;
+}
+
+.fac-sub-card__top .hod-status {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.35;
 }
 
 .fac-sub-code {
@@ -68,8 +79,10 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
   font-size: var(--text-label);
   line-height: var(--text-label-line);
   color: var(--ink-secondary);
@@ -140,18 +153,25 @@
   pointer-events: none;
 }
 
+.hod-search-wrap:focus-within .hod-search-icon {
+  color: var(--table-accent);
+}
+
 .hod-search-input {
   width: 100%;
   min-width: 0;
   height: 32px;
   min-height: 32px;
-  padding: 0 var(--space-3) 0 calc(var(--space-8) + var(--space-1));
+  padding: 0 var(--space-3) 0 38px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font: inherit;
   font-size: var(--text-body);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
 }
 
 .hod-search-input:hover {
@@ -159,7 +179,9 @@
 }
 
 .hod-search-input:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--table-accent);
+  outline: 2px solid var(--table-accent);
+  outline-offset: 1px;
 }
 
 .fac-config-group {
@@ -257,10 +279,9 @@
 .fac-score-scroll {
   max-height: 70vh;
   overflow: auto;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--table-wrap-border);
   background-color: var(--bg-surface);
-  box-shadow: var(--shadow-e1);
 }
 
 .fac-score-table {
@@ -272,11 +293,17 @@
 
 .fac-score-table th,
 .fac-score-table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--table-row-border);
   text-align: center;
   font-size: var(--text-body);
   line-height: var(--text-body-line);
+}
+
+.fac-score-table th.num,
+.fac-score-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .fac-score-table thead th {
@@ -287,9 +314,11 @@
   font-size: var(--text-label);
   line-height: var(--text-label-line);
   font-weight: 600;
-  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+  color: var(--ink-secondary);
   white-space: nowrap;
-  background-color: var(--bg-subtle);
+  background-color: var(--table-head-bg);
+  border-bottom: 1px solid var(--table-head-border);
 }
 
 .fac-score-table th small {
@@ -299,11 +328,12 @@
 }
 
 .fac-score-table tbody td {
-  height: 52px;
+  height: var(--table-row-h);
+  transition: background-color 140ms var(--ease-out);
 }
 
 .fac-score-table tbody tr:hover td {
-  background-color: var(--bg-hover);
+  background-color: var(--table-row-hover);
 }
 
 .fac-score-table tbody tr:last-child td {
@@ -316,13 +346,13 @@
   z-index: 1;
   background-color: var(--bg-surface);
   text-align: left;
-  min-width: 165px;
-  border-inline-end: 1px solid var(--border-subtle);
+  min-width: 180px;
+  border-inline-end: 1px solid var(--table-row-border);
 }
 
 .fac-score-table thead .is-sticky {
   z-index: 3;
-  background-color: var(--bg-subtle);
+  background-color: var(--table-head-bg);
 }
 
 .fac-stu-roll {
@@ -341,7 +371,11 @@
 }
 
 .fac-score-table .is-calc {
-  background-color: var(--bg-subtle);
+  background-color: var(--table-row-hover);
+}
+
+.fac-score-table thead th.is-calc {
+  background-color: var(--table-head-bg);
 }
 
 .fac-score-table .is-peer {
@@ -376,10 +410,10 @@
 }
 
 .fac-score-input {
-  width: 72px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 var(--space-1);
+  width: 76px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-control);
   border: 1px solid var(--border-strong);
   background-color: var(--bg-surface);
@@ -387,7 +421,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
-  text-align: center;
+  text-align: right;
 }
 
 .fac-score-input::placeholder {
@@ -565,10 +599,10 @@
 .fac-ce-complete {
   display: block;
   width: fit-content;
-  margin: 4px auto 0;
+  margin: 4px 0 0 auto;
   padding: 1px 8px;
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -589,8 +623,8 @@
 }
 
 .fac-student-search {
-  flex: 1 1 280px;
-  max-width: 420px;
+  flex: 1 1 320px;
+  max-width: 520px;
 }
 
 .fac-queue-meta {

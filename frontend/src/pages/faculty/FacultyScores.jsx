@@ -5,6 +5,7 @@ import {
   saveFacultyScoreDraft,
   submitFacultyScoreSheet,
 } from '../../lib/facultyApi';
+import { formatShortDateTime } from '../../lib/formatUtils';
 import Button from '../../shared/Button';
 import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
@@ -1070,7 +1071,7 @@ export default function FacultyScores() {
                         {renderCompHeaderMeta(f)}
                       </th>
                     ))}
-                    <th className="is-calc">
+                    <th className="is-calc num">
                       Best IA
                       <small>/{bestMeta.bestMax}</small>
                     </th>
@@ -1079,7 +1080,7 @@ export default function FacultyScores() {
                       <small>Att % · /{attendanceField?.max ?? bestMeta.attMax}</small>
                       {attendanceField && renderCompHeaderMeta(attendanceField)}
                     </th>
-                    <th className="is-calc">
+                    <th className="is-calc num">
                       CE Total
                       <small>/{ceMax}</small>
                     </th>
@@ -1157,7 +1158,7 @@ export default function FacultyScores() {
                             </td>
                           );
                         })}
-                        <td className="is-calc tabular-nums">{c.best}</td>
+                        <td className="is-calc num tabular-nums">{c.best}</td>
                         <td>
                           <div className="fac-att-cell">
                             <span className="fac-att-ref tabular-nums" title="Recorded class attendance">
@@ -1204,7 +1205,7 @@ export default function FacultyScores() {
                             )}
                           </div>
                         </td>
-                        <td className="is-calc is-total tabular-nums">
+                        <td className="is-calc is-total num tabular-nums">
                           <span>{c.total}</span>
                           {!c.isComplete ? (
                             <small className="fac-ce-partial" title={`${c.pendingCount} component(s) pending`}>
@@ -1321,8 +1322,8 @@ export default function FacultyScores() {
                   <strong>{rv.actorName}</strong>
                   {rv.reason ? <div className="text-[var(--bad-fg)] mt-0.5">Reason: {rv.reason}</div> : null}
                 </div>
-                <span className="hod-mono text-[var(--ink-muted)]">
-                  {new Date(rv.createdAt).toLocaleString('en-IN')}
+                <span className="erp-date-cell hod-mono text-[var(--ink-muted)]">
+                  {formatShortDateTime(rv.createdAt)}
                 </span>
               </div>
             ))}

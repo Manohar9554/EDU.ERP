@@ -281,7 +281,12 @@ export default function AttendanceDashboard({
             <tr>
               <th scope="col">Course</th>
               <th scope="col" className="num">Attended / Total</th>
-              <th scope="col">Attendance %</th>
+              <th scope="col" className="num is-sorted" aria-sort="ascending" title="Sorted lowest attendance first (below 75% surfaced first)">
+                <span className="inline-flex items-center justify-end gap-1">
+                  <span>Attendance %</span>
+                  <Icon name="sortAsc" size={14} className="erp-sort-icon is-active" />
+                </span>
+              </th>
               <th scope="col" className="center">Status</th>
               <th scope="col" className="num">Can miss / Need to attend</th>
             </tr>
@@ -305,7 +310,7 @@ export default function AttendanceDashboard({
               return (
                 <tr key={c} className={atRisk ? "is-risk" : ""}>
                   <td data-label="Course" className="col-course">
-                    <span className="att-course-name">{c}</span>
+                    <span className="att-course-name erp-primary-cell">{c}</span>
                   </td>
                   <td data-label="Attended / Total" className="num tabular-nums col-ratio">
                     {t ? `${b.p} / ${t}` : "0 / 0"}

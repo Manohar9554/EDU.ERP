@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { createHodFaculty, loadHodFacultyMeta, updateHodFaculty } from '../../lib/hodApi';
+import { formatShortDate } from '../../lib/formatUtils';
 import { useAuth } from '../../context/authUtils';
 import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
@@ -37,10 +38,7 @@ function initials(name = '') {
 }
 
 function formatDate(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
+  return formatShortDate(value);
 }
 
 function EmptyState({ title, detail, icon = 'users' }) {
@@ -257,10 +255,10 @@ export default function FacultyAccounts() {
                   <th>Faculty</th>
                   <th>Code</th>
                   <th>Designation</th>
-                  <th>Workload</th>
+                  <th className="num">Workload</th>
                   <th>Phone</th>
                   <th>Status</th>
-                  <th>Actions</th>
+                  <th className="num">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -272,30 +270,42 @@ export default function FacultyAccounts() {
                           {initials(member.name)}
                         </span>
                         <span className="min-w-0">
-                          <span className="hod-person__name">{member.name}</span>
+                          <span className="hod-person__name erp-primary-cell">{member.name}</span>
                           <span className="hod-person__email">{member.email}</span>
                         </span>
                       </button>
                     </td>
                     <td className="hod-mono">{member.shortCode || '—'}</td>
                     <td>{member.designation || '—'}</td>
-                    <td>
+                    <td className="num tabular-nums">
                       {member.allocatedHours || 0} / {member.maxWeeklyHours || 0} hrs
                     </td>
-                    <td>{member.phone || '—'}</td>
+                    <td className="tabular-nums">{member.phone || '—'}</td>
                     <td>
                       <span className={`hod-status ${member.isActive ? 'is-active' : 'is-inactive'}`}>
                         {member.isActive ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td>
-                      <div className="flex gap-2 flex-wrap">
-                        <button type="button" onClick={() => setProfile(member)} className="erp-btn erp-btn--ghost">
-                          Profile
+                    <td className="num">
+                      <div className="erp-table-actions">
+                        <button
+                          type="button"
+                          onClick={() => setProfile(member)}
+                          className="erp-table-icon-btn erp-table-icon-btn--accent"
+                          title="View profile"
+                          aria-label={`View profile for ${member.name}`}
+                        >
+                          <Icon name="eye" size={15} />
                         </button>
                         {canEdit ? (
-                          <button type="button" onClick={() => openEdit(member)} className="erp-btn erp-btn--secondary">
-                            Edit
+                          <button
+                            type="button"
+                            onClick={() => openEdit(member)}
+                            className="erp-table-icon-btn"
+                            title="Edit faculty"
+                            aria-label={`Edit ${member.name}`}
+                          >
+                            <Icon name="edit" size={15} />
                           </button>
                         ) : null}
                       </div>

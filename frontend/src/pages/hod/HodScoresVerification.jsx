@@ -5,6 +5,7 @@ import {
   loadHodScoresQueue,
   returnHodScores,
 } from '../../lib/hodApi';
+import { formatShortDateTime } from '../../lib/formatUtils';
 import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
@@ -296,7 +297,7 @@ export default function HodScoresVerification() {
                 {students.map((st) => (
                   <tr key={st.studentProfileId}>
                     <td>
-                      <div className="font-semibold text-[var(--ink-primary)]">{st.name}</div>
+                      <div className="erp-primary-cell">{st.name}</div>
                       <div className="hod-mono text-[var(--ink-muted)]">
                         {st.roll}
                         {st.teachingGroupCode ? ` · ${st.teachingGroupCode}` : ''}
@@ -306,18 +307,30 @@ export default function HodScoresVerification() {
                       const val = st.marks?.[f.k];
                       return (
                         <td key={f.k} className="num tabular-nums">
-                          {val !== null && val !== undefined && val !== '' ? val : 'Pending'}
+                          {val !== null && val !== undefined && val !== '' ? (
+                            val
+                          ) : (
+                            <span className="hod-status is-warn">Pending</span>
+                          )}
                         </td>
                       );
                     })}
                     <td className="num tabular-nums">{st.calc.best}</td>
                     <td className="num tabular-nums">
-                      {attField && st.marks?.[attField.k] !== null && st.marks?.[attField.k] !== undefined
-                        ? `${st.marks[attField.k]} (${st.att}%)`
-                        : `Pending (${st.att}%)`}
+                      {attField && st.marks?.[attField.k] !== null && st.marks?.[attField.k] !== undefined ? (
+                        `${st.marks[attField.k]} (${st.att}%)`
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="hod-status is-warn">Pending</span>
+                          <span className="text-[var(--ink-muted)] text-[12px]">({st.att}%)</span>
+                        </span>
+                      )}
                     </td>
                     <td className="num tabular-nums font-semibold">
-                      {st.calc.total} {st.calc.isComplete ? '' : '(Partial)'}
+                      <span className="text-[var(--ink-primary)]">{st.calc.total}</span>
+                      {!st.calc.isComplete ? (
+                        <span className="hod-status is-warn ml-2">Partial</span>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -374,8 +387,8 @@ export default function HodScoresVerification() {
                       <div className="text-[var(--bad-fg)] mt-0.5">Reason: {rv.reason}</div>
                     ) : null}
                   </div>
-                  <span className="hod-mono text-[var(--ink-muted)]">
-                    {new Date(rv.createdAt).toLocaleString('en-IN')}
+                  <span className="erp-date-cell hod-mono text-[var(--ink-muted)]">
+                    {formatShortDateTime(rv.createdAt)}
                   </span>
                 </div>
               ))}
@@ -522,7 +535,7 @@ export default function HodScoresVerification() {
                   <th>Faculty</th>
                   <th className="num">Students</th>
                   <th>Status</th>
-                  <th>Action</th>
+                  <th className="num">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -531,7 +544,7 @@ export default function HodScoresVerification() {
                   return (
                     <tr key={row.id}>
                       <td>
-                        <div className="font-semibold text-[var(--ink-primary)]">{row.subjectName}</div>
+                        <div className="erp-primary-cell">{row.subjectName}</div>
                         <div className="hod-mono text-[var(--ink-muted)]">
                           {row.subjectCode} · CE /{row.ceMax}
                         </div>
@@ -568,14 +581,22 @@ export default function HodScoresVerification() {
                           </div>
                         ) : null}
                       </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="erp-btn erp-btn--secondary"
-                          onClick={() => openDetail(row.id)}
-                        >
-                          {row.status === 'SUBMITTED' ? 'Verify' : 'Inspect'}
-                        </button>
+                      <td className="num">
+                        <div className="erp-table-actions">
+                          <button
+                            type="button"
+                            className={`erp-table-icon-btn ${row.status === 'SUBMITTED' ? 'erp-table-icon-btn--safe' : 'erp-table-icon-btn--accent'}`}
+                            onClick={() => openDetail(row.id)}
+                            title={row.status === 'SUBMITTED' ? 'Verify marks' : 'Inspect marks'}
+                            aria-label={
+                              row.status === 'SUBMITTED'
+                                ? `Verify marks for ${row.subjectCode} (${row.divisionName})`
+                                : `Inspect marks for ${row.subjectCode} (${row.divisionName})`
+                            }
+                          >
+                            <Icon name={row.status === 'SUBMITTED' ? 'checkCircle' : 'eye'} size={15} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

@@ -3,6 +3,7 @@ import { useAuth } from '../../context/authUtils';
 import { apiFetch } from '../../lib/api';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import CustomSelect from '../../shared/CustomSelect';
+import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
 
 export default function AdminAllocations() {
@@ -307,20 +308,20 @@ export default function AdminAllocations() {
                   {allocations.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        <div className="font-medium">{row.faculty_name}</div>
+                        <div className="erp-primary-cell">{row.faculty_name}</div>
                         <div className="flex items-center gap-2 flex-wrap mt-0.5">
                           {row.faculty_code && (
                             <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">
                               {row.faculty_code}
                             </span>
                           )}
-                          <span className="adm-perm-chip">
+                          <span className={`adm-pill ${row.role === 'CO_TEACHER' ? 'is-neutral' : 'is-info'}`}>
                             {row.role === 'CO_TEACHER' ? 'Co-Teacher' : 'Primary'}
                           </span>
                         </div>
                       </td>
                       <td>
-                        <div className="font-medium">{row.subject_name}</div>
+                        <div className="erp-primary-cell">{row.subject_name}</div>
                         <div className="font-mono-code text-[11px] text-[var(--ink-muted)]">
                           {row.subject_code}
                         </div>
@@ -337,21 +338,25 @@ export default function AdminAllocations() {
                       <td className="num tabular-nums">{row.weekly_hours}</td>
                       <td className="num">
                         {hasPermission('allocation:delete') && (
-                          <button
-                            type="button"
-                            className="erp-btn erp-btn--ghost"
-                            onClick={() =>
-                              requestConfirm({
-                                title: 'End class allocation?',
-                                description: `End the ${row.faculty_name} → ${row.subject_code} (${row.division_name}) assignment? Historical attendance, marks, and materials remain preserved.`,
-                                confirmLabel: 'End assignment',
-                                action: () => handleDelete(row.id),
-                                successMsg: 'Class allocation ended.',
-                              })
-                            }
-                          >
-                            End Assignment
-                          </button>
+                          <div className="erp-table-actions">
+                            <button
+                              type="button"
+                              className="erp-table-icon-btn erp-table-icon-btn--danger"
+                              title="End assignment"
+                              aria-label={`End assignment for ${row.faculty_name} — ${row.subject_code} (${row.division_name})`}
+                              onClick={() =>
+                                requestConfirm({
+                                  title: 'End class allocation?',
+                                  description: `End the ${row.faculty_name} → ${row.subject_code} (${row.division_name}) assignment? Historical attendance, marks, and materials remain preserved.`,
+                                  confirmLabel: 'End assignment',
+                                  action: () => handleDelete(row.id),
+                                  successMsg: 'Class allocation ended.',
+                                })
+                              }
+                            >
+                              <Icon name="trash" size={15} />
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>

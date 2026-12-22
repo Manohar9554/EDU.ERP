@@ -14,7 +14,9 @@ import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import PageHeader from '../../shared/PageHeader';
 import SegmentedControl from '../../shared/SegmentedControl';
+import { formatShortDate } from '../../lib/formatUtils';
 import { loadStudentResults } from '../../lib/studentApi';
+import InternalAssessmentTab from './InternalAssessmentTab';
 import './result.css';
 
 /* ---------------- helpers ---------------- */
@@ -547,40 +549,44 @@ export default function ResultModule({
             className="w-full xl:w-auto xl:min-w-[440px]"
           />
 
-          <div className="result-filter-group" role="group" aria-label="Result filters">
-            <div className="result-filter-cell">
-              <CustomSelect
-                label="Academic Year"
-                inlineLabel
-                value={filters.year}
-                options={filterOptions.years}
-                onChange={(v) => applyFilters({ year: v, semester: null, session: null })}
-              />
+          {tab !== 0 && (
+            <div className="result-filter-group" role="group" aria-label="Result filters">
+              <div className="result-filter-cell">
+                <CustomSelect
+                  label="Academic Year"
+                  inlineLabel
+                  value={filters.year}
+                  options={filterOptions.years}
+                  onChange={(v) => applyFilters({ year: v, semester: null, session: null })}
+                />
+              </div>
+              <div className="result-filter-cell">
+                <CustomSelect
+                  label="Semester"
+                  inlineLabel
+                  value={filters.semester}
+                  options={filterOptions.semesters}
+                  onChange={(v) => applyFilters({ ...filters, semester: v, session: null })}
+                />
+              </div>
+              <div className="result-filter-cell">
+                <CustomSelect
+                  label="Session"
+                  inlineLabel
+                  value={filters.session}
+                  options={filterOptions.sessions}
+                  onChange={(v) => applyFilters({ ...filters, session: v })}
+                />
+              </div>
             </div>
-            <div className="result-filter-cell">
-              <CustomSelect
-                label="Semester"
-                inlineLabel
-                value={filters.semester}
-                options={filterOptions.semesters}
-                onChange={(v) => applyFilters({ ...filters, semester: v, session: null })}
-              />
-            </div>
-            <div className="result-filter-cell">
-              <CustomSelect
-                label="Session"
-                inlineLabel
-                value={filters.session}
-                options={filterOptions.sessions}
-                onChange={(v) => applyFilters({ ...filters, session: v })}
-              />
-            </div>
-          </div>
+          )}
         </div>
 
         {tab !== 2 ? (
           renderOtherTab ? (
             renderOtherTab(TABS[tab])
+          ) : tab === 0 ? (
+            <InternalAssessmentTab />
           ) : (
             <Empty
               title={`${TABS[tab]} records unavailable`}
@@ -599,9 +605,7 @@ export default function ResultModule({
                 {data.declaredOn && (
                   <p className="result-note">
                     Declared on{' '}
-                    <strong>
-                      {new Date(data.declaredOn).toLocaleDateString('en-IN', { dateStyle: 'long' })}
-                    </strong>
+                    <strong>{formatShortDate(data.declaredOn)}</strong>
                   </p>
                 )}
 

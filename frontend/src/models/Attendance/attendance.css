@@ -764,7 +764,8 @@
     overflow: auto;
     max-height: 70vh;
     border-radius: var(--radius-control);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--table-wrap-border);
+    background-color: var(--bg-surface);
   }
 
   .att-course-table thead {
@@ -792,24 +793,31 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
-    background-color: var(--bg-subtle);
-    color: var(--ink-muted);
+    background-color: var(--table-head-bg);
+    color: var(--ink-secondary);
     text-align: left;
     font-size: var(--text-label);
-    font-weight: 500;
+    font-weight: 600;
+    letter-spacing: 0.02em;
     line-height: 16px;
     padding: 0 var(--space-4);
-    height: 44px;
+    height: var(--table-head-h);
     white-space: nowrap;
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--table-head-border);
+  }
+
+  .att-course-table thead th.is-sorted {
+    background-color: var(--table-head-active-bg);
+    color: var(--table-accent);
   }
 
   .att-course-table tbody td {
     display: table-cell;
     padding: 0 var(--space-4);
-    height: 56px;
-    border-top: 1px solid var(--border-subtle);
+    height: var(--table-row-h);
+    border-top: 1px solid var(--table-row-border);
     vertical-align: middle;
+    transition: background-color 140ms var(--ease-out);
   }
 
   .att-course-table tbody tr:first-child td {
@@ -821,7 +829,7 @@
   }
 
   .att-course-table tbody tr:hover td {
-    background-color: var(--bg-hover);
+    background-color: var(--table-row-hover);
   }
 
   .att-course-table tbody tr.is-risk td {
@@ -839,15 +847,16 @@
   .att-course-table tfoot td {
     display: table-cell;
     padding: 0 var(--space-4);
-    height: 52px;
-    background-color: var(--bg-subtle);
-    border-top: 1px solid var(--border-strong);
+    height: var(--table-row-h);
+    background-color: var(--table-head-bg);
+    border-top: 1px solid var(--table-head-border);
     vertical-align: middle;
   }
 
   .att-course-table th.num,
   .att-course-table td.num {
     text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .att-course-table th.center,
@@ -858,6 +867,8 @@
   .att-pct-cell {
     max-width: none;
     min-width: 140px;
+    justify-content: flex-end;
+    margin-inline-start: auto;
   }
 }
 

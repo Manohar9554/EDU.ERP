@@ -339,7 +339,7 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
 
       {/* Filter Bar */}
       <section className="erp-card hod-section">
-        <div className="hod-tt-filters">
+        <div className="hod-tt-filters hod-tt-filters--materials">
           <div className="hod-search-wrap">
             <label htmlFor={searchId} className="visually-hidden">
               Search study materials
@@ -393,55 +393,66 @@ export default function FacultyMaterials({ mode = 'faculty' }) {
                   <th>Subject &amp; Sem</th>
                   <th>Unit / Folder</th>
                   <th>Type</th>
-                  <th>Size</th>
-                  <th>Actions</th>
+                  <th className="num">Size</th>
+                  <th className="num">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {materials.map((item) => (
                   <tr key={item.id}>
                     <td>
-                      <strong>{item.title}</strong>
+                      <strong className="erp-primary-cell">{item.title}</strong>
                       <div className="hod-cell-sub hod-mono">{item.fileName}</div>
                     </td>
                     <td>
-                      <strong>{item.subjectCode}</strong> · Sem {item.semester}
+                      <strong className="erp-primary-cell">{item.subjectCode}</strong> · Sem {item.semester}
                       <div className="hod-cell-sub">
                         {item.programCode}
                         {item.academicYearLabel ? ` · ${item.academicYearLabel}` : ''}
                       </div>
                     </td>
                     <td>
-                      <span className="erp-chip">{item.unitFolder}</span>
+                      <span className="erp-chip erp-chip--info">{item.unitFolder}</span>
                     </td>
-                    <td>{TYPE_LABELS[item.materialType] || item.materialType}</td>
-                    <td className="hod-mono tabular-nums">{formatBytes(item.fileSizeBytes)}</td>
                     <td>
-                      <div className="hod-row-actions">
+                      <span className="erp-chip">{TYPE_LABELS[item.materialType] || item.materialType}</span>
+                    </td>
+                    <td className="num hod-mono tabular-nums">{formatBytes(item.fileSizeBytes)}</td>
+                    <td className="num">
+                      <div className="erp-table-actions">
                         <button
                           type="button"
-                          className="erp-btn erp-btn--secondary"
+                          className="erp-table-icon-btn erp-table-icon-btn--accent"
                           disabled={downloadingId === item.id}
                           onClick={() => handleDownload(item)}
+                          title={downloadingId === item.id ? 'Downloading…' : 'Download file'}
+                          aria-label={downloadingId === item.id ? `Downloading ${item.title}` : `Download ${item.title}`}
                         >
-                          <Icon name="download" size={14} />
-                          <span>{downloadingId === item.id ? 'Saving...' : 'Download'}</span>
+                          {downloadingId === item.id ? (
+                            <span className="erp-spinner" aria-hidden="true" />
+                          ) : (
+                            <Icon name="download" size={15} />
+                          )}
                         </button>
                         {item.canEdit && canManage && (
                           <>
                             <button
                               type="button"
-                              className="erp-btn erp-btn--secondary"
+                              className="erp-table-icon-btn"
                               onClick={() => openEditModal(item)}
+                              title="Edit material"
+                              aria-label={`Edit ${item.title}`}
                             >
-                              Edit
+                              <Icon name="edit" size={15} />
                             </button>
                             <button
                               type="button"
-                              className="erp-btn erp-btn--ghost"
+                              className="erp-table-icon-btn erp-table-icon-btn--danger"
                               onClick={() => setDeleteTarget(item)}
+                              title="Delete material"
+                              aria-label={`Delete ${item.title}`}
                             >
-                              Delete
+                              <Icon name="trash" size={15} />
                             </button>
                           </>
                         )}

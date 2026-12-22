@@ -7,6 +7,7 @@ import {
   saveHodManualAttendance,
   updateHodGeofence,
 } from '../../lib/hodApi';
+import { formatShortDate } from '../../lib/formatUtils';
 import Button from '../../shared/Button';
 import LiveAttendanceSessionCard from '../../shared/LiveAttendanceSessionCard';
 import Icon from '../../shared/icons';
@@ -274,12 +275,12 @@ export default function HodAttendance() {
             </p>
           ) : (
             <div className="hod-table-wrap">
-              <table className="hod-table">
+              <table className="hod-table hod-table--compact">
                 <thead>
                   <tr>
                     <th>Class &amp; Faculty</th>
                     <th>Mode</th>
-                    <th>Present</th>
+                    <th className="num">Present</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -291,18 +292,22 @@ export default function HodAttendance() {
                       onClick={() => setActiveId(s.id)}
                     >
                       <td>
-                        <strong>{s.subjectCode}</strong> · Div {s.divisionName}
-                        <div className="hod-cell-sub">
-                          {s.facultyName} · {s.sessionDate}
+                        <strong className="erp-primary-cell">{s.subjectCode}</strong> · Div {s.divisionName}
+                        <div className="hod-cell-sub erp-date-cell">
+                          {s.facultyName} · {formatShortDate(s.sessionDate)}
                           {s.slotStartTime ? ` · ${s.slotStartTime}–${s.slotEndTime}` : ''}
                         </div>
                       </td>
-                      <td>{s.mode}</td>
-                      <td className="tabular-nums">
+                      <td>
+                        <span className={`hod-status ${s.mode === 'QR' ? 'is-info' : 'is-neutral'}`}>
+                          {s.mode}
+                        </span>
+                      </td>
+                      <td className="num tabular-nums">
                         {s.presentCount}/{s.rosterCount ?? s.totalMarked}
                       </td>
                       <td>
-                        <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : ''}`}>
+                        <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : 'is-neutral'}`}>
                           {s.status === 'ACTIVE' ? 'Live' : 'Closed'}
                         </span>
                       </td>
@@ -320,29 +325,29 @@ export default function HodAttendance() {
             <p className="hod-subtext">All students in the department are at or above 75%.</p>
           ) : (
             <div className="hod-table-wrap">
-              <table className="hod-table">
+              <table className="hod-table hod-table--compact">
                 <thead>
                   <tr>
                     <th>Student</th>
                     <th>Division</th>
-                    <th>Classes</th>
-                    <th>Overall</th>
+                    <th className="num">Classes</th>
+                    <th className="num">Overall</th>
                   </tr>
                 </thead>
                 <tbody>
                   {defaulters.map((d) => (
                     <tr key={d.studentProfileId}>
                       <td>
-                        <strong>{d.studentName}</strong>
+                        <strong className="erp-primary-cell">{d.studentName}</strong>
                         <div className="hod-cell-sub hod-mono">{d.rollNumber}</div>
                       </td>
                       <td>
                         Sem {d.semester} · {d.divisionName}
                       </td>
-                      <td className="tabular-nums">
+                      <td className="num tabular-nums">
                         {d.present}/{d.total}
                       </td>
-                      <td>
+                      <td className="num">
                         <span className="hod-status is-bad tabular-nums">{d.percent}%</span>
                       </td>
                     </tr>

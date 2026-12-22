@@ -1741,6 +1741,45 @@ async function deleteUser(id, actor) {
   });
 }
 
+async function deleteUsers(rawIds, actor) {
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Provide at least one user id to delete.');
+  }
+  const ids = [...new Set(rawIds.map((value) => Number(value)))];
+  if (ids.length > 500) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Cannot delete more than 500 users at once.');
+  }
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'All user ids must be positive integers.');
+  }
+  if (ids.includes(Number(actor.id))) {
+    throw new AppError(400, 'INVALID_OPERATION', 'You cannot delete your own account.');
+  }
+  return db.withTransaction(async (client) => {
+    const res = await client.query(
+      'DELETE FROM users WHERE id = ANY($1::int[]) RETURNING id, email',
+      [ids]
+    );
+    if (res.rowCount === 0) throw new AppError(404, 'NOT_FOUND', 'No matching users found.');
+    for (const row of res.rows) {
+      await recordAudit(client, {
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: 'USER_DELETED',
+        entityType: 'users',
+        entityId: row.id,
+        details: { email: row.email, bulk: true },
+        ipAddress: actor.ipAddress,
+      });
+    }
+    return {
+      deleted: true,
+      deletedCount: res.rowCount,
+      deletedIds: res.rows.map((row) => row.id),
+    };
+  });
+}
+
 const VALID_ALLOCATION_ROLES = new Set(['PRIMARY', 'CO_TEACHER']);
 
 function normalizeAllocationRole(raw = 'PRIMARY') {
@@ -2336,6 +2375,7 @@ module.exports = {
   importStudentsCsv,
   updateUser,
   deleteUser,
+  deleteUsers,
   listAllocations,
   createAllocation,
   updateAllocation,

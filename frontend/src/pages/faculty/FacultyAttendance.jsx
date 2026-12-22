@@ -6,6 +6,7 @@ import {
   saveFacultyManualAttendance,
   startFacultyAttendanceSession,
 } from '../../lib/facultyApi';
+import { formatShortDate } from '../../lib/formatUtils';
 import Button from '../../shared/Button';
 import CustomSelect from '../../shared/CustomSelect';
 import LiveAttendanceSessionCard from '../../shared/LiveAttendanceSessionCard';
@@ -574,13 +575,13 @@ export default function FacultyAttendance() {
           <p className="hod-subtext">You haven&apos;t started any attendance sessions yet.</p>
         ) : (
           <div className="hod-table-wrap">
-            <table className="hod-table">
+            <table className="hod-table hod-table--compact">
               <thead>
                 <tr>
                   <th>Subject &amp; Period</th>
                   <th>Date</th>
                   <th>Mode</th>
-                  <th>Present</th>
+                  <th className="num">Present</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -592,20 +593,24 @@ export default function FacultyAttendance() {
                     onClick={() => setActiveId(s.id)}
                   >
                     <td>
-                      <strong>{s.subjectCode}</strong> · Div {s.divisionName}
+                      <strong className="erp-primary-cell">{s.subjectCode}</strong> · Div {s.divisionName}
                       {s.slotStartTime && (
                         <div className="hod-cell-sub">
                           {s.slotStartTime}–{s.slotEndTime} {s.slotRoomCode ? `· Rm ${s.slotRoomCode}` : ''}
                         </div>
                       )}
                     </td>
-                    <td className="hod-mono">{s.sessionDate}</td>
-                    <td>{s.mode}</td>
-                    <td className="tabular-nums">
+                    <td className="erp-date-cell">{formatShortDate(s.sessionDate)}</td>
+                    <td>
+                      <span className={`hod-status ${s.mode === 'QR' ? 'is-info' : 'is-neutral'}`}>
+                        {s.mode}
+                      </span>
+                    </td>
+                    <td className="num tabular-nums">
                       {s.presentCount}/{s.rosterCount ?? s.totalMarked}
                     </td>
                     <td>
-                      <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : ''}`}>
+                      <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : 'is-neutral'}`}>
                         {s.status === 'ACTIVE' ? 'Live' : 'Closed'}
                       </span>
                     </td>

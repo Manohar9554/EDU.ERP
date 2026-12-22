@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { formatShortDate } from '../lib/formatUtils';
 import Button from './Button';
 import Icon from './icons';
 
@@ -75,7 +76,7 @@ export default function LiveAttendanceSessionCard({
           <p className="hod-subtext">
             {activeSession.programCode} Sem {activeSession.semester} · Div {activeSession.divisionName}
             {activeSession.teachingGroupCode ? ` (${activeSession.teachingGroupCode})` : ''}
-            {slotLabel} · <span className="hod-mono">{activeSession.sessionDate}</span> ·{' '}
+            {slotLabel} · <span className="hod-mono">{formatShortDate(activeSession.sessionDate)}</span> ·{' '}
             {activeSession.requireLocation
               ? `GPS ${activeSession.radiusMeters}m (${activeSession.centerLat}, ${activeSession.centerLng})`
               : 'GPS check off'}
@@ -143,10 +144,12 @@ export default function LiveAttendanceSessionCard({
             {canMark && detail?.roster?.length > 0 && detail.roster.some((st) => !(st.markedVia === 'QR' && st.status === 'P')) && (
               <div className="hod-row-actions">
                 <button type="button" className="erp-btn erp-btn--secondary" onClick={() => onMarkAll('P')}>
-                  All Present
+                  <Icon name="checkCircle" size={14} />
+                  <span>All Present</span>
                 </button>
                 <button type="button" className="erp-btn erp-btn--secondary" onClick={() => onMarkAll('A')}>
-                  All Absent
+                  <Icon name="xCircle" size={14} />
+                  <span>All Absent</span>
                 </button>
                 <Button
                   variant="primary"
@@ -154,7 +157,8 @@ export default function LiveAttendanceSessionCard({
                   loadingLabel="Saving..."
                   onClick={onSaveManual}
                 >
-                  Save Manual Attendance
+                  <Icon name="check" size={14} />
+                  <span>Save Manual Attendance</span>
                 </Button>
               </div>
             )}
@@ -162,13 +166,13 @@ export default function LiveAttendanceSessionCard({
 
           {detail?.roster?.length ? (
             <div className="hod-table-wrap">
-              <table className="hod-table">
+              <table className="hod-table hod-table--compact">
                 <thead>
                   <tr>
                     <th>Roll No</th>
                     <th>Student</th>
                     <th>Method</th>
-                    <th>Distance</th>
+                    <th className="num">Distance</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -180,18 +184,18 @@ export default function LiveAttendanceSessionCard({
                       <tr key={st.studentProfileId}>
                         <td className="hod-mono">{st.rollNumber}</td>
                         <td>
-                          <strong>{st.studentName}</strong>
+                          <strong className="erp-primary-cell">{st.studentName}</strong>
                         </td>
                         <td>
                           {st.markedVia ? (
-                            <span className={`hod-status ${st.markedVia === 'QR' ? 'is-safe' : ''}`}>
+                            <span className={`hod-status ${st.markedVia === 'QR' ? 'is-safe' : 'is-info'}`}>
                               {st.markedVia}
                             </span>
                           ) : (
-                            <span className="hod-subtext">Unmarked</span>
+                            <span className="hod-status is-neutral">Unmarked</span>
                           )}
                         </td>
-                        <td className="tabular-nums hod-mono">
+                        <td className="num tabular-nums hod-mono">
                           {st.distanceMeters != null ? `${Math.round(st.distanceMeters)} m` : '—'}
                         </td>
                         <td>
