@@ -400,15 +400,15 @@ async function buildPdf(data, filters) {
   const { jsPDF } = await import('jspdf');
   const autoTable = (await import('jspdf-autotable')).default;
   const doc = new jsPDF();
-  doc.setTextColor(29, 78, 216);
+  doc.setTextColor(17, 17, 19);
   doc.setFontSize(16);
   doc.text('Ganpat University – University Exam Marksheet', 14, 16);
-  doc.setTextColor(60);
+  doc.setTextColor(82, 82, 91);
   doc.setFontSize(10);
   doc.text(`${filters.year} · ${filters.semester} · ${filters.session}`, 14, 23);
   autoTable(doc, {
     startY: 28,
-    headStyles: { fillColor: [29, 78, 216] },
+    headStyles: { fillColor: [17, 17, 19] },
     head: [['Course Code', 'Course Title', 'Grade Point', 'Grade', 'Credits', 'Credit Points']],
     body: data.courses.map((c) => [c.code, c.title, fmt(c.gradePoint, 1), c.grade, c.credits, c.creditPoints]),
   });
@@ -519,7 +519,7 @@ export default function ResultModule({
           <div className="result-actions">
             <button
               type="button"
-              className="erp-btn erp-btn--primary"
+              className={`erp-btn ${tab === 2 ? 'erp-btn--primary' : 'erp-btn--secondary'}`}
               onClick={download}
               disabled={pdfBusy || state.status !== 'ready' || tab !== 2}
             >

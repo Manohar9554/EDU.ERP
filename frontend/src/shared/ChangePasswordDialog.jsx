@@ -202,6 +202,7 @@ export default function ChangePasswordDialog({ open, onClose }) {
               <input
                 id={`${titleId}-reveal`}
                 type="checkbox"
+                className="erp-checkbox"
                 checked={reveal}
                 onChange={(event) => setReveal(event.target.checked)}
                 disabled={busy}

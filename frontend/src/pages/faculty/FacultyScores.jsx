@@ -468,7 +468,8 @@ export default function FacultyScores() {
         [fieldKey]: v,
       },
     }));
-    if (v === '') {
+    // Keep students in Re-edit while editing/clearing a value; only pull back in queue mode.
+    if (v === '' && entryMode === 'queue') {
       setQueueDoneIds((prev) => {
         if (!prev.has(studentProfileId)) return prev;
         const next = new Set(prev);
@@ -483,13 +484,18 @@ export default function FacultyScores() {
     [students, queueDoneIds]
   );
 
+  const completedStudents = useMemo(
+    () => students.filter((st) => queueDoneIds.has(st.studentProfileId)),
+    [students, queueDoneIds]
+  );
+
   const filteredReeditStudents = useMemo(() => {
     const q = studentQuery.trim().toLowerCase();
-    if (!q) return students;
+    if (!q) return completedStudents;
     const exactSuffix = [];
     const rollMatches = [];
     const nameMatches = [];
-    for (const st of students) {
+    for (const st of completedStudents) {
       const roll = String(st.roll || '').toLowerCase();
       const name = String(st.name || '').toLowerCase();
       if (roll.endsWith(q)) {
@@ -501,7 +507,7 @@ export default function FacultyScores() {
       }
     }
     return [...exactSuffix, ...rollMatches, ...nameMatches];
-  }, [students, studentQuery]);
+  }, [completedStudents, studentQuery]);
 
   const activeQueueStudent = pendingStudents[0] || null;
   const upNextStudents = pendingStudents.slice(1, 5);
@@ -561,7 +567,7 @@ export default function FacultyScores() {
 
   const validateBeforeSave = () => {
     if (stats.bad > 0) {
-      setBanner({ tone: 'bad', text: 'Fix the invalid red cells before saving.' });
+      setBanner({ tone: 'bad', text: 'Fix the marks highlighted in red before saving.' });
       return false;
     }
     if (stats.exceeded > 0) {
@@ -581,7 +587,7 @@ export default function FacultyScores() {
       });
       hydrateSheet(updated);
       fetchSubjects();
-      setBanner({ tone: 'safe', text: 'Draft saved. Submit to HOD for verification when all components are complete.' });
+      setBanner({ tone: 'safe', text: "Draft saved. Submit to the HOD once every student's marks are entered." });
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Unable to save draft.' });
     } finally {
@@ -594,7 +600,7 @@ export default function FacultyScores() {
     if (stats.pendingCells > 0) {
       setBanner({
         tone: 'bad',
-        text: `Cannot submit while ${stats.pendingCells} component cell(s) are Pending across ${stats.partialStudents} student(s). Complete all components before submitting for HOD verification.`,
+        text: `You can't submit yet — ${stats.partialStudents} student${stats.partialStudents === 1 ? '' : 's'} still ${stats.partialStudents === 1 ? 'has' : 'have'} missing marks (${stats.pendingCells} left). Enter every mark before submitting to the HOD.`,
       });
       return;
     }
@@ -666,6 +672,16 @@ export default function FacultyScores() {
         matched++;
       });
       setDraftMarks(next);
+      setQueueDoneIds((prev) => {
+        const updated = new Set(prev);
+        for (const st of students) {
+          const row = next[st.studentProfileId] || {};
+          if (calcRowFromComponents(row, components, st.att, ceMax).isComplete) {
+            updated.add(st.studentProfileId);
+          }
+        }
+        return updated;
+      });
       setBanner({ tone: 'safe', text: `Imported ${matched} of ${rows.length} rows into draft.` });
     } catch {
       setBanner({ tone: 'bad', text: 'Could not read CSV file.' });
@@ -920,7 +936,7 @@ export default function FacultyScores() {
               {subject.credits} credits ({subject.lectureHours}L + {subject.practicalHours}P hrs/wk)
             </span>
             <span className={`fac-scheme-chip ${stats.pendingCells === 0 ? 'is-accent' : ''}`}>
-              {stats.pendingCells === 0 ? 'All components entered' : `${stats.pendingCells} pending cell(s)`}
+              {stats.pendingCells === 0 ? 'All marks entered' : `${stats.pendingCells} mark${stats.pendingCells === 1 ? '' : 's'} left to enter`}
             </span>
           </div>
 
@@ -938,7 +954,7 @@ export default function FacultyScores() {
         </div>
 
         <p className="fac-formula-note">
-          CE ({ceMax}) = {formatFormulaParts(components)} = <strong>{ceMax}</strong>. Any faculty covering this class may enter components; saving updates only changed cells without overwriting other components.
+          CE ({ceMax}) = {formatFormulaParts(components)} = <strong>{ceMax}</strong>. Any faculty teaching this class may enter marks. Saving only updates the marks you changed.
         </p>
       </section>
 
@@ -982,7 +998,7 @@ export default function FacultyScores() {
               value={entryMode}
               options={[
                 { value: 'queue', label: `Marking queue (${pendingStudents.length})` },
-                { value: 'reedit', label: `Re-edit (${students.length})` },
+                { value: 'reedit', label: `Re-edit (${completedStudents.length})` },
               ]}
               onChange={(nextMode) => {
                 setEntryMode(nextMode);
@@ -1021,10 +1037,10 @@ export default function FacultyScores() {
             )}
           </div>
 
-          {entryMode === 'reedit' && studentQuery.trim() ? (
+          {entryMode === 'reedit' && studentQuery.trim() && completedStudents.length > 0 ? (
             <p className="fac-note" style={{ marginTop: 0 }}>
-              Showing {filteredReeditStudents.length} of {students.length} student
-              {students.length === 1 ? '' : 's'} matching &ldquo;{studentQuery.trim()}&rdquo;.
+              Showing {filteredReeditStudents.length} of {completedStudents.length} completed student
+              {completedStudents.length === 1 ? '' : 's'} matching &ldquo;{studentQuery.trim()}&rdquo;.
             </p>
           ) : null}
 
@@ -1033,7 +1049,7 @@ export default function FacultyScores() {
               <section className="erp-card hod-state">
                 <h2 className="erp-card-title">All students marked</h2>
                 <p>
-                  Every student in this class has all components entered. Switch to{' '}
+                  Every student in this class has all marks entered. Switch to{' '}
                   <strong>Re-edit</strong> to review or update any student&apos;s marks by name or last 3 digits.
                 </p>
                 <div className="fac-actions" style={{ justifyContent: 'center' }}>
@@ -1042,7 +1058,24 @@ export default function FacultyScores() {
                     className="erp-btn erp-btn--secondary"
                     onClick={() => setEntryMode('reedit')}
                   >
-                    <span>Open Re-edit list ({students.length})</span>
+                    <span>Open Re-edit list ({completedStudents.length})</span>
+                    <Icon name="arrowRight" size={16} />
+                  </button>
+                </div>
+              </section>
+            ) : completedStudents.length === 0 ? (
+              <section className="erp-card hod-state">
+                <h2 className="erp-card-title">No completed students yet</h2>
+                <p>
+                  Only students whose marks have been entered and completed appear here for re-editing. Complete students in the <strong>Marking queue</strong> first; they will stay here until you submit for HOD verification.
+                </p>
+                <div className="fac-actions" style={{ justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="erp-btn erp-btn--secondary"
+                    onClick={() => setEntryMode('queue')}
+                  >
+                    <span>Go to Marking queue ({pendingStudents.length})</span>
                     <Icon name="arrowRight" size={16} />
                   </button>
                 </div>
@@ -1208,7 +1241,7 @@ export default function FacultyScores() {
                         <td className="is-calc is-total num tabular-nums">
                           <span>{c.total}</span>
                           {!c.isComplete ? (
-                            <small className="fac-ce-partial" title={`${c.pendingCount} component(s) pending`}>
+                            <small className="fac-ce-partial" title={`${c.pendingCount} mark${c.pendingCount === 1 ? '' : 's'} left to enter`}>
                               Partial
                             </small>
                           ) : (
@@ -1224,7 +1257,7 @@ export default function FacultyScores() {
                               title={
                                 rowReadyForNext
                                   ? 'Confirm student and slide up next pending student'
-                                  : 'Fill all Pending components to advance'
+                                  : 'Enter all marks for this student to continue'
                               }
                               onClick={() => commitQueueStudent(sid)}
                             >
@@ -1258,7 +1291,7 @@ export default function FacultyScores() {
                 ) : null}
               </div>
               <button type="button" className="erp-btn erp-btn--secondary" onClick={() => setEntryMode('reedit')}>
-                View all ({students.length})
+                Open Re-edit ({completedStudents.length})
               </button>
             </div>
           ) : null}
@@ -1266,13 +1299,13 @@ export default function FacultyScores() {
       )}
 
       <p className="hod-subtext">
-        Type marks or import from CSV. <strong>0</strong> is saved as an entered zero; blank cells stay <strong>Pending</strong>. Best of IA-1 / IA-2 is computed automatically; attendance marks (0–{bestMeta.attMax}) are entered beside recorded class attendance %. Only records with all components entered can be submitted for HOD verification.
+        Type marks or import from CSV. <strong>0</strong> counts as zero; blank boxes stay <strong>Pending</strong>. Best of IA-1 / IA-2 is calculated automatically. Enter attendance marks (0–{bestMeta.attMax}) next to each student&apos;s attendance %. You can submit to the HOD once every student&apos;s marks are entered.
       </p>
 
       {stats.pendingCells > 0 && !isLocked && (
         <div className="hod-banner is-warn" role="status">
           <span>
-            {stats.pendingCells} component cell(s) are still Pending across {stats.partialStudents} student(s) (shown as Partial). Complete all components before submitting for HOD verification.
+            {stats.partialStudents} student{stats.partialStudents === 1 ? '' : 's'} still {stats.partialStudents === 1 ? 'has' : 'have'} missing marks ({stats.pendingCells} mark{stats.pendingCells === 1 ? '' : 's'} left to enter). Please finish entering all marks before submitting to the HOD.
           </span>
         </div>
       )}
@@ -1299,7 +1332,7 @@ export default function FacultyScores() {
               type="button"
               variant="primary"
               disabled={saving || stats.pendingCells > 0}
-              title={stats.pendingCells > 0 ? 'Complete all Pending components before submitting' : undefined}
+              title={stats.pendingCells > 0 ? 'Finish entering marks for all students before submitting' : undefined}
               onClick={handleSubmit}
             >
               {isReturned ? 'Resubmit for Verification' : 'Submit for Verification'}

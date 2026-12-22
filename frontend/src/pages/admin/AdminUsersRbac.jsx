@@ -1300,7 +1300,7 @@ export default function AdminUsersRbac() {
                   )}
                   <button
                     type="button"
-                    className="erp-btn erp-btn--ghost"
+                    className={`erp-btn ${importResult.usedSharedPassword ? 'erp-btn--primary' : 'erp-btn--ghost'}`}
                     onClick={closeImportModal}
                   >
                     Done
@@ -1349,6 +1349,7 @@ export default function AdminUsersRbac() {
                     <input
                       id="adm-import-shared-password-toggle"
                       type="checkbox"
+                      className="erp-checkbox"
                       checked={sharedPasswordEnabled}
                       onChange={(event) => {
                         setSharedPasswordEnabled(event.target.checked);

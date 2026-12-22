@@ -208,7 +208,7 @@
 .hod-table th {
   font-size: var(--text-label);
   font-weight: 600;
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   background-color: var(--table-head-bg);
 }
 
@@ -381,17 +381,6 @@
   min-width: 0;
 }
 
-.hod-field input {
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
-  font: inherit;
-  font-size: 13px;
-}
-
 .hod-form-error {
   margin: 0;
   padding: var(--space-3);
@@ -517,12 +506,26 @@
   gap: var(--space-3);
 }
 
+.hod-banner .erp-icon-btn {
+  border-color: transparent;
+  background-color: transparent;
+  color: currentColor;
+}
+
+.hod-banner .erp-icon-btn:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+  border-color: transparent;
+  color: currentColor;
+}
+
 .hod-banner.is-safe {
+  border: 1px solid var(--safe-border);
   background-color: var(--safe-bg);
   color: var(--safe-fg);
 }
 
 .hod-banner.is-bad {
+  border: 1px solid var(--bad-border);
   background-color: var(--bad-bg);
   color: var(--bad-fg);
 }
@@ -939,9 +942,9 @@
 }
 
 .hod-search:focus-within {
-  outline: 2px solid var(--table-accent);
-  outline-offset: 1px;
-  border-color: var(--table-accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
 }
 
 .hod-field {
@@ -970,7 +973,7 @@
   line-height: var(--text-label-line);
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   white-space: nowrap;
 }
 
@@ -1899,8 +1902,8 @@
 }
 
 .hod-sort-dir:hover {
-  background-color: var(--table-head-active-bg);
-  border-color: var(--info-border);
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
 }
 
 .hod-batch-note {

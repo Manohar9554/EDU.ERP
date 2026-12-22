@@ -794,7 +794,7 @@
     inset-block-start: 0;
     z-index: 2;
     background-color: var(--table-head-bg);
-    color: var(--ink-secondary);
+    color: var(--ink-muted);
     text-align: left;
     font-size: var(--text-label);
     font-weight: 600;

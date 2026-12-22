@@ -17,6 +17,13 @@ export default function FacultyPortalShell() {
       visible: hasPermission('attendance:mark'),
     },
     {
+      path: '/faculty/sessions',
+      label: 'Recent Sessions',
+      mobileLabel: 'Sessions',
+      icon: 'clock',
+      visible: hasPermission('attendance:mark'),
+    },
+    {
       path: '/faculty/scores',
       label: 'Internal Scores',
       mobileLabel: 'Scores',

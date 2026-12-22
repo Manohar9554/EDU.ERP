@@ -339,33 +339,46 @@ export default function HodScoresVerification() {
           </div>
 
           {approval.status === 'SUBMITTED' ? (
-            <div className="hod-form-actions">
-              <button
-                type="button"
-                className="erp-btn erp-btn--secondary"
-                disabled={actionBusy}
-                onClick={() => {
-                  setReturnError('');
-                  setReturnModalOpen(true);
-                }}
-              >
-                Return to Faculty
-              </button>
-              <Button
-                variant="primary"
-                loading={actionBusy}
-                loadingLabel="Saving..."
-                disabled={!approval.allComplete}
-                title={
-                  !approval.allComplete
-                    ? 'Cannot approve while any student has Pending components'
-                    : undefined
-                }
-                onClick={handleApprove}
-              >
-                Approve &amp; Notify Students
-              </Button>
+            <div className="grid gap-3">
+              {!approval.allComplete ? (
+                <div className="hod-banner is-warn" role="status">
+                  <span>
+                    Some students still have <strong>Pending</strong> components. Return this record to faculty to complete missing marks before approving.
+                  </span>
+                </div>
+              ) : null}
+              <div className="hod-form-actions">
+                <button
+                  type="button"
+                  className="erp-btn erp-btn--secondary"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    setReturnError('');
+                    setReturnModalOpen(true);
+                  }}
+                >
+                  Return to Faculty
+                </button>
+                <Button
+                  variant="primary"
+                  loading={actionBusy}
+                  loadingLabel="Saving..."
+                  disabled={!approval.allComplete}
+                  title={
+                    !approval.allComplete
+                      ? 'Cannot approve while any student has Pending components'
+                      : undefined
+                  }
+                  onClick={handleApprove}
+                >
+                  Approve &amp; Notify Students
+                </Button>
+              </div>
             </div>
+          ) : approval.status === 'DRAFT' ? (
+            <p className="hod-subtext m-0">
+              This record is still in <strong>Draft</strong>. Once faculty completes all components and submits it for verification, you can approve or return it here.
+            </p>
           ) : null}
         </section>
 
@@ -542,7 +555,11 @@ export default function HodScoresVerification() {
                 {queue.map((row) => {
                   const badge = approvalBadge(row.status);
                   return (
-                    <tr key={row.id}>
+                    <tr
+                      key={row.id}
+                      className="hod-click-row"
+                      onClick={() => openDetail(row.id)}
+                    >
                       <td>
                         <div className="erp-primary-cell">{row.subjectName}</div>
                         <div className="hod-mono text-[var(--ink-muted)]">
@@ -585,16 +602,14 @@ export default function HodScoresVerification() {
                         <div className="erp-table-actions">
                           <button
                             type="button"
-                            className={`erp-table-icon-btn ${row.status === 'SUBMITTED' ? 'erp-table-icon-btn--safe' : 'erp-table-icon-btn--accent'}`}
-                            onClick={() => openDetail(row.id)}
-                            title={row.status === 'SUBMITTED' ? 'Verify marks' : 'Inspect marks'}
-                            aria-label={
-                              row.status === 'SUBMITTED'
-                                ? `Verify marks for ${row.subjectCode} (${row.divisionName})`
-                                : `Inspect marks for ${row.subjectCode} (${row.divisionName})`
-                            }
+                            className="erp-btn erp-btn--secondary"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openDetail(row.id);
+                            }}
                           >
-                            <Icon name={row.status === 'SUBMITTED' ? 'checkCircle' : 'eye'} size={15} />
+                            <Icon name={row.status === 'SUBMITTED' ? 'checkCircle' : 'eye'} size={14} />
+                            <span>{row.status === 'SUBMITTED' ? 'Verify' : 'Inspect'}</span>
                           </button>
                         </div>
                       </td>

@@ -262,6 +262,7 @@ export default function AdminOverview() {
               <label className="inline-flex items-center gap-2 text-[14px] text-[var(--ink-secondary)] cursor-pointer pb-2">
                 <input
                   type="checkbox"
+                  className="erp-checkbox"
                   disabled={!canManageTerm}
                   checked={workloadForm.enforceHardCap}
                   onChange={(e) =>

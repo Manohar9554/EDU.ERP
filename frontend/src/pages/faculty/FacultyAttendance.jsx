@@ -27,7 +27,8 @@ function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function FacultyAttendance() {
+export default function FacultyAttendance({ view = 'attendance' }) {
+  const isSessionsView = view === 'sessions';
   const [workspace, setWorkspace] = useState({ status: 'loading', data: null, error: '' });
   const [banner, setBanner] = useState(null);
 
@@ -70,14 +71,14 @@ export default function FacultyAttendance() {
       }
 
       setActiveId((prev) => {
-        if (prev) return prev;
+        if (prev || isSessionsView) return prev;
         const activeSession = data.sessions?.find((s) => s.status === 'ACTIVE') || data.sessions?.[0];
         return activeSession ? activeSession.id : null;
       });
     } catch (err) {
       setWorkspace({ status: 'error', data: null, error: err.message || 'Unable to load faculty attendance.' });
     }
-  }, []);
+  }, [isSessionsView]);
 
   const fetchSessionDetail = useCallback(async (id) => {
     if (!id) {
@@ -315,6 +316,107 @@ export default function FacultyAttendance() {
 
   const sessions = workspace.data?.sessions || [];
 
+  if (isSessionsView) {
+    return (
+      <div className="erp-page hod-page">
+        <PageHeader
+          eyebrow="Faculty workspace"
+          title="Recent Sessions"
+          description="Review your past and live attendance sessions. Select a row to inspect or manage its roster."
+        />
+
+        {banner && (
+          <div className={`hod-banner ${banner.tone === 'safe' ? 'is-safe' : 'is-bad'}`} role="status">
+            <span>{banner.text}</span>
+            <button type="button" className="erp-icon-btn" onClick={() => setBanner(null)} aria-label="Dismiss">
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        )}
+
+        <section className="erp-card hod-section">
+          <h2 className="erp-card-title">Your Recent Sessions</h2>
+          {sessions.length === 0 ? (
+            <p className="hod-subtext">You haven&apos;t started any attendance sessions yet.</p>
+          ) : (
+            <div className="hod-table-wrap">
+              <table className="hod-table hod-table--compact">
+                <thead>
+                  <tr>
+                    <th>Subject &amp; Period</th>
+                    <th>Date</th>
+                    <th>Mode</th>
+                    <th className="num">Present</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sessions.map((s) => (
+                    <tr
+                      key={s.id}
+                      className={`hod-click-row ${s.id === activeId ? 'is-selected' : ''}`}
+                      onClick={() => setActiveId(s.id)}
+                    >
+                      <td>
+                        <strong className="erp-primary-cell">{s.subjectCode}</strong> · Div {s.divisionName}
+                        {s.slotStartTime && (
+                          <div className="hod-cell-sub">
+                            {s.slotStartTime}–{s.slotEndTime} {s.slotRoomCode ? `· Rm ${s.slotRoomCode}` : ''}
+                          </div>
+                        )}
+                      </td>
+                      <td className="erp-date-cell">{formatShortDate(s.sessionDate)}</td>
+                      <td>
+                        <span className={`hod-status ${s.mode === 'QR' ? 'is-info' : 'is-neutral'}`}>
+                          {s.mode}
+                        </span>
+                      </td>
+                      <td className="num tabular-nums">
+                        {s.presentCount}/{s.rosterCount ?? s.totalMarked}
+                      </td>
+                      <td>
+                        <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : 'is-neutral'}`}>
+                          {s.status === 'ACTIVE' ? 'Live' : 'Closed'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {activeId ? (
+          <LiveAttendanceSessionCard
+            detail={detail}
+            detailBusy={detailBusy}
+            canMark
+            draftMarks={draftMarks}
+            onChangeMark={(studentId, code) => {
+              const targetRow = detail?.roster?.find((r) => r.studentProfileId === studentId);
+              if (targetRow?.markedVia === 'QR' && targetRow?.status === 'P') return;
+              setDraftMarks((prev) => ({ ...prev, [studentId]: code }));
+            }}
+            onMarkAll={(code) => {
+              if (!detail?.roster) return;
+              const next = {};
+              for (const r of detail.roster) {
+                next[r.studentProfileId] = r.markedVia === 'QR' && r.status === 'P' ? 'P' : code;
+              }
+              setDraftMarks(next);
+            }}
+            onSaveManual={handleSaveManual}
+            manualSaving={manualSaving}
+            onCloseSession={handleCloseSession}
+            closing={closing}
+            onBanner={setBanner}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="erp-page hod-page">
       <PageHeader
@@ -472,6 +574,7 @@ export default function FacultyAttendance() {
                 <label className="hod-check">
                   <input
                     type="checkbox"
+                    className="erp-checkbox"
                     checked={requireLocation}
                     onChange={(e) => setRequireLocation(e.target.checked)}
                   />
@@ -532,7 +635,7 @@ export default function FacultyAttendance() {
           <div className="hod-form-actions">
             <Button
               type="submit"
-              variant={detail?.session ? 'secondary' : 'primary'}
+              variant="primary"
               loading={starting}
               loadingLabel="Saving..."
               disabled={!targetOptions.length}
@@ -568,59 +671,6 @@ export default function FacultyAttendance() {
         closing={closing}
         onBanner={setBanner}
       />
-
-      <section className="erp-card hod-section">
-        <h2 className="erp-card-title">Your Recent Sessions</h2>
-        {sessions.length === 0 ? (
-          <p className="hod-subtext">You haven&apos;t started any attendance sessions yet.</p>
-        ) : (
-          <div className="hod-table-wrap">
-            <table className="hod-table hod-table--compact">
-              <thead>
-                <tr>
-                  <th>Subject &amp; Period</th>
-                  <th>Date</th>
-                  <th>Mode</th>
-                  <th className="num">Present</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((s) => (
-                  <tr
-                    key={s.id}
-                    className={`hod-click-row ${s.id === activeId ? 'is-selected' : ''}`}
-                    onClick={() => setActiveId(s.id)}
-                  >
-                    <td>
-                      <strong className="erp-primary-cell">{s.subjectCode}</strong> · Div {s.divisionName}
-                      {s.slotStartTime && (
-                        <div className="hod-cell-sub">
-                          {s.slotStartTime}–{s.slotEndTime} {s.slotRoomCode ? `· Rm ${s.slotRoomCode}` : ''}
-                        </div>
-                      )}
-                    </td>
-                    <td className="erp-date-cell">{formatShortDate(s.sessionDate)}</td>
-                    <td>
-                      <span className={`hod-status ${s.mode === 'QR' ? 'is-info' : 'is-neutral'}`}>
-                        {s.mode}
-                      </span>
-                    </td>
-                    <td className="num tabular-nums">
-                      {s.presentCount}/{s.rosterCount ?? s.totalMarked}
-                    </td>
-                    <td>
-                      <span className={`hod-status ${s.status === 'ACTIVE' ? 'is-safe' : 'is-neutral'}`}>
-                        {s.status === 'ACTIVE' ? 'Live' : 'Closed'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
     </div>
   );
 }

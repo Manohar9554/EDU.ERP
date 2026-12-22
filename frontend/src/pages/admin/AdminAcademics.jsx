@@ -1169,6 +1169,7 @@ export default function AdminAcademics() {
                       <label className="inline-flex items-center gap-2 text-[14px] text-[var(--ink-secondary)] cursor-pointer">
                         <input
                           type="checkbox"
+                          className="erp-checkbox"
                           checked={Boolean(subForm.isElective)}
                           onChange={(e) => setSubForm((f) => ({ ...f, isElective: e.target.checked }))}
                         />

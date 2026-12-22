@@ -29,7 +29,7 @@ export default function RolePortalLanding() {
                 <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
                 <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
               </button>
-              <button type="button" onClick={handleLogout} className="erp-btn erp-btn--primary">
+              <button type="button" onClick={handleLogout} className="erp-btn erp-btn--secondary">
                 <Icon name="logOut" size={16} />
                 <span>Sign out</span>
               </button>

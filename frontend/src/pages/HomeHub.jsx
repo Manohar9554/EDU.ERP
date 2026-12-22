@@ -206,7 +206,7 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
 
       {showCategoryTabs && (
         <div
-          className="flex items-center gap-2 border-b border-[var(--border-subtle)] overflow-x-auto"
+          className="erp-tabs"
           role="tablist"
           aria-label="Module categories"
         >
@@ -222,11 +222,7 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
               tabIndex={category === cat ? 0 : -1}
               onClick={() => setCategory(cat)}
               onKeyDown={(e) => onTabKeyDown(e, index)}
-              className={`min-h-[44px] px-3 border-0 border-b-2 bg-transparent text-[14px] whitespace-nowrap cursor-pointer ${
-                category === cat
-                  ? 'border-[var(--accent)] text-[var(--ink-primary)] font-semibold'
-                  : 'border-transparent text-[var(--ink-secondary)] font-medium hover:text-[var(--ink-primary)]'
-              }`}
+              className={`erp-tab ${category === cat ? 'is-active' : ''}`}
             >
               {cat}
             </button>

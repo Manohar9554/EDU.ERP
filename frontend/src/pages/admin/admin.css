@@ -129,7 +129,7 @@
   top: 0;
   z-index: 2;
   background-color: var(--table-head-bg);
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   text-align: left;
   font-size: var(--text-label);
   font-weight: 600;
@@ -477,7 +477,7 @@
   height: var(--table-head-h);
   background-color: var(--table-head-bg);
   border-bottom: 1px solid var(--table-head-border);
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   text-align: left;
   font-size: var(--text-label);
   font-weight: 600;

@@ -94,7 +94,7 @@ export default function LiveAttendanceSessionCard({
             <>
               <button
                 type="button"
-                className="erp-btn erp-btn--ghost"
+                className="erp-btn erp-btn--danger"
                 disabled={closing}
                 onClick={() => onCloseSession(false)}
               >
@@ -214,6 +214,8 @@ export default function LiveAttendanceSessionCard({
                                   key={code}
                                   type="button"
                                   disabled={!canMark}
+                                  aria-pressed={chosen === code}
+                                  aria-label={`Mark ${st.studentName} ${code === 'P' ? 'Present' : code === 'A' ? 'Absent' : 'Not applicable'}`}
                                   className={`hod-mark-btn ${chosen === code ? `is-${code}` : ''}`}
                                   onClick={() => onChangeMark(st.studentProfileId, code)}
                                 >

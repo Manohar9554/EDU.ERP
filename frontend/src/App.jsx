@@ -211,7 +211,15 @@ export default function App() {
           path="attendance"
           element={
             <ProtectedRoute requiredPermission="attendance:mark">
-              <FacultyAttendance />
+              <FacultyAttendance key="attendance" view="attendance" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="sessions"
+          element={
+            <ProtectedRoute requiredPermission="attendance:mark">
+              <FacultyAttendance key="sessions" view="sessions" />
             </ProtectedRoute>
           }
         />
