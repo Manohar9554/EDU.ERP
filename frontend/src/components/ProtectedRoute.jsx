@@ -22,7 +22,7 @@ export default function ProtectedRoute({ children, allowedRoles = null, required
   }
 
   if (status !== 'authenticated' || !user) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <Navigate to="/" replace state={{ from: location }} />;
   }
 
   const roleAllowed = !allowedRoles || allowedRoles.includes(user.role);

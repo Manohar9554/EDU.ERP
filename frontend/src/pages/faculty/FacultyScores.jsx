@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   loadFacultyScoreSheet,
   loadFacultyScoreSubjects,
@@ -237,7 +238,9 @@ function termGroupLabel(subject) {
 
 export default function FacultyScores() {
   const [listState, setListState] = useState({ status: 'loading', subjects: [], error: '' });
-  const [selectedId, setSelectedId] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawAllocParam = searchParams.get('allocation');
+  const selectedId = rawAllocParam && /^\d+$/.test(rawAllocParam) ? Number(rawAllocParam) : null;
   const [sheetState, setSheetState] = useState({ status: 'idle', subject: null, students: [], error: '' });
 
   const [initialMarks, setInitialMarks] = useState({});
@@ -296,9 +299,17 @@ export default function FacultyScores() {
     setSlidingSid(null);
   }, []);
 
-  const openSubject = useCallback(
+  const closeSubject = useCallback(() => {
+    setBanner(null);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('allocation');
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const loadSheet = useCallback(
     async (allocationId) => {
-      setSelectedId(allocationId);
       setBanner(null);
       setStudentQuery('');
       setSlidingSid(null);
@@ -328,6 +339,32 @@ export default function FacultyScores() {
     },
     [hydrateSheet]
   );
+
+  const openSubject = useCallback(
+    (allocationId) => {
+      if (String(allocationId) === rawAllocParam) {
+        loadSheet(allocationId);
+        return;
+      }
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('allocation', String(allocationId));
+        return next;
+      });
+    },
+    [loadSheet, rawAllocParam, setSearchParams]
+  );
+
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) loadSheet(selectedId);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, loadSheet]);
 
   useEffect(() => {
     if (entryMode === 'queue' && slidingSid && firstInputRef.current) {
@@ -809,7 +846,7 @@ export default function FacultyScores() {
   if (sheetState.status === 'error' || !subject) {
     return (
       <div className="erp-page">
-        <button type="button" className="fac-back-link" onClick={() => setSelectedId(null)}>
+        <button type="button" className="fac-back-link" onClick={closeSubject}>
           <Icon name="arrowLeft" size={16} />
           <span>All subjects</span>
         </button>
@@ -856,10 +893,7 @@ export default function FacultyScores() {
       <button
         type="button"
         className="fac-back-link"
-        onClick={() => {
-          setSelectedId(null);
-          setBanner(null);
-        }}
+        onClick={closeSubject}
       >
         <Icon name="arrowLeft" size={16} />
         <span>All subjects</span>

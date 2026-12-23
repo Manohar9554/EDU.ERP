@@ -10,7 +10,7 @@ export default function RolePortalLanding() {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login', { replace: true, state: null });
+    navigate('/', { replace: true, state: null });
   };
 
   return (

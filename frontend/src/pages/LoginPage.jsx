@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
 import BrandLogo from '../shared/BrandLogo';
 import Button from '../shared/Button';
@@ -90,19 +90,15 @@ export default function LoginPage() {
   return (
     <div className="login-page" data-theme={theme}>
       <header className="login-topbar">
-        <Link to="/" className="login-brand" aria-label="EDU.ERP home">
+        <div className="login-brand">
           <BrandLogo />
           <span className="login-brand__copy">
             <span className="login-brand__name">EDU.ERP</span>
             <span className="login-brand__sub">Academic Portal</span>
           </span>
-        </Link>
+        </div>
 
         <div className="login-topbar__actions">
-          <Link to="/" className="erp-btn erp-btn--ghost login-back-btn" aria-label="Back to home">
-            <Icon name="arrowLeft" size={15} />
-            <span>Back to home</span>
-          </Link>
           <button
             type="button"
             onClick={toggleTheme}

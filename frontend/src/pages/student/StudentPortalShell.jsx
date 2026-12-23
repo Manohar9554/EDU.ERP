@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
 import { STUDENT_PROFILE } from '../../data/studentProfile';
 import { MODELS, getModelById } from '../../modules/registry';
@@ -13,14 +13,26 @@ import PortalShell from '../../shared/PortalShell';
 import NotificationCenter from '../../models/Notifications/NotificationCenter';
 import '../../App.css';
 
-function readActiveModelId(pathname = '') {
-  if (typeof window !== 'undefined') {
-    const match = window.location.hash.match(/^#model=([a-z0-9-]+)$/i);
-    if (match) return match[1];
+function parseLegacyHashModel(hash = '') {
+  const match = String(hash || '').match(/^#model=([a-z0-9-]+)$/i);
+  if (!match) return null;
+  return getModelById(match[1]) ? match[1] : null;
+}
+
+function parseStudentRouteModel(pathname = '') {
+  const trimmed = String(pathname || '').replace(/\/+$/, '');
+  if (!trimmed || trimmed === '/student') {
+    return { model: null, invalid: false };
   }
-  const pathMatch = String(pathname || '').match(/^\/student\/([a-z0-9-]+)$/i);
-  if (pathMatch && getModelById(pathMatch[1])) return pathMatch[1];
-  return null;
+  if (!trimmed.startsWith('/student/')) {
+    return { model: null, invalid: true };
+  }
+  const slug = trimmed.slice('/student/'.length);
+  if (!slug || slug.includes('/')) {
+    return { model: null, invalid: true };
+  }
+  const model = getModelById(slug);
+  return { model, invalid: !model };
 }
 
 function ModelFallback() {
@@ -35,7 +47,6 @@ function ModelFallback() {
 
 export default function StudentPortalShell() {
   const location = useLocation();
-  const [activeId, setActiveId] = useState(() => readActiveModelId(location.pathname));
   const [profile, setProfile] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -43,7 +54,8 @@ export default function StudentPortalShell() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const activeModel = activeId ? getModelById(activeId) : null;
+  const legacyModelId = parseLegacyHashModel(location.hash);
+  const { model: activeModel, invalid: isInvalidRoute } = parseStudentRouteModel(location.pathname);
   const displayName = user?.name || profile?.name || STUDENT_PROFILE.name;
   const programLabel = profile?.programName || STUDENT_PROFILE.program;
   const academicYearLabel = profile?.academicYear
@@ -74,42 +86,36 @@ export default function StudentPortalShell() {
   }, []);
 
   useEffect(() => {
-    const syncFromLocation = () => setActiveId(readActiveModelId(window.location.pathname));
-    Promise.resolve().then(() => {
-      syncFromLocation();
-    });
-    window.addEventListener('hashchange', syncFromLocation);
-    window.addEventListener('popstate', syncFromLocation);
-    return () => {
-      window.removeEventListener('hashchange', syncFromLocation);
-      window.removeEventListener('popstate', syncFromLocation);
-    };
-  }, [location.pathname]);
-
-  useEffect(() => {
     document.title = activeModel ? `${activeModel.title} · EDU.ERP` : 'EDU.ERP — Student Portal';
   }, [activeModel]);
 
   const openModel = useCallback(
     (id) => {
-      setActiveId(id);
-      if (window.location.pathname !== '/student') {
-        navigate(`/student#model=${id}`);
+      if (!getModelById(id)) {
+        navigate('/student');
         return;
       }
-      if (window.location.hash !== `#model=${id}`) {
-        window.location.hash = `model=${id}`;
+      const nextPath = `/student/${id}`;
+      if (location.pathname !== nextPath || location.hash) {
+        navigate(nextPath);
       }
     },
-    [navigate]
+    [location.hash, location.pathname, navigate]
   );
 
   const goHome = useCallback(() => {
-    setActiveId(null);
-    if (window.location.pathname !== '/student' || window.location.hash) {
+    if (location.pathname !== '/student' || location.hash) {
       navigate('/student');
     }
-  }, [navigate]);
+  }, [location.hash, location.pathname, navigate]);
+
+  if (legacyModelId) {
+    return <Navigate to={`/student/${legacyModelId}`} replace />;
+  }
+
+  if (isInvalidRoute) {
+    return <Navigate to="/student" replace />;
+  }
 
   const ActiveComponent = activeModel?.component || null;
 

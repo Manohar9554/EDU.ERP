@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import { defaultRouteForRole, useAuth } from './context/authUtils';
-import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RolePortalLanding from './pages/RolePortalLanding';
 import HodDashboard from './pages/hod/HodDashboard';
@@ -25,7 +24,7 @@ import AdminUsersRbac from './pages/admin/AdminUsersRbac';
 import StudentPortalShell from './pages/student/StudentPortalShell';
 import './App.css';
 
-function HomeOrLanding() {
+function SignInRoute() {
   const { status, user } = useAuth();
   if (status === 'checking') {
     return (
@@ -38,7 +37,12 @@ function HomeOrLanding() {
   if (status === 'authenticated' && user) {
     return <Navigate to={defaultRouteForRole(user.role)} replace />;
   }
-  return <LandingPage />;
+  return <LoginPage />;
+}
+
+function RedirectToSignIn() {
+  const location = useLocation();
+  return <Navigate to="/" replace state={location.state} />;
 }
 
 function RoleHomeRedirect() {
@@ -76,9 +80,9 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<HomeOrLanding />} />
-      <Route path="/overview" element={<LandingPage />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<SignInRoute />} />
+      <Route path="/login" element={<RedirectToSignIn />} />
+      <Route path="/overview" element={<Navigate to="/" replace />} />
 
       <Route
         path="/admin"

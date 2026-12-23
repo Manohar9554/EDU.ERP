@@ -59,7 +59,11 @@ export default function AdminLayout() {
     mobileLabel: item.mobileLabel,
     icon: item.icon,
     active: isRouteActive(item.path),
-    onClick: () => navigate(item.path),
+    onClick: () => {
+      if (location.pathname !== item.path || location.search) {
+        navigate(item.path);
+      }
+    },
   }));
 
   const initials = (user?.name || 'SA')

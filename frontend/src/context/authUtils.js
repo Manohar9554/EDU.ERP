@@ -15,7 +15,7 @@ export function defaultRouteForRole(role) {
     case 'HOD':
       return '/hod';
     default:
-      return '/login';
+      return '/';
   }
 }
 

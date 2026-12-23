@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   approveHodScores,
   loadHodScoreDetail,
@@ -42,7 +43,10 @@ export default function HodScoresVerification() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [semesterFilter, setSemesterFilter] = useState('all');
 
-  const [selectedId, setSelectedId] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawApprovalParam = searchParams.get('approval');
+  const selectedId =
+    rawApprovalParam && /^\d+$/.test(rawApprovalParam) ? Number(rawApprovalParam) : null;
   const [detailState, setDetailState] = useState({
     status: 'idle',
     approval: null,
@@ -93,8 +97,16 @@ export default function HodScoresVerification() {
     });
   }, [loadQueue]);
 
-  const openDetail = useCallback(async (scopeId) => {
-    setSelectedId(scopeId);
+  const closeDetail = useCallback(() => {
+    setBanner({ type: '', text: '' });
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('approval');
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const fetchDetail = useCallback(async (scopeId) => {
     setBanner({ type: '', text: '' });
     setDetailState({ status: 'loading', approval: null, students: [], reviews: [], error: '' });
     try {
@@ -116,6 +128,32 @@ export default function HodScoresVerification() {
       });
     }
   }, []);
+
+  const openDetail = useCallback(
+    (scopeId) => {
+      if (String(scopeId) === rawApprovalParam) {
+        fetchDetail(scopeId);
+        return;
+      }
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('approval', String(scopeId));
+        return next;
+      });
+    },
+    [fetchDetail, rawApprovalParam, setSearchParams]
+  );
+
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) fetchDetail(selectedId);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, fetchDetail]);
 
   const handleApprove = async () => {
     if (!detailState.approval || actionBusy) return;
@@ -189,7 +227,7 @@ export default function HodScoresVerification() {
     if (detailState.status === 'error' || !detailState.approval) {
       return (
         <div className="erp-page">
-          <button type="button" className="erp-btn erp-btn--ghost" onClick={() => setSelectedId(null)}>
+          <button type="button" className="erp-btn erp-btn--ghost" onClick={closeDetail}>
             <Icon name="arrowLeft" size={16} />
             <span>Back to verification queue</span>
           </button>
@@ -213,10 +251,7 @@ export default function HodScoresVerification() {
         <button
           type="button"
           className="erp-btn erp-btn--ghost"
-          onClick={() => {
-            setSelectedId(null);
-            setBanner({ type: '', text: '' });
-          }}
+          onClick={closeDetail}
         >
           <Icon name="arrowLeft" size={16} />
           <span>All CE verification records</span>

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authUtils';
 import BrandLogo from './BrandLogo';
 import Icon from './icons';
@@ -25,14 +25,19 @@ export default function PortalShell({
 }) {
   const { user, logout } = useAuth();
   const { resolved: theme, toggle: toggleTheme } = useColorScheme();
+  const location = useLocation();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login', { replace: true, state: null });
+    navigate('/', { replace: true, state: null });
   };
 
-  const goHome = () => navigate(homePath);
+  const goHome = () => {
+    if (location.pathname !== homePath || location.search) {
+      navigate(homePath);
+    }
+  };
   const nextThemeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
   return (
