@@ -299,7 +299,7 @@ export default function HodDashboard() {
         <div className="erp-card">
           <EmptyState
             title="No department is linked to this account"
-            detail="Ask a Super Admin to assign this HOD account to a department before using the workspace."
+            detail="Ask an Admin to assign this HOD account to a department before using the workspace."
             icon="building"
           />
         </div>

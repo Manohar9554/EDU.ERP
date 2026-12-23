@@ -105,19 +105,33 @@ function withStudentData(models, overview) {
       };
     }
 
-    if (model.id === 'exam-results' && results) {
-      const passed = String(results.status).toUpperCase() === 'PASS';
+    if (model.id === 'exam-results') {
+      if (results) {
+        const passed = String(results.status).toUpperCase() === 'PASS';
+        return {
+          ...model,
+          tone: passed ? 'safe' : 'bad',
+          highlight: {
+            value: formatNumber(results.sgpa),
+            label: 'SGPA',
+            secondary: `CGPA ${formatNumber(results.cgpa)}`,
+            status: passed ? 'Pass' : results.status,
+            tone: passed ? 'safe' : 'bad',
+          },
+          liveSummary: `Semester ${results.semester} · SGPA ${formatNumber(results.sgpa)} · CGPA ${formatNumber(results.cgpa)} · ${passed ? 'Pass' : results.status}`,
+        };
+      }
       return {
         ...model,
-        tone: passed ? 'safe' : 'bad',
+        tone: 'neutral',
         highlight: {
-          value: formatNumber(results.sgpa),
+          value: '—',
           label: 'SGPA',
-          secondary: `CGPA ${formatNumber(results.cgpa)}`,
-          status: passed ? 'Pass' : results.status,
-          tone: passed ? 'safe' : 'bad',
+          secondary: 'CGPA —',
+          status: 'Not declared',
+          tone: 'neutral',
         },
-        liveSummary: `Semester ${results.semester} · SGPA ${formatNumber(results.sgpa)} · CGPA ${formatNumber(results.cgpa)} · ${passed ? 'Pass' : results.status}`,
+        liveSummary: 'No university exam results published yet',
       };
     }
 

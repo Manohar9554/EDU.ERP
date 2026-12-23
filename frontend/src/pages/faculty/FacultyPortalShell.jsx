@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
+import ChangePasswordDialog from '../../shared/ChangePasswordDialog';
 import ErrorBoundary from '../../shared/ErrorBoundary';
+import Icon from '../../shared/icons';
 import PortalShell from '../../shared/PortalShell';
 
 export default function FacultyPortalShell() {
   const { user, hasPermission } = useAuth();
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -59,22 +63,49 @@ export default function FacultyPortalShell() {
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
+  const accountItems = [
+    {
+      key: 'password',
+      label: 'Change password',
+      icon: 'lock',
+      active: false,
+      onClick: () => setPasswordOpen(true),
+    },
+  ];
+
   return (
-    <PortalShell
-      brandSub="Faculty Portal"
-      homePath="/faculty/attendance"
-      mobileHomeLabel="Go to Faculty Portal"
-      sidebarAriaLabel="Faculty sidebar"
-      bottomAriaLabel="Faculty mobile navigation"
-      sidebarGroups={[{ label: 'Teaching', items: shellItems }]}
-      bottomItems={shellItems}
-      footerName={user?.name || 'Faculty'}
-      footerMeta="Academic Year 2026–27"
-      initials={initials || 'FA'}
-    >
-      <ErrorBoundary key={location.pathname} onBack={() => navigate('/faculty/attendance')}>
-        <Outlet />
-      </ErrorBoundary>
-    </PortalShell>
+    <>
+      <PortalShell
+        brandSub="Faculty Portal"
+        homePath="/faculty/attendance"
+        mobileHomeLabel="Go to Faculty Portal"
+        sidebarAriaLabel="Faculty sidebar"
+        bottomAriaLabel="Faculty mobile navigation"
+        sidebarGroups={[
+          { label: 'Teaching', items: shellItems },
+          { label: 'Account', items: accountItems },
+        ]}
+        bottomItems={shellItems}
+        mobileActions={
+          <button
+            type="button"
+            onClick={() => setPasswordOpen(true)}
+            aria-label="Change password"
+            className="erp-icon-btn"
+          >
+            <Icon name="lock" size={16} />
+          </button>
+        }
+        footerName={user?.name || 'Faculty'}
+        footerMeta="Academic Year 2026–27"
+        initials={initials || 'FA'}
+      >
+        <ErrorBoundary key={location.pathname} onBack={() => navigate('/faculty/attendance')}>
+          <Outlet />
+        </ErrorBoundary>
+      </PortalShell>
+
+      <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+    </>
   );
 }

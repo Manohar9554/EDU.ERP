@@ -455,7 +455,7 @@ export default function AdminUsersRbac() {
   };
 
   const roleOptions = [
-    { value: 'SUPER_ADMIN', label: 'Super Admin' },
+    { value: 'SUPER_ADMIN', label: 'Admin' },
     { value: 'PRINCIPAL', label: 'Principal' },
     { value: 'HOD', label: 'HOD' },
     { value: 'FACULTY', label: 'Faculty' },

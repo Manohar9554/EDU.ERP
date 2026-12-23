@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
+import ChangePasswordDialog from '../../shared/ChangePasswordDialog';
 import ErrorBoundary from '../../shared/ErrorBoundary';
+import Icon from '../../shared/icons';
 import PortalShell from '../../shared/PortalShell';
 
 export default function HodPortalShell() {
   const { user, hasPermission } = useAuth();
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -70,22 +74,49 @@ export default function HodPortalShell() {
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
+  const accountItems = [
+    {
+      key: 'password',
+      label: 'Change password',
+      icon: 'lock',
+      active: false,
+      onClick: () => setPasswordOpen(true),
+    },
+  ];
+
   return (
-    <PortalShell
-      brandSub="HOD Portal"
-      homePath="/hod"
-      mobileHomeLabel="Go to HOD Dashboard"
-      sidebarAriaLabel="HOD sidebar"
-      bottomAriaLabel="HOD mobile navigation"
-      sidebarGroups={[{ label: 'Department Workspace', items: shellItems }]}
-      bottomItems={shellItems}
-      footerName={user?.name || 'Head of Department'}
-      footerMeta={user?.roleName || user?.role || 'HOD'}
-      initials={initials || 'HOD'}
-    >
-      <ErrorBoundary key={location.pathname} onBack={() => navigate('/hod')}>
-        <Outlet />
-      </ErrorBoundary>
-    </PortalShell>
+    <>
+      <PortalShell
+        brandSub="HOD Portal"
+        homePath="/hod"
+        mobileHomeLabel="Go to HOD Dashboard"
+        sidebarAriaLabel="HOD sidebar"
+        bottomAriaLabel="HOD mobile navigation"
+        sidebarGroups={[
+          { label: 'Department Workspace', items: shellItems },
+          { label: 'Account', items: accountItems },
+        ]}
+        bottomItems={shellItems}
+        mobileActions={
+          <button
+            type="button"
+            onClick={() => setPasswordOpen(true)}
+            aria-label="Change password"
+            className="erp-icon-btn"
+          >
+            <Icon name="lock" size={16} />
+          </button>
+        }
+        footerName={user?.name || 'Head of Department'}
+        footerMeta={user?.roleName || user?.role || 'HOD'}
+        initials={initials || 'HOD'}
+      >
+        <ErrorBoundary key={location.pathname} onBack={() => navigate('/hod')}>
+          <Outlet />
+        </ErrorBoundary>
+      </PortalShell>
+
+      <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+    </>
   );
 }

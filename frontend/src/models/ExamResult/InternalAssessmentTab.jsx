@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import { formatShortDate } from '../../lib/formatUtils';
 import { loadStudentInternalMarks } from '../../lib/studentApi';
-
 import {
-  RING_CIRCUMFERENCE,
-  RING_RADIUS,
   band,
   fmtScore,
   normalizeSubject,
@@ -21,10 +18,13 @@ const ASSESSMENT_OPTIONS = [
 ];
 
 const SORT_OPTIONS = [
-  { key: 'default', label: 'Default order' },
-  { key: 'high', label: 'Highest first' },
-  { key: 'low', label: 'Lowest first' },
+  { key: 'default', label: 'Default' },
+  { key: 'high', label: 'Highest' },
+  { key: 'low', label: 'Lowest' },
 ];
+
+const MINI_RING_RADIUS = 22;
+const MINI_RING_CIRCUMFERENCE = 2 * Math.PI * MINI_RING_RADIUS;
 
 function resolveAssessmentEntry(subject, assessmentKey) {
   const { ia1, ia2 } = subject;
@@ -94,7 +94,7 @@ function resolveAssessmentEntry(subject, assessmentKey) {
 
 function EmptyState({ title, body }) {
   return (
-    <div className="result-card erp-card result-state">
+    <div className="result-card erp-card result-state oa-panel-in">
       <h3>{title}</h3>
       <p>{body}</p>
     </div>
@@ -103,10 +103,87 @@ function EmptyState({ title, body }) {
 
 function Skeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading internal assessment marks" className="grid gap-6">
-      <div className="erp-skel h-40" />
-      <div className="erp-skel h-56" />
-      <div className="erp-skel h-44" />
+    <div aria-busy="true" aria-label="Loading internal assessment marks" className="grid gap-3">
+      <div className="erp-skel h-20" />
+      <div className="erp-skel h-80" />
+    </div>
+  );
+}
+
+function IaDetailStrip({ item, assessment }) {
+  const { subject } = item;
+  return (
+    <div className="oa-detail">
+      <div className="oa-detail__grid">
+        {item.tests.map((test) => {
+          const isCounted =
+            assessment === 'overall' &&
+            test.entered &&
+            (item.winnerKey === 'tie' || item.winnerKey === test.roleKey);
+          const testPct =
+            test.entered && test.max > 0 ? Math.round((test.score / test.max) * 100) : 0;
+          const testBand = test.entered ? band(testPct) : null;
+
+          return (
+            <div
+              key={test.key}
+              className={`oa-detail__tile ${!test.entered ? 'is-na' : ''} ${isCounted ? 'is-counted' : ''}`}
+            >
+              <div className="oa-detail__tile-top">
+                <span>{test.label}</span>
+                {isCounted ? (
+                  <span className="oa-counted-pill">{item.winner === 'Tie' ? 'Tied' : 'Best'}</span>
+                ) : (
+                  test.entered && !test.absent && <span className="tabular-nums">{testPct}%</span>
+                )}
+              </div>
+              <div className="oa-detail__tile-val tabular-nums">
+                {!test.entered ? (
+                  <span className="oa-muted">Pending</span>
+                ) : test.absent ? (
+                  <span className="oa-ab">AB</span>
+                ) : (
+                  <>
+                    <strong>{fmtScore(test.score)}</strong>
+                    <small>/{fmtScore(test.max)}</small>
+                  </>
+                )}
+              </div>
+              <div className="oa-detail__bar" aria-hidden="true">
+                <span
+                  style={{
+                    transform: `scaleX(${test.entered ? testPct / 100 : 0})`,
+                    backgroundColor: testBand ? testBand.color : 'transparent',
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="oa-detail__foot tabular-nums">
+        <div className="oa-ledger">
+          <span>
+            {assessment === 'overall' ? 'Selected best' : 'Score'}{' '}
+            <strong>{fmtScore(item.score)}/{fmtScore(item.outOf)}</strong>
+          </span>
+          {subject.calc?.bestMax > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                Scaled into CE{' '}
+                <strong>{fmtScore(subject.calc.best)}/{fmtScore(subject.calc.bestMax)}</strong>
+              </span>
+            </>
+          )}
+        </div>
+        {subject.reviewedAt && (
+          <span className="oa-detail__date">
+            Approved {formatShortDate(subject.reviewedAt)}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -117,8 +194,7 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
   const [assessment, setAssessment] = useState('overall');
   const [course, setCourse] = useState('all');
   const [sortBy, setSortBy] = useState('default');
-  const [openCodes, setOpenCodes] = useState(() => new Set());
-  const detailsRefs = useRef(new Map());
+  const [expandedCodes, setExpandedCodes] = useState(() => new Set());
 
   const fetchMarks = useCallback(async () => {
     setState((prev) => ({ ...prev, status: 'loading', error: '' }));
@@ -201,7 +277,6 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
     [entriesForAssessment]
   );
 
-  // Both the summary card and the bars/details strictly follow the selected course.
   const displayedEntries = useMemo(() => {
     const filtered =
       effectiveCourse === 'all'
@@ -213,34 +288,69 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
     return list;
   }, [entriesForAssessment, effectiveCourse, sortBy]);
 
-  const summary = useMemo(() => {
+  const totals = useMemo(() => {
+    let ia1Earned = 0;
+    let ia1Max = 0;
+    let ia2Earned = 0;
+    let ia2Max = 0;
+    let ceBestEarned = 0;
+    let ceBestMax = 0;
+
+    for (const item of displayedEntries) {
+      const { ia1, ia2, calc } = item.subject;
+      if (ia1?.entered) {
+        ia1Earned = round1(ia1Earned + ia1.score);
+        ia1Max = round1(ia1Max + ia1.max);
+      }
+      if (ia2?.entered) {
+        ia2Earned = round1(ia2Earned + ia2.score);
+        ia2Max = round1(ia2Max + ia2.max);
+      }
+      if (calc?.bestMax > 0) {
+        ceBestEarned = round1(ceBestEarned + Number(calc.best || 0));
+        ceBestMax = round1(ceBestMax + Number(calc.bestMax || 0));
+      }
+    }
+
     const earned = round1(displayedEntries.reduce((sum, item) => sum + item.score, 0));
     const max = round1(displayedEntries.reduce((sum, item) => sum + item.outOf, 0));
     const pct = max > 0 ? Math.round((earned / max) * 100) : 0;
-    const single = displayedEntries.length === 1 ? displayedEntries[0] : null;
+
+    const approvalDates = [
+      ...new Set(
+        displayedEntries
+          .map((item) => (item.subject.reviewedAt ? formatShortDate(item.subject.reviewedAt) : null))
+          .filter(Boolean)
+      ),
+    ];
+
     return {
       earned,
       max,
       pct,
       band: band(pct),
       count: displayedEntries.length,
-      totalPublished: semesterSubjects.length,
-      single,
+      ia1Earned,
+      ia1Max,
+      ia2Earned,
+      ia2Max,
+      ceBestEarned,
+      ceBestMax,
+      approvedLabel:
+        approvalDates.length === 1
+          ? approvalDates[0]
+          : approvalDates.length > 1
+            ? 'Multiple dates'
+            : null,
     };
-  }, [displayedEntries, semesterSubjects.length]);
+  }, [displayedEntries]);
 
-  const jumpToSubject = (code) => {
-    setOpenCodes((prev) => {
+  const toggleRow = (code) => {
+    setExpandedCodes((prev) => {
       const next = new Set(prev);
-      next.add(code);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
       return next;
-    });
-    window.requestAnimationFrame(() => {
-      const el = detailsRefs.current.get(code);
-      if (el) {
-        el.open = true;
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
     });
   };
 
@@ -250,7 +360,7 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
 
   if (state.status === 'error') {
     return (
-      <div className="result-card erp-card result-state" role="alert">
+      <div className="result-card erp-card result-state oa-panel-in" role="alert">
         <h3>Couldn&apos;t load internal assessment marks</h3>
         <p>{state.error}</p>
         <button type="button" className="erp-btn erp-btn--primary" onClick={fetchMarks}>
@@ -269,18 +379,23 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
     );
   }
 
-  const dashOffset = RING_CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, summary.pct)) / 100);
-  const assessmentTitle =
+  const dashOffset = MINI_RING_CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, totals.pct)) / 100);
+  const headingLabel =
     assessment === 'overall'
-      ? 'Overall percentage'
+      ? 'Best of IA-1 / IA-2'
       : assessment === 'ia1'
-        ? 'IA-1 percentage'
-        : 'IA-2 percentage';
+        ? 'Internal Assessment 1'
+        : 'Internal Assessment 2';
+  const showIa1Col = assessment !== 'ia2';
+  const showIa2Col = assessment !== 'ia1';
+  const showBestCol = assessment === 'overall';
+  const totalCols = 2 + (showIa1Col ? 1 : 0) + (showIa2Col ? 1 : 0) + (showBestCol ? 1 : 0) + 1;
+  const animKey = `${selectedSem}-${assessment}-${effectiveCourse}-${sortBy}`;
 
   return (
-    <div className="ia-body">
-      {/* Reference-aligned filters: Semester (full row on mobile) + Assessment + Course */}
-      <div className="ia-filters" role="group" aria-label="Internal assessment filters">
+    <div className="oa-body oa-panel-in">
+      {/* Unified Filter Bar */}
+      <div className="ia-filters oa-filters" role="group" aria-label="Internal assessment filters">
         <div className="ia-filters__sem">
           <CustomSelect
             label="Semester"
@@ -289,7 +404,7 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
             onChange={(val) => {
               setSelectedSem(val);
               setCourse('all');
-              setOpenCodes(new Set());
+              setExpandedCodes(new Set());
             }}
           />
         </div>
@@ -299,14 +414,17 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
           options={ASSESSMENT_OPTIONS}
           onChange={(val) => {
             setAssessment(val);
-            setOpenCodes(new Set());
+            setExpandedCodes(new Set());
           }}
         />
         <CustomSelect
           label="Course"
           value={effectiveCourse}
           options={courseOptions}
-          onChange={setCourse}
+          onChange={(val) => {
+            setCourse(val);
+            if (val !== 'all') setExpandedCodes(new Set([val]));
+          }}
         />
       </div>
 
@@ -317,158 +435,64 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
         />
       ) : (
         <>
-          {/* Hero Summary Card */}
-          <section className="erp-card ia-hero" aria-label="Internal assessment summary">
-            <div
-              className="ia-ring"
-              role="img"
-              aria-label={`Score ${fmtScore(summary.earned)} out of ${fmtScore(summary.max)} (${summary.pct}%)`}
-            >
-              <svg viewBox="0 0 128 128" aria-hidden="true">
-                <circle
-                  cx="64"
-                  cy="64"
-                  r={RING_RADIUS}
-                  fill="none"
-                  className="ia-ring__track"
-                  strokeWidth="12"
-                />
-                <circle
-                  cx="64"
-                  cy="64"
-                  r={RING_RADIUS}
-                  fill="none"
-                  stroke={summary.band.color}
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeDasharray={RING_CIRCUMFERENCE}
-                  strokeDashoffset={dashOffset}
-                  className="ia-ring__fill"
-                />
-              </svg>
-              <div className="ia-ring__center tabular-nums">
-                <strong>{fmtScore(summary.earned)}</strong>
-                <span>out of {fmtScore(summary.max)}</span>
-              </div>
-            </div>
-
-            <dl className="ia-stats">
-              <div className="ia-stat">
-                <dt>{assessmentTitle}</dt>
-                <dd className="tabular-nums">{summary.pct}%</dd>
+          {/* Calm Single-Row Summary */}
+          <section className="erp-card oa-summary" aria-label="Internal assessment summary">
+            <div className="oa-summary__lead">
+              <div
+                className="oa-ring"
+                role="img"
+                aria-label={`${headingLabel}: ${totals.pct}%`}
+              >
+                <svg viewBox="0 0 52 52" aria-hidden="true">
+                  <circle
+                    cx="26"
+                    cy="26"
+                    r={MINI_RING_RADIUS}
+                    fill="none"
+                    className="ia-ring__track"
+                    strokeWidth="4.5"
+                  />
+                  <circle
+                    key={animKey}
+                    cx="26"
+                    cy="26"
+                    r={MINI_RING_RADIUS}
+                    fill="none"
+                    stroke={totals.band.color}
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={MINI_RING_CIRCUMFERENCE}
+                    style={{ '--ring-target': dashOffset, '--ring-full': MINI_RING_CIRCUMFERENCE }}
+                    className="oa-ring__fill"
+                  />
+                </svg>
+                <span className="oa-ring__pct tabular-nums">{totals.pct}%</span>
               </div>
 
-              {summary.single ? (
-                <div className="ia-stat">
-                  <dt>{assessment === 'overall' ? 'Best assessment' : 'Assessment'}</dt>
-                  <dd>
-                    <span className="erp-chip erp-chip--info">
-                      {summary.single.winner === 'Tie'
-                        ? 'IA-1 & IA-2 tied'
-                        : summary.single.winner}
-                    </span>
-                  </dd>
-                </div>
-              ) : (
-                <div className="ia-stat">
-                  <dt>Subjects counted</dt>
-                  <dd className="tabular-nums">
-                    {summary.count}
-                    {summary.totalPublished !== summary.count
-                      ? ` of ${summary.totalPublished}`
-                      : ''}
-                  </dd>
-                </div>
-              )}
-
-              <div className="ia-stat">
-                <dt>Standing</dt>
-                <dd>
-                  <span className={`erp-chip erp-chip--${summary.band.key}`}>
-                    {summary.band.label}
+              <div className="oa-summary__text">
+                <h2 className="oa-summary__title">
+                  {headingLabel}
+                  <span className="oa-summary__score tabular-nums">
+                    {fmtScore(totals.earned)}<small>/{fmtScore(totals.max)}</small>
                   </span>
-                </dd>
+                </h2>
+                <p className="oa-summary__meta tabular-nums">
+                  {totals.count} course{totals.count === 1 ? '' : 's'}
+                  {assessment === 'overall' ? ' · Higher exam counts per subject' : ''}
+                  {totals.approvedLabel ? ` · Approved ${totals.approvedLabel}` : ''}
+                </p>
               </div>
-            </dl>
-          </section>
-
-          {assessment === 'overall' && (
-            <p className="result-note ia-note">
-              Overall takes the better of IA-1 and IA-2 per subject (not the sum).
-            </p>
-          )}
-
-          {/* Score by Subject */}
-          <section className="erp-card ia-section-card" aria-labelledby="ia-bars-heading">
-            <div className="result-card__head">
-              <h2 id="ia-bars-heading" className="erp-card-title">
-                Score by subject
-                {assessment === 'overall' ? ' (Best of IA-1 / IA-2)' : ''}
-              </h2>
-              <span className="result-card__meta tabular-nums">
-                {displayedEntries.length} course{displayedEntries.length === 1 ? '' : 's'}
-              </span>
             </div>
 
-            <div className="ia-bars">
-              {displayedEntries.map((item) => {
-                const b = band(item.pct);
-                return (
-                  <button
-                    key={item.subject.subjectCode}
-                    type="button"
-                    className="ia-bar-row"
-                    onClick={() => jumpToSubject(item.subject.subjectCode)}
-                    aria-label={`${item.subject.subjectName || item.subject.subjectCode} ${fmtScore(item.score)} out of ${fmtScore(item.outOf)}, show details`}
-                  >
-                    <span className="ia-bar-row__code">{item.subject.subjectCode}</span>
-                    <span className="ia-bar-track" aria-hidden="true">
-                      <span
-                        className="ia-bar-fill"
-                        style={{ width: `${item.pct}%`, backgroundColor: b.color }}
-                      />
-                    </span>
-                    <span className="ia-bar-row__score tabular-nums">
-                      <strong>{fmtScore(item.score)}</strong>/{fmtScore(item.outOf)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="ia-legend" aria-label="Performance bands">
-              <span>
-                <i style={{ backgroundColor: 'var(--safe-fg)' }} aria-hidden="true" />
-                90%+
-              </span>
-              <span>
-                <i style={{ backgroundColor: 'var(--info-fg)' }} aria-hidden="true" />
-                75–89%
-              </span>
-              <span>
-                <i style={{ backgroundColor: 'var(--warn-fg)' }} aria-hidden="true" />
-                60–74%
-              </span>
-              <span>
-                <i style={{ backgroundColor: 'var(--bad-fg)' }} aria-hidden="true" />
-                Below 60%
-              </span>
-            </div>
-          </section>
-
-          {/* Subject Details Accordion */}
-          <section className="ia-details-wrap" aria-labelledby="ia-details-heading">
-            <div className="ia-details-head">
-              <h2 id="ia-details-heading" className="erp-section-title">
-                Subject details
-              </h2>
+            <div className="oa-summary__right">
+              <span className={`erp-chip erp-chip--${totals.band.key}`}>{totals.band.label}</span>
               {displayedEntries.length > 1 && (
-                <div className="ia-sortbar" role="group" aria-label="Sort subjects">
+                <div className="oa-sort" role="group" aria-label="Sort subjects">
                   {SORT_OPTIONS.map((opt) => (
                     <button
                       key={opt.key}
                       type="button"
-                      className={`ia-sort-pill ${sortBy === opt.key ? 'is-active' : ''}`}
+                      className={`oa-sort__btn ${sortBy === opt.key ? 'is-active' : ''}`}
                       aria-pressed={sortBy === opt.key}
                       onClick={() => setSortBy(opt.key)}
                     >
@@ -478,150 +502,261 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
                 </div>
               )}
             </div>
+          </section>
 
-            <div className="ia-cards">
-              {displayedEntries.map((item) => {
-                const { subject } = item;
-                const b = band(item.pct);
-                const isSingle = displayedEntries.length === 1;
-                const isOpen = isSingle || openCodes.has(subject.subjectCode);
-                const iaSummaryText =
-                  assessment === 'overall'
-                    ? [
-                        subject.ia1
-                          ? `${subject.ia1.label}: ${subject.ia1.entered ? (subject.ia1.absent ? 'AB' : fmtScore(subject.ia1.score)) : 'Pending'}`
-                          : null,
-                        subject.ia2
-                          ? `${subject.ia2.label}: ${subject.ia2.entered ? (subject.ia2.absent ? 'AB' : fmtScore(subject.ia2.score)) : 'Pending'}`
-                          : null,
-                        item.winner === 'Tie' ? 'Tied' : `Best: ${item.winner}`,
-                        `${item.pct}%`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : `${item.absent ? 'Absent' : b.label} · ${item.pct}%`;
+          {/* Desktop: Unified Calm Marksheet Table */}
+          <section className="oa-table-card" aria-label="Internal assessment marks by subject">
+            <div className="oa-table-scroll">
+              <table className="oa-table">
+                <thead>
+                  <tr>
+                    <th scope="col" className="oa-col-subj">Subject</th>
+                    {showIa1Col && <th scope="col" className="num">IA-1</th>}
+                    {showIa2Col && <th scope="col" className="num">IA-2</th>}
+                    {showBestCol && <th scope="col" className="num">Best</th>}
+                    <th scope="col" className="num">Into CE</th>
+                    <th scope="col" className="oa-col-chev" aria-label="Row details" />
+                  </tr>
+                </thead>
+                <tbody key={animKey}>
+                  {displayedEntries.map((item, idx) => {
+                    const { subject } = item;
+                    const b = band(item.pct);
+                    const isOpen =
+                      displayedEntries.length === 1 || expandedCodes.has(subject.subjectCode);
+                    const ia1Winner =
+                      assessment === 'overall' &&
+                      subject.ia1?.entered &&
+                      (item.winnerKey === 'ia1' || item.winnerKey === 'tie');
+                    const ia2Winner =
+                      assessment === 'overall' &&
+                      subject.ia2?.entered &&
+                      (item.winnerKey === 'ia2' || item.winnerKey === 'tie');
 
-                return (
-                  <details
-                    key={subject.subjectCode}
-                    className="ia-sub-card"
-                    open={isOpen}
-                    ref={(el) => {
-                      if (el) detailsRefs.current.set(subject.subjectCode, el);
-                      else detailsRefs.current.delete(subject.subjectCode);
-                    }}
-                    onToggle={(e) => {
-                      if (isSingle) return;
-                      const opened = e.currentTarget.open;
-                      setOpenCodes((prev) => {
-                        if (prev.has(subject.subjectCode) === opened) return prev;
-                        const next = new Set(prev);
-                        if (opened) next.add(subject.subjectCode);
-                        else next.delete(subject.subjectCode);
-                        return next;
-                      });
-                    }}
-                  >
-                    <summary className="ia-sub-summary">
-                      <span
-                        className="ia-sub-stripe"
-                        style={{ backgroundColor: b.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="ia-sub-title">
-                        <strong>
-                          {subject.subjectName || subject.subjectCode}
-                        </strong>
-                        <small>
-                          {subject.subjectCode} · {iaSummaryText}
-                        </small>
-                      </span>
-                      <span className="ia-sub-pts tabular-nums">
-                        {fmtScore(item.score)}
-                        <small> / {fmtScore(item.outOf)}</small>
-                      </span>
-                      <Icon name="chevDown" size={16} className="ia-sub-chev" />
-                    </summary>
+                    return (
+                      <Fragment key={subject.subjectCode}>
+                        <tr
+                          className={`oa-row oa-row-in ${isOpen ? 'is-open' : ''}`}
+                          style={{ '--row-idx': Math.min(idx, 10) }}
+                          onClick={() => toggleRow(subject.subjectCode)}
+                          aria-expanded={isOpen}
+                        >
+                          <td className="oa-col-subj">
+                            <div className="oa-subj-name">
+                              {subject.subjectName || subject.subjectCode}
+                            </div>
+                            <div className="oa-subj-meta">
+                              <span className="oa-mono">{subject.subjectCode}</span>
+                              {assessment === 'overall' && (
+                                <span className="oa-winner-note">
+                                  {item.winner === 'Tie' ? 'IA-1 & IA-2 tied' : `Best: ${item.winner}`}
+                                </span>
+                              )}
+                            </div>
+                          </td>
 
-                    <div className="ia-sub-body">
-                      <div className="ia-sub-block">
-                        <h3>
-                          {assessment === 'overall'
-                            ? 'IA-1 & IA-2 scores (better counts)'
-                            : `${item.tests[0]?.label || assessment.toUpperCase()} score`}
-                        </h3>
-                        <div className="ia-comp-grid">
-                          {item.tests.map((test) => {
-                            const isCounted =
-                              assessment === 'overall' &&
-                              test.entered &&
-                              (item.winnerKey === 'tie' || item.winnerKey === test.roleKey);
-                            const testPct =
-                              test.entered && test.max > 0
-                                ? Math.round((test.score / test.max) * 100)
-                                : 0;
-                            const testBand = test.entered ? band(testPct) : null;
-                            return (
-                              <div
-                                key={test.key}
-                                className={`ia-comp-tile ${!test.entered ? 'is-na' : ''} ${test.absent || (test.entered && test.score === 0) ? 'is-zero' : ''} ${isCounted ? 'is-counted' : ''}`}
-                              >
-                                <div className="ia-comp-tile__top">
-                                  <span>{test.label}</span>
-                                  {isCounted && (
-                                    <span className="ia-counted-tag">
-                                      {item.winner === 'Tie' ? 'Tied' : 'Best'}
-                                    </span>
-                                  )}
-                                </div>
-                                <strong className="tabular-nums">
-                                  {!test.entered ? (
-                                    'Pending'
-                                  ) : test.absent ? (
-                                    'AB'
-                                  ) : (
-                                    <>
-                                      {fmtScore(test.score)}
-                                      <small> / {fmtScore(test.max)}</small>
-                                    </>
-                                  )}
-                                </strong>
-                                {test.entered && (
-                                  <div className="ia-mini-track" aria-hidden="true">
-                                    <span
-                                      style={{
-                                        width: `${testPct}%`,
-                                        backgroundColor: testBand.color,
-                                      }}
-                                    />
-                                  </div>
-                                )}
+                          {showIa1Col && (
+                            <td className="num tabular-nums oa-cell-num">
+                              {!subject.ia1?.entered ? (
+                                <span className="oa-muted">—</span>
+                              ) : subject.ia1.absent ? (
+                                <span className="oa-ab">AB</span>
+                              ) : (
+                                <>
+                                  <span className={ia1Winner ? 'oa-val-win' : 'oa-val-dim'}>
+                                    {fmtScore(subject.ia1.score)}
+                                  </span>
+                                  <small>/{fmtScore(subject.ia1.max)}</small>
+                                </>
+                              )}
+                            </td>
+                          )}
+
+                          {showIa2Col && (
+                            <td className="num tabular-nums oa-cell-num">
+                              {!subject.ia2?.entered ? (
+                                <span className="oa-muted">—</span>
+                              ) : subject.ia2.absent ? (
+                                <span className="oa-ab">AB</span>
+                              ) : (
+                                <>
+                                  <span className={ia2Winner ? 'oa-val-win' : 'oa-val-dim'}>
+                                    {fmtScore(subject.ia2.score)}
+                                  </span>
+                                  <small>/{fmtScore(subject.ia2.max)}</small>
+                                </>
+                              )}
+                            </td>
+                          )}
+
+                          {showBestCol && (
+                            <td className="num tabular-nums oa-cell-other">
+                              <div className="oa-cell-other__main">
+                                <strong>{fmtScore(item.score)}</strong>
+                                <small>/{fmtScore(item.outOf)}</small>
                               </div>
-                            );
-                          })}
-                        </div>
-                      </div>
+                              <div className={`oa-pct-text is-${b.key}`}>{item.pct}%</div>
+                            </td>
+                          )}
 
-                      <div className="ia-sub-meta tabular-nums">
-                        {subject.calc?.bestMax > 0 && (
-                          <span>
-                            Best IA into CE: <strong>{fmtScore(subject.calc.best)}/{fmtScore(subject.calc.bestMax)}</strong>
-                          </span>
+                          <td className="num tabular-nums oa-cell-ce">
+                            {subject.calc?.bestMax > 0 ? (
+                              <>
+                                <div className="oa-cell-ce__main">
+                                  <strong>{fmtScore(subject.calc.best)}</strong>
+                                  <small>/{fmtScore(subject.calc.bestMax)}</small>
+                                </div>
+                                {!showBestCol && (
+                                  <div className={`oa-pct-text is-${b.key}`}>{item.pct}%</div>
+                                )}
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+
+                          <td className="oa-col-chev">
+                            <button
+                              type="button"
+                              className="oa-row-toggle"
+                              aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${subject.subjectCode} details`}
+                              aria-expanded={isOpen}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleRow(subject.subjectCode);
+                              }}
+                            >
+                              <Icon name="chevDown" size={14} className={isOpen ? 'is-open' : ''} />
+                            </button>
+                          </td>
+                        </tr>
+
+                        <tr className={`oa-detail-row ${isOpen ? 'is-open' : ''}`} aria-hidden={!isOpen}>
+                          <td colSpan={totalCols}>
+                            <div className="oa-collapse">
+                              <div className="oa-collapse__inner">
+                                <IaDetailStrip item={item} assessment={assessment} />
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+                {displayedEntries.length > 1 && (
+                  <tfoot>
+                    <tr>
+                      <td className="oa-col-subj">Total</td>
+                      {showIa1Col && (
+                        <td className="num tabular-nums">
+                          {totals.ia1Max > 0 ? (
+                            <>
+                              <strong>{fmtScore(totals.ia1Earned)}</strong>
+                              <small>/{fmtScore(totals.ia1Max)}</small>
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      )}
+                      {showIa2Col && (
+                        <td className="num tabular-nums">
+                          {totals.ia2Max > 0 ? (
+                            <>
+                              <strong>{fmtScore(totals.ia2Earned)}</strong>
+                              <small>/{fmtScore(totals.ia2Max)}</small>
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      )}
+                      {showBestCol && (
+                        <td className="num tabular-nums">
+                          <div className="oa-cell-other__main">
+                            <strong>{fmtScore(totals.earned)}</strong>
+                            <small>/{fmtScore(totals.max)}</small>
+                          </div>
+                          <div className={`oa-pct-text is-${totals.band.key}`}>{totals.pct}%</div>
+                        </td>
+                      )}
+                      <td className="num tabular-nums">
+                        {totals.ceBestMax > 0 ? (
+                          <div className="oa-cell-ce__main">
+                            <strong>{fmtScore(totals.ceBestEarned)}</strong>
+                            <small>/{fmtScore(totals.ceBestMax)}</small>
+                          </div>
+                        ) : (
+                          '—'
                         )}
-                        {subject.reviewedAt && (
-                          <span>Approved: {formatShortDate(subject.reviewedAt)}</span>
+                      </td>
+                      <td className="oa-col-chev" />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </section>
+
+          <p className="result-note oa-foot-note">
+            Click any row to compare IA-1 and IA-2 visually and see how much counts into CE.
+          </p>
+
+          {/* Mobile: Compact Clean Cards (< 900px) */}
+          <div className="oa-mobile-cards" aria-label="Internal assessment marks by subject">
+            {displayedEntries.map((item, idx) => {
+              const { subject } = item;
+              const b = band(item.pct);
+
+              return (
+                <article
+                  key={`${animKey}-${subject.subjectCode}`}
+                  className="oa-mcard oa-row-in"
+                  style={{ '--row-idx': Math.min(idx, 10) }}
+                >
+                  <header className="oa-mcard__head">
+                    <div className="min-w-0">
+                      <h3>{subject.subjectName || subject.subjectCode}</h3>
+                      <div className="oa-subj-meta">
+                        <span className="oa-mono">{subject.subjectCode}</span>
+                        {assessment === 'overall' && (
+                          <span>{item.winner === 'Tie' ? 'Tied' : `Best: ${item.winner}`}</span>
                         )}
                       </div>
                     </div>
-                  </details>
-                );
-              })}
-            </div>
+                    <div className="oa-mcard__score tabular-nums">
+                      <strong>{fmtScore(item.score)}/{fmtScore(item.outOf)}</strong>
+                      <span className={`oa-pct-text is-${b.key}`}>{item.pct}%</span>
+                    </div>
+                  </header>
 
-            <p className="result-note">
-              Click any subject bar or card to compare IA-1 and IA-2 scores. Other CE components are shown under Other Assessment.
-            </p>
-          </section>
+                  <div className="oa-mcard__grid">
+                    {item.tests.map((test) => (
+                      <div key={test.key} className="oa-mcard__cell">
+                        <span>{test.label}</span>
+                        <strong className="tabular-nums">
+                          {!test.entered
+                            ? '—'
+                            : test.absent
+                              ? 'AB'
+                              : `${fmtScore(test.score)}/${fmtScore(test.max)}`}
+                        </strong>
+                      </div>
+                    ))}
+                    {subject.calc?.bestMax > 0 && (
+                      <div className="oa-mcard__cell">
+                        <span>Into CE</span>
+                        <strong className="tabular-nums">
+                          {fmtScore(subject.calc.best)}/{fmtScore(subject.calc.bestMax)}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </>
       )}
     </div>

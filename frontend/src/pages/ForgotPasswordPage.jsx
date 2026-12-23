@@ -12,7 +12,7 @@ const HELP_POINTS = [
   },
   {
     title: 'Faculty & HOD',
-    detail: 'Contact IT administration (Super Admin) to issue a new password.',
+    detail: 'Contact IT administration (Admin) to issue a new password.',
   },
   {
     title: 'Already signed in?',

@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
+import ChangePasswordDialog from '../../shared/ChangePasswordDialog';
 import ErrorBoundary from '../../shared/ErrorBoundary';
+import Icon from '../../shared/icons';
 import PortalShell from '../../shared/PortalShell';
 import './admin.css';
 
 export default function AdminLayout() {
   const { user, hasPermission, hasAnyPermission } = useAuth();
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -66,28 +70,55 @@ export default function AdminLayout() {
     },
   }));
 
-  const initials = (user?.name || 'SA')
+  const initials = (user?.name || 'AD')
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
+  const accountItems = [
+    {
+      key: 'password',
+      label: 'Change password',
+      icon: 'lock',
+      active: false,
+      onClick: () => setPasswordOpen(true),
+    },
+  ];
+
   return (
-    <PortalShell
-      brandSub="Admin Console"
-      homePath="/admin"
-      mobileHomeLabel="Go to Admin Overview"
-      sidebarAriaLabel="Admin sidebar"
-      bottomAriaLabel="Admin mobile navigation"
-      sidebarGroups={[{ label: 'Administration', items: shellItems }]}
-      bottomItems={shellItems}
-      footerName={user?.name || 'Super Admin'}
-      footerMeta={user?.roleName || user?.role || 'Super Admin'}
-      initials={initials || 'SA'}
-    >
-      <ErrorBoundary key={location.pathname} onBack={() => navigate('/admin')}>
-        <Outlet />
-      </ErrorBoundary>
-    </PortalShell>
+    <>
+      <PortalShell
+        brandSub="Admin Console"
+        homePath="/admin"
+        mobileHomeLabel="Go to Admin Overview"
+        sidebarAriaLabel="Admin sidebar"
+        bottomAriaLabel="Admin mobile navigation"
+        sidebarGroups={[
+          { label: 'Administration', items: shellItems },
+          { label: 'Account', items: accountItems },
+        ]}
+        bottomItems={shellItems}
+        mobileActions={
+          <button
+            type="button"
+            onClick={() => setPasswordOpen(true)}
+            aria-label="Change password"
+            className="erp-icon-btn"
+          >
+            <Icon name="lock" size={16} />
+          </button>
+        }
+        footerName={user?.name || 'Admin'}
+        footerMeta={user?.roleName || user?.role || 'Admin'}
+        initials={initials || 'AD'}
+      >
+        <ErrorBoundary key={location.pathname} onBack={() => navigate('/admin')}>
+          <Outlet />
+        </ErrorBoundary>
+      </PortalShell>
+
+      <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+    </>
   );
 }

@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import { formatShortDate } from '../../lib/formatUtils';
 import { loadStudentInternalMarks } from '../../lib/studentApi';
 import {
-  RING_CIRCUMFERENCE,
-  RING_RADIUS,
   band,
   fmtScore,
   normalizeSubject,
@@ -14,10 +12,31 @@ import {
 } from './internalMarksUtils';
 
 const SORT_OPTIONS = [
-  { key: 'default', label: 'Default order' },
-  { key: 'high', label: 'Highest first' },
-  { key: 'low', label: 'Lowest first' },
+  { key: 'default', label: 'Default' },
+  { key: 'high', label: 'Highest' },
+  { key: 'low', label: 'Lowest' },
 ];
+
+const COMP_ORDER = ['assignment', 'mcq', 'journal', 'practical', 'viva', 'attendance'];
+
+const MINI_RING_RADIUS = 22;
+const MINI_RING_CIRCUMFERENCE = 2 * Math.PI * MINI_RING_RADIUS;
+
+function compSortWeight(key = '') {
+  const idx = COMP_ORDER.indexOf(String(key).toLowerCase());
+  return idx >= 0 ? idx : COMP_ORDER.length;
+}
+
+function shortCompLabel(comp) {
+  const key = String(comp.key || '').toLowerCase();
+  if (key === 'assignment') return 'Assign';
+  if (key === 'journal') return 'Journal';
+  if (key === 'practical') return 'Practical';
+  if (key === 'viva') return 'Viva';
+  if (key === 'mcq') return 'MCQ';
+  if (key === 'attendance') return 'Att';
+  return comp.label || comp.key;
+}
 
 function EmptyState({ title, body }) {
   return (
@@ -30,11 +49,90 @@ function EmptyState({ title, body }) {
 
 function Skeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading other assessment marks" className="grid gap-6">
-      <div className="erp-skel h-40" />
-      <div className="erp-skel h-24" />
-      <div className="erp-skel h-56" />
-      <div className="erp-skel h-56" />
+    <div aria-busy="true" aria-label="Loading other assessment marks" className="grid gap-4">
+      <div className="erp-skel h-20" />
+      <div className="erp-skel h-80" />
+    </div>
+  );
+}
+
+function ComponentDetailStrip({ item }) {
+  const { subject } = item;
+  return (
+    <div className="oa-detail">
+      <div className="oa-detail__grid">
+        {subject.otherComponents.map((comp) => {
+          const compPct =
+            comp.entered && comp.max > 0 ? Math.round((comp.score / comp.max) * 100) : 0;
+          const compBand = comp.entered ? band(compPct) : null;
+          const isAtt = comp.rule === 'attendance_slab' || comp.key === 'attendance';
+
+          return (
+            <div key={comp.key} className={`oa-detail__tile ${!comp.entered ? 'is-na' : ''}`}>
+              <div className="oa-detail__tile-top">
+                <span>{comp.label}</span>
+                {comp.entered && !comp.absent && (
+                  <span className="tabular-nums">{compPct}%</span>
+                )}
+              </div>
+              <div className="oa-detail__tile-val tabular-nums">
+                {!comp.entered ? (
+                  <span className="oa-muted">Pending</span>
+                ) : comp.absent ? (
+                  <span className="oa-ab">AB</span>
+                ) : (
+                  <>
+                    <strong>{fmtScore(comp.score)}</strong>
+                    <small>/{fmtScore(comp.max)}</small>
+                  </>
+                )}
+              </div>
+              <div className="oa-detail__bar" aria-hidden="true">
+                <span
+                  style={{
+                    transform: `scaleX(${comp.entered ? compPct / 100 : 0})`,
+                    backgroundColor: compBand ? compBand.color : 'transparent',
+                  }}
+                />
+              </div>
+              {isAtt && Number.isFinite(Number(subject.attPct)) && (
+                <span className="oa-detail__hint tabular-nums">
+                  {subject.attPct}% class attendance
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="oa-detail__foot tabular-nums">
+        <div className="oa-ledger">
+          <span>
+            Other CE <strong>{fmtScore(item.allOtherEarned)}/{fmtScore(item.allOtherMax)}</strong>
+          </span>
+          {subject.calc?.bestMax > 0 && (
+            <>
+              <span aria-hidden="true">+</span>
+              <span>
+                Best IA <strong>{fmtScore(subject.calc.best)}/{fmtScore(subject.calc.bestMax)}</strong>
+              </span>
+            </>
+          )}
+          {subject.calc && (
+            <>
+              <span aria-hidden="true">=</span>
+              <span>
+                CE Total <strong>{fmtScore(subject.calc.total)}/{fmtScore(subject.ceMax)}</strong>
+              </span>
+            </>
+          )}
+        </div>
+        {subject.reviewedAt && (
+          <span className="oa-detail__date">
+            Approved {formatShortDate(subject.reviewedAt)}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -45,6 +143,7 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
   const [componentKey, setComponentKey] = useState('all');
   const [course, setCourse] = useState('all');
   const [sortBy, setSortBy] = useState('default');
+  const [expandedCodes, setExpandedCodes] = useState(() => new Set());
 
   const fetchMarks = useCallback(async () => {
     setState((prev) => ({ ...prev, status: 'loading', error: '' }));
@@ -99,7 +198,6 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
       .filter((s) => s.otherComponents.length > 0);
   }, [state.subjects, selectedSem]);
 
-  // Distinct non-IA components present in the selected semester (Assignment, MCQ, Journal, Practical, Viva, Attendance).
   const componentSummaries = useMemo(() => {
     const buckets = new Map();
     for (const subject of semesterSubjects) {
@@ -108,9 +206,9 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
           buckets.set(comp.key, {
             key: comp.key,
             label: comp.label,
+            shortLabel: shortCompLabel(comp),
             earned: 0,
             max: 0,
-            enteredCount: 0,
             subjectCount: 0,
           });
         }
@@ -119,14 +217,15 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
         if (comp.entered) {
           b.earned = round1(b.earned + comp.score);
           b.max = round1(b.max + comp.max);
-          b.enteredCount += 1;
         }
       }
     }
-    return [...buckets.values()].map((b) => ({
-      ...b,
-      pct: b.max > 0 ? Math.round((b.earned / b.max) * 100) : 0,
-    }));
+    return [...buckets.values()]
+      .sort((a, b) => compSortWeight(a.key) - compSortWeight(b.key))
+      .map((b) => ({
+        ...b,
+        pct: b.max > 0 ? Math.round((b.earned / b.max) * 100) : 0,
+      }));
   }, [semesterSubjects]);
 
   const effectiveComponent = useMemo(() => {
@@ -142,6 +241,14 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
     [componentSummaries]
   );
 
+  const visibleColumns = useMemo(
+    () =>
+      effectiveComponent === 'all'
+        ? componentSummaries
+        : componentSummaries.filter((c) => c.key === effectiveComponent),
+    [componentSummaries, effectiveComponent]
+  );
+
   const itemsForComponent = useMemo(() => {
     return semesterSubjects
       .map((subject) => {
@@ -151,12 +258,12 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
             : subject.otherComponents.filter((c) => c.key === effectiveComponent);
         if (comps.length === 0) return null;
 
+        const compMap = new Map(subject.otherComponents.map((c) => [c.key, c]));
         const earned = round1(comps.reduce((sum, c) => sum + (c.entered ? c.score : 0), 0));
         const max = round1(comps.reduce((sum, c) => sum + c.max, 0));
         const enteredCount = comps.filter((c) => c.entered).length;
         const pct = max > 0 ? Math.round((earned / max) * 100) : 0;
 
-        // Full non-IA total for the reconciliation footer (even when filtering one component).
         const allOtherEarned = round1(
           subject.otherComponents.reduce((sum, c) => sum + (c.entered ? c.score : 0), 0)
         );
@@ -165,6 +272,7 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
         return {
           subject,
           components: comps,
+          compMap,
           earned,
           max,
           enteredCount,
@@ -206,22 +314,61 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
     return list;
   }, [itemsForComponent, effectiveCourse, sortBy]);
 
+  const columnTotals = useMemo(() => {
+    const map = new Map();
+    for (const col of visibleColumns) {
+      let earned = 0;
+      let max = 0;
+      for (const item of displayedItems) {
+        const comp = item.compMap.get(col.key);
+        if (!comp) continue;
+        max = round1(max + comp.max);
+        if (comp.entered) earned = round1(earned + comp.score);
+      }
+      map.set(col.key, { earned, max, pct: max > 0 ? Math.round((earned / max) * 100) : 0 });
+    }
+    return map;
+  }, [visibleColumns, displayedItems]);
+
   const summary = useMemo(() => {
     const earned = round1(displayedItems.reduce((sum, item) => sum + item.earned, 0));
     const max = round1(displayedItems.reduce((sum, item) => sum + item.max, 0));
     const enteredSlots = displayedItems.reduce((sum, item) => sum + item.enteredCount, 0);
     const totalSlots = displayedItems.reduce((sum, item) => sum + item.totalCount, 0);
+    const ceEarned = round1(displayedItems.reduce((sum, item) => sum + Number(item.subject.calc?.total || 0), 0));
+    const ceMax = round1(displayedItems.reduce((sum, item) => sum + Number(item.subject.ceMax || 0), 0));
     const pct = max > 0 ? Math.round((earned / max) * 100) : 0;
+
+    const approvalDates = [
+      ...new Set(
+        displayedItems
+          .map((item) => (item.subject.reviewedAt ? formatShortDate(item.subject.reviewedAt) : null))
+          .filter(Boolean)
+      ),
+    ];
+
     return {
       earned,
       max,
       enteredSlots,
       totalSlots,
+      ceEarned,
+      ceMax,
       pct,
       band: band(pct),
       subjectCount: displayedItems.length,
+      approvedLabel: approvalDates.length === 1 ? approvalDates[0] : approvalDates.length > 1 ? 'Multiple dates' : null,
     };
   }, [displayedItems]);
+
+  const toggleRow = (code) => {
+    setExpandedCodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+  };
 
   if (state.status === 'loading') {
     return <Skeleton />;
@@ -248,16 +395,18 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
     );
   }
 
-  const dashOffset = RING_CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, summary.pct)) / 100);
+  const dashOffset = MINI_RING_CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, summary.pct)) / 100);
   const selectedComponentLabel =
     effectiveComponent === 'all'
       ? 'Other CE components'
       : componentSummaries.find((c) => c.key === effectiveComponent)?.label || 'Component';
+  const totalCols = visibleColumns.length + 4;
+  const animKey = `${selectedSem}-${effectiveComponent}-${effectiveCourse}-${sortBy}`;
 
   return (
-    <div className="oa-body">
-      {/* Filters */}
-      <div className="ia-filters" role="group" aria-label="Other assessment filters">
+    <div className="oa-body oa-panel-in">
+      {/* Single Filter Bar */}
+      <div className="ia-filters oa-filters" role="group" aria-label="Other assessment filters">
         <div className="ia-filters__sem">
           <CustomSelect
             label="Semester"
@@ -267,6 +416,7 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
               setSelectedSem(val);
               setComponentKey('all');
               setCourse('all');
+              setExpandedCodes(new Set());
             }}
           />
         </div>
@@ -280,136 +430,72 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
           label="Course"
           value={effectiveCourse}
           options={courseOptions}
-          onChange={setCourse}
+          onChange={(val) => {
+            setCourse(val);
+            if (val !== 'all') setExpandedCodes(new Set([val]));
+          }}
         />
       </div>
 
-      {/* Hero Summary */}
-      <section className="erp-card oa-hero" aria-label="Other assessment summary">
-        <div className="oa-hero__lead">
+      {/* Calm Single-Row Summary */}
+      <section className="erp-card oa-summary" aria-label="Other assessment summary">
+        <div className="oa-summary__lead">
           <div
-            className="ia-ring oa-ring"
+            className="oa-ring"
             role="img"
-            aria-label={`${selectedComponentLabel}: ${fmtScore(summary.earned)} out of ${fmtScore(summary.max)} (${summary.pct}%)`}
+            aria-label={`${selectedComponentLabel}: ${summary.pct}%`}
           >
-            <svg viewBox="0 0 128 128" aria-hidden="true">
+            <svg viewBox="0 0 52 52" aria-hidden="true">
               <circle
-                cx="64"
-                cy="64"
-                r={RING_RADIUS}
+                cx="26"
+                cy="26"
+                r={MINI_RING_RADIUS}
                 fill="none"
                 className="ia-ring__track"
-                strokeWidth="10"
+                strokeWidth="4.5"
               />
               <circle
-                cx="64"
-                cy="64"
-                r={RING_RADIUS}
+                key={animKey}
+                cx="26"
+                cy="26"
+                r={MINI_RING_RADIUS}
                 fill="none"
                 stroke={summary.band.color}
-                strokeWidth="10"
+                strokeWidth="4.5"
                 strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={dashOffset}
-                className="ia-ring__fill"
+                strokeDasharray={MINI_RING_CIRCUMFERENCE}
+                style={{ '--ring-target': dashOffset, '--ring-full': MINI_RING_CIRCUMFERENCE }}
+                className="oa-ring__fill"
               />
             </svg>
-            <div className="ia-ring__center tabular-nums">
-              <strong>{fmtScore(summary.earned)}</strong>
-              <span>out of {fmtScore(summary.max)}</span>
-            </div>
+            <span className="oa-ring__pct tabular-nums">{summary.pct}%</span>
           </div>
 
-          <div className="oa-hero__copy">
-            <span className="oa-eyebrow">Continuous Evaluation</span>
-            <h2>{selectedComponentLabel}</h2>
-            <p>
-              Non-IA components across{' '}
-              <strong>
-                {summary.subjectCount} course{summary.subjectCount === 1 ? '' : 's'}
-              </strong>
-              —assignments, practicals, journals, vivas, MCQs, and attendance marks.
+          <div className="oa-summary__text">
+            <h2 className="oa-summary__title">
+              {selectedComponentLabel}
+              <span className="oa-summary__score tabular-nums">
+                {fmtScore(summary.earned)}<small>/{fmtScore(summary.max)}</small>
+              </span>
+            </h2>
+            <p className="oa-summary__meta tabular-nums">
+              {summary.subjectCount} course{summary.subjectCount === 1 ? '' : 's'}
+              {' · '}
+              {summary.enteredSlots}/{summary.totalSlots} components
+              {summary.approvedLabel ? ` · Approved ${summary.approvedLabel}` : ''}
             </p>
           </div>
         </div>
 
-        <dl className="oa-kpis">
-          <div className="oa-kpi">
-            <dt>Score</dt>
-            <dd className="tabular-nums">{summary.pct}%</dd>
-          </div>
-          <div className="oa-kpi">
-            <dt>Subjects</dt>
-            <dd className="tabular-nums">{summary.subjectCount}</dd>
-          </div>
-          <div className="oa-kpi">
-            <dt>Components</dt>
-            <dd className="tabular-nums">
-              {summary.enteredSlots}
-              <span>/{summary.totalSlots}</span>
-            </dd>
-          </div>
-          <div className="oa-kpi">
-            <dt>Standing</dt>
-            <dd>
-              <span className={`erp-chip erp-chip--${summary.band.key}`}>
-                {summary.band.label}
-              </span>
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      {/* Interactive Component Average Ribbon */}
-      {componentSummaries.length > 1 && effectiveCourse === 'all' && (
-        <section className="oa-ribbon-wrap" aria-label="Component averages">
-          <div className="oa-ribbon">
-            {componentSummaries.map((comp) => {
-              const b = band(comp.pct);
-              const isActive = effectiveComponent === comp.key;
-              return (
-                <button
-                  key={comp.key}
-                  type="button"
-                  className={`oa-ribbon-chip ${isActive ? 'is-active' : ''}`}
-                  aria-pressed={isActive}
-                  onClick={() => setComponentKey((prev) => (prev === comp.key ? 'all' : comp.key))}
-                >
-                  <div className="oa-ribbon-chip__top">
-                    <span>{comp.label}</span>
-                    <strong className="tabular-nums">{comp.pct}%</strong>
-                  </div>
-                  <div className="oa-ribbon-chip__meta tabular-nums">
-                    {fmtScore(comp.earned)}/{fmtScore(comp.max)} · {comp.subjectCount} subj
-                  </div>
-                  <div className="oa-ribbon-chip__bar" aria-hidden="true">
-                    <span style={{ width: `${comp.pct}%`, backgroundColor: b.color }} />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Per-Subject Breakdown Cards */}
-      <section className="oa-list-wrap" aria-labelledby="oa-subjects-heading">
-        <div className="ia-details-head">
-          <div>
-            <h2 id="oa-subjects-heading" className="erp-section-title">
-              Subject breakdown
-            </h2>
-            <p className="result-note">
-              Component marks shown directly per approved course. Click any component pill above to filter.
-            </p>
-          </div>
+        <div className="oa-summary__right">
+          <span className={`erp-chip erp-chip--${summary.band.key}`}>{summary.band.label}</span>
           {displayedItems.length > 1 && (
-            <div className="ia-sortbar" role="group" aria-label="Sort subjects">
+            <div className="oa-sort" role="group" aria-label="Sort subjects">
               {SORT_OPTIONS.map((opt) => (
                 <button
                   key={opt.key}
                   type="button"
-                  className={`ia-sort-pill ${sortBy === opt.key ? 'is-active' : ''}`}
+                  className={`oa-sort__btn ${sortBy === opt.key ? 'is-active' : ''}`}
                   aria-pressed={sortBy === opt.key}
                   onClick={() => setSortBy(opt.key)}
                 >
@@ -419,148 +505,246 @@ export default function OtherAssessmentTab({ loadMarks = loadStudentInternalMark
             </div>
           )}
         </div>
+      </section>
 
-        <div className="oa-cards">
-          {displayedItems.map((item) => {
-            const { subject } = item;
-            const b = band(item.pct);
-            const gridColsClass =
-              item.components.length === 1
-                ? 'is-cols-1'
-                : item.components.length === 3
-                  ? 'is-cols-3'
-                  : item.components.length === 4
-                    ? 'is-cols-4'
-                    : 'is-cols-5';
+      {/* Desktop: Clean Monochrome Marksheet Table (Zero Cell Clutter) */}
+      <section className="oa-table-card" aria-label="Other assessment marks by subject">
+        <div className="oa-table-scroll">
+          <table className="oa-table">
+            <thead>
+              <tr>
+                <th scope="col" className="oa-col-subj">Subject</th>
+                {visibleColumns.map((col) => (
+                  <th key={col.key} scope="col" className="num" title={col.label}>
+                    {col.shortLabel}
+                  </th>
+                ))}
+                <th scope="col" className="num">Other CE</th>
+                <th scope="col" className="num">CE Total</th>
+                <th scope="col" className="oa-col-chev" aria-label="Row details" />
+              </tr>
+            </thead>
+            <tbody key={animKey}>
+              {displayedItems.map((item, idx) => {
+                const { subject } = item;
+                const b = band(item.pct);
+                const isOpen =
+                  displayedItems.length === 1 || expandedCodes.has(subject.subjectCode);
 
-            return (
-              <article key={subject.subjectCode} className="oa-card">
-                <div
-                  className="oa-card__accent"
-                  style={{ backgroundColor: b.color }}
-                  aria-hidden="true"
-                />
-
-                <header className="oa-card__head">
-                  <div className="oa-card__title-group">
-                    <div className="oa-card__badges">
-                      <span className="oa-code-badge">{subject.subjectCode}</span>
-                      {subject.courseType && (
-                        <span className="oa-type-badge">{subject.courseType}</span>
-                      )}
-                      <span className="oa-type-badge is-quiet">
-                        {subject.hasPractical ? 'Practical' : 'Theory'}
-                      </span>
-                    </div>
-                    <h3 className="oa-card__name">
-                      {subject.subjectName || subject.subjectCode}
-                    </h3>
-                  </div>
-
-                  <div className="oa-card__total tabular-nums">
-                    <div className="oa-card__score">
-                      <strong>{fmtScore(item.earned)}</strong>
-                      <span>/{fmtScore(item.max)}</span>
-                    </div>
-                    <span className={`erp-chip erp-chip--${b.key} oa-pct-chip`}>
-                      {item.pct}%
-                    </span>
-                  </div>
-                </header>
-
-                <div className={`oa-tile-grid ${gridColsClass}`}>
-                  {item.components.map((comp) => {
-                    const compPct =
-                      comp.entered && comp.max > 0
-                        ? Math.round((comp.score / comp.max) * 100)
-                        : 0;
-                    const compBand = comp.entered ? band(compPct) : null;
-                    const isAtt = comp.rule === 'attendance_slab' || comp.key === 'attendance';
-
-                    return (
-                      <div
-                        key={comp.key}
-                        className={`oa-tile ${!comp.entered ? 'is-na' : ''} ${comp.absent || (comp.entered && comp.score === 0) ? 'is-zero' : ''}`}
-                      >
-                        <div className="oa-tile__top">
-                          <span className="oa-tile__label">{comp.label}</span>
-                          {comp.entered && !comp.absent && (
-                            <span
-                              className="oa-tile__pct tabular-nums"
-                              style={{ color: compBand.color }}
-                            >
-                              {compPct}%
-                            </span>
-                          )}
+                return (
+                  <Fragment key={subject.subjectCode}>
+                    <tr
+                      className={`oa-row oa-row-in ${isOpen ? 'is-open' : ''}`}
+                      style={{ '--row-idx': Math.min(idx, 10) }}
+                      onClick={() => toggleRow(subject.subjectCode)}
+                      aria-expanded={isOpen}
+                    >
+                      <td className="oa-col-subj">
+                        <div className="oa-subj-name">
+                          {subject.subjectName || subject.subjectCode}
                         </div>
-
-                        <div className="oa-tile__value tabular-nums">
-                          {!comp.entered ? (
-                            <span className="oa-tile__pending">Pending</span>
-                          ) : comp.absent ? (
-                            <span className="oa-tile__ab">AB</span>
-                          ) : (
-                            <>
-                              <strong>{fmtScore(comp.score)}</strong>
-                              <small>/{fmtScore(comp.max)}</small>
-                            </>
-                          )}
+                        <div className="oa-subj-meta">
+                          <span className="oa-mono">{subject.subjectCode}</span>
+                          {subject.courseType && <span>{subject.courseType}</span>}
+                          <span>{subject.hasPractical ? 'Practical' : 'Theory'}</span>
                         </div>
+                      </td>
 
-                        <div className="oa-tile__track" aria-hidden="true">
-                          <span
-                            style={{
-                              width: comp.entered ? `${compPct}%` : '0%',
-                              backgroundColor: compBand ? compBand.color : 'transparent',
-                            }}
-                          />
+                      {visibleColumns.map((col) => {
+                        const comp = item.compMap.get(col.key);
+                        if (!comp) {
+                          return (
+                            <td key={col.key} className="num oa-cell-empty">
+                              —
+                            </td>
+                          );
+                        }
+                        const isAtt = comp.rule === 'attendance_slab' || comp.key === 'attendance';
+                        const isZero = comp.entered && !comp.absent && comp.score === 0;
+                        return (
+                          <td
+                            key={col.key}
+                            className="num tabular-nums oa-cell-num"
+                            title={
+                              isAtt
+                                ? `${comp.label} · ${subject.attPct}% class attendance`
+                                : comp.label
+                            }
+                          >
+                            {!comp.entered ? (
+                              <span className="oa-muted">—</span>
+                            ) : comp.absent ? (
+                              <span className="oa-ab">AB</span>
+                            ) : (
+                              <>
+                                <span className={isZero ? 'oa-ab' : 'oa-val'}>
+                                  {fmtScore(comp.score)}
+                                </span>
+                                <small>/{fmtScore(comp.max)}</small>
+                              </>
+                            )}
+                          </td>
+                        );
+                      })}
+
+                      <td className="num tabular-nums oa-cell-other">
+                        <div className="oa-cell-other__main">
+                          <strong>{fmtScore(item.earned)}</strong>
+                          <small>/{fmtScore(item.max)}</small>
                         </div>
+                        <div className={`oa-pct-text is-${b.key}`}>{item.pct}%</div>
+                      </td>
 
-                        {isAtt && Number.isFinite(Number(subject.attPct)) && (
-                          <span className="oa-tile__hint tabular-nums">
-                            {subject.attPct}% class attendance
-                          </span>
+                      <td className="num tabular-nums oa-cell-ce">
+                        {subject.calc ? (
+                          <>
+                            <div className="oa-cell-ce__main">
+                              <strong>{fmtScore(subject.calc.total)}</strong>
+                              <small>/{fmtScore(subject.ceMax)}</small>
+                            </div>
+                            {subject.calc.bestMax > 0 && (
+                              <div className="oa-cell-ce__sub">
+                                IA {fmtScore(subject.calc.best)}/{fmtScore(subject.calc.bestMax)}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          '—'
                         )}
-                      </div>
+                      </td>
+
+                      <td className="oa-col-chev">
+                        <button
+                          type="button"
+                          className="oa-row-toggle"
+                          aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${subject.subjectCode} details`}
+                          aria-expanded={isOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleRow(subject.subjectCode);
+                          }}
+                        >
+                          <Icon name="chevDown" size={14} className={isOpen ? 'is-open' : ''} />
+                        </button>
+                      </td>
+                    </tr>
+
+                    <tr className={`oa-detail-row ${isOpen ? 'is-open' : ''}`} aria-hidden={!isOpen}>
+                      <td colSpan={totalCols}>
+                        <div className="oa-collapse">
+                          <div className="oa-collapse__inner">
+                            <ComponentDetailStrip item={item} />
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+            {displayedItems.length > 1 && (
+              <tfoot>
+                <tr>
+                  <td className="oa-col-subj">Total</td>
+                  {visibleColumns.map((col) => {
+                    const tot = columnTotals.get(col.key);
+                    return (
+                      <td key={col.key} className="num tabular-nums" title={tot ? `${tot.pct}%` : undefined}>
+                        {tot && tot.max > 0 ? (
+                          <>
+                            <strong>{fmtScore(tot.earned)}</strong>
+                            <small>/{fmtScore(tot.max)}</small>
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                     );
                   })}
-                </div>
-
-                <footer className="oa-card__foot tabular-nums">
-                  <div className="oa-ledger">
-                    <span>
-                      Other CE <strong>{fmtScore(item.allOtherEarned)}/{fmtScore(item.allOtherMax)}</strong>
-                    </span>
-                    {subject.calc?.bestMax > 0 && (
-                      <>
-                        <span className="oa-ledger__op" aria-hidden="true">+</span>
-                        <span>
-                          Best IA <strong>{fmtScore(subject.calc.best)}/{fmtScore(subject.calc.bestMax)}</strong>
-                        </span>
-                      </>
+                  <td className="num tabular-nums">
+                    <div className="oa-cell-other__main">
+                      <strong>{fmtScore(summary.earned)}</strong>
+                      <small>/{fmtScore(summary.max)}</small>
+                    </div>
+                    <div className={`oa-pct-text is-${summary.band.key}`}>{summary.pct}%</div>
+                  </td>
+                  <td className="num tabular-nums">
+                    {summary.ceMax > 0 ? (
+                      <div className="oa-cell-ce__main">
+                        <strong>{fmtScore(summary.ceEarned)}</strong>
+                        <small>/{fmtScore(summary.ceMax)}</small>
+                      </div>
+                    ) : (
+                      '—'
                     )}
-                    {subject.calc && (
-                      <>
-                        <span className="oa-ledger__op" aria-hidden="true">=</span>
-                        <span className="oa-ledger__total">
-                          CE Total <strong>{fmtScore(subject.calc.total)}/{fmtScore(subject.ceMax)}</strong>
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  {subject.reviewedAt && (
-                    <span className="oa-approved">
-                      <Icon name="checkCircle" size={14} />
-                      Approved {formatShortDate(subject.reviewedAt)}
-                    </span>
-                  )}
-                </footer>
-              </article>
-            );
-          })}
+                  </td>
+                  <td className="oa-col-chev" />
+                </tr>
+              </tfoot>
+            )}
+          </table>
         </div>
       </section>
+
+      <p className="result-note oa-foot-note">
+        Click any row for component percentages, class attendance, and approval date.
+      </p>
+
+      {/* Mobile: Compact Clean Cards (< 900px) */}
+      <div className="oa-mobile-cards" aria-label="Other assessment marks by subject">
+        {displayedItems.map((item, idx) => {
+          const { subject } = item;
+          const b = band(item.pct);
+
+          return (
+            <article
+              key={`${animKey}-${subject.subjectCode}`}
+              className="oa-mcard oa-row-in"
+              style={{ '--row-idx': Math.min(idx, 10) }}
+            >
+              <header className="oa-mcard__head">
+                <div className="min-w-0">
+                  <h3>{subject.subjectName || subject.subjectCode}</h3>
+                  <div className="oa-subj-meta">
+                    <span className="oa-mono">{subject.subjectCode}</span>
+                    {subject.courseType && <span>{subject.courseType}</span>}
+                    <span>{subject.hasPractical ? 'Practical' : 'Theory'}</span>
+                  </div>
+                </div>
+                <div className="oa-mcard__score tabular-nums">
+                  <strong>{fmtScore(item.earned)}/{fmtScore(item.max)}</strong>
+                  <span className={`oa-pct-text is-${b.key}`}>{item.pct}%</span>
+                </div>
+              </header>
+
+              <div className="oa-mcard__grid">
+                {item.components.map((comp) => (
+                  <div key={comp.key} className="oa-mcard__cell">
+                    <span>{shortCompLabel(comp)}</span>
+                    <strong className="tabular-nums">
+                      {!comp.entered
+                        ? '—'
+                        : comp.absent
+                          ? 'AB'
+                          : `${fmtScore(comp.score)}/${fmtScore(comp.max)}`}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+
+              <footer className="oa-mcard__foot tabular-nums">
+                <span>
+                  CE Total <strong>{fmtScore(subject.calc?.total)}/{fmtScore(subject.ceMax)}</strong>
+                  {subject.calc?.bestMax > 0
+                    ? ` (IA ${fmtScore(subject.calc.best)}/${fmtScore(subject.calc.bestMax)})`
+                    : ''}
+                </span>
+                {subject.reviewedAt && <span>{formatShortDate(subject.reviewedAt)}</span>}
+              </footer>
+            </article>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -550,7 +550,7 @@ export default function ResultModule({
             className="w-full xl:w-auto xl:min-w-[440px]"
           />
 
-          {tab === 2 && (
+          {tab === 2 && filterOptions.years.length > 0 && (
             <div className="result-filter-group" role="group" aria-label="Result filters">
               <div className="result-filter-cell">
                 <CustomSelect

@@ -38,7 +38,11 @@ export default function CustomSelect({
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, []);
 
+  const isEmpty = normalized.length === 0;
+  const menuOpen = open && !isEmpty;
+
   const toggleOpen = () => {
+    if (isEmpty) return;
     setOpen((prev) => {
       const next = !prev;
       if (next) setActiveIdx(selectedIndex >= 0 ? selectedIndex : 0);
@@ -65,9 +69,11 @@ export default function CustomSelect({
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (!open) {
-        setOpen(true);
-        setActiveIdx(selectedIndex >= 0 ? selectedIndex : 0);
+      if (!menuOpen) {
+        if (!isEmpty) {
+          setOpen(true);
+          setActiveIdx(selectedIndex >= 0 ? selectedIndex : 0);
+        }
       } else {
         setActiveIdx((i) => Math.min(i + 1, normalized.length - 1));
       }
@@ -75,26 +81,28 @@ export default function CustomSelect({
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!open) {
-        setOpen(true);
-        setActiveIdx(selectedIndex >= 0 ? selectedIndex : 0);
+      if (!menuOpen) {
+        if (!isEmpty) {
+          setOpen(true);
+          setActiveIdx(selectedIndex >= 0 ? selectedIndex : 0);
+        }
       } else {
         setActiveIdx((i) => Math.max(i - 1, 0));
       }
       return;
     }
-    if (e.key === 'Home' && open) {
+    if (e.key === 'Home' && menuOpen) {
       e.preventDefault();
       setActiveIdx(0);
       return;
     }
-    if (e.key === 'End' && open) {
+    if (e.key === 'End' && menuOpen) {
       e.preventDefault();
       setActiveIdx(normalized.length - 1);
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
-      if (open) {
+      if (menuOpen) {
         e.preventDefault();
         selectIndex(activeIdx);
       }
@@ -118,13 +126,14 @@ export default function CustomSelect({
       <button
         ref={btnRef}
         type="button"
+        disabled={isEmpty}
         aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
+        aria-expanded={menuOpen}
+        aria-controls={menuOpen ? listId : undefined}
         aria-labelledby={label && !inlineLabel ? labelId : undefined}
         aria-label={inlineLabel ? label : undefined}
         onClick={toggleOpen}
-        className="w-full min-w-0 min-h-[32px] h-[32px] px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] text-[14px] font-medium transition-colors duration-[150ms] ease-[var(--ease-out)] hover:bg-[var(--bg-hover)] cursor-pointer text-left motion-reduce:transition-none"
+        className="w-full min-w-0 min-h-[32px] h-[32px] px-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] text-[14px] font-medium transition-colors duration-[150ms] ease-[var(--ease-out)] hover:bg-[var(--bg-hover)] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-[var(--bg-surface)] cursor-pointer text-left motion-reduce:transition-none"
       >
         <span className="flex items-center gap-2 min-w-0">
           {icon && (
@@ -136,14 +145,14 @@ export default function CustomSelect({
         </span>
         <span
           className={`text-[var(--ink-muted)] shrink-0 transition-transform duration-[180ms] ease-[var(--ease-out)] motion-reduce:transition-none ${
-            open ? 'rotate-180' : ''
+            menuOpen ? 'rotate-180' : ''
           }`}
         >
           <Icon name="chevDown" size={14} />
         </span>
       </button>
 
-      {open && (
+      {menuOpen && (
         <ul
           id={listId}
           role="listbox"
