@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
 import BrandLogo from '../shared/BrandLogo';
 import Button from '../shared/Button';
@@ -188,9 +188,14 @@ export default function LoginPage() {
             </div>
 
             <div className="login-field">
-              <label htmlFor={passId} className="login-label">
-                Password
-              </label>
+              <div className="login-label-row">
+                <label htmlFor={passId} className="login-label">
+                  Password
+                </label>
+                <Link to="/forgot-password" className="login-forgot-link">
+                  Forgot password?
+                </Link>
+              </div>
               <div className="login-password-wrap">
                 <input
                   id={passId}

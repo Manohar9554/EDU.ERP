@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import { defaultRouteForRole, useAuth } from './context/authUtils';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
 import RolePortalLanding from './pages/RolePortalLanding';
 import HodDashboard from './pages/hod/HodDashboard';
@@ -82,6 +83,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<SignInRoute />} />
       <Route path="/login" element={<RedirectToSignIn />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/overview" element={<Navigate to="/" replace />} />
 
       <Route
