@@ -4,6 +4,16 @@ import Icon from '../../shared/icons';
 import { formatShortDate } from '../../lib/formatUtils';
 import { loadStudentInternalMarks } from '../../lib/studentApi';
 
+import {
+  RING_CIRCUMFERENCE,
+  RING_RADIUS,
+  band,
+  fmtScore,
+  normalizeSubject,
+  round1,
+  semOptionLabel,
+} from './internalMarksUtils';
+
 const ASSESSMENT_OPTIONS = [
   { value: 'overall', label: 'Overall (Best of IA-1 / IA-2)' },
   { value: 'ia1', label: 'Internal Assessment 1 (IA-1)' },
@@ -15,96 +25,6 @@ const SORT_OPTIONS = [
   { key: 'high', label: 'Highest first' },
   { key: 'low', label: 'Lowest first' },
 ];
-
-const RING_RADIUS = 56;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
-function round1(value) {
-  return Math.round((Number(value) + Number.EPSILON) * 10) / 10;
-}
-
-function fmtScore(value) {
-  if (value == null || !Number.isFinite(Number(value))) return '—';
-  const rounded = round1(value);
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-}
-
-function band(pct) {
-  if (pct >= 90) return { key: 'safe', color: 'var(--safe-fg)', label: 'Excellent' };
-  if (pct >= 75) return { key: 'info', color: 'var(--info-fg)', label: 'Good' };
-  if (pct >= 60) return { key: 'warn', color: 'var(--warn-fg)', label: 'Satisfactory' };
-  return { key: 'bad', color: 'var(--bad-fg)', label: 'Needs attention' };
-}
-
-function parseMarkValue(raw, maxMarks) {
-  const max = Number(maxMarks) || 0;
-  if (raw === undefined || raw === null || String(raw).trim() === '') {
-    return { entered: false, absent: false, raw: null, score: null, max };
-  }
-  const normalized = String(raw).trim().toUpperCase();
-  if (normalized === 'AB' || normalized === 'A') {
-    return { entered: true, absent: true, raw: 'AB', score: 0, max };
-  }
-  const numeric = Number(normalized);
-  if (!Number.isFinite(numeric)) {
-    return { entered: false, absent: false, raw: null, score: null, max };
-  }
-  return {
-    entered: true,
-    absent: false,
-    raw: fmtScore(numeric),
-    score: Math.max(0, max > 0 ? Math.min(max, numeric) : numeric),
-    max,
-  };
-}
-
-function normalizeSubject(subject) {
-  const fields = Array.isArray(subject.fields) ? subject.fields : [];
-  const marks = subject.marks || {};
-
-  const bestOfFields = fields.filter((f) => f.rule === 'best_of_input');
-  const ia1Field =
-    bestOfFields.find((f) => f.k === 'int1' || /ia[\s-]*1/i.test(f.label)) ||
-    bestOfFields[0] ||
-    null;
-  const ia2Field =
-    bestOfFields.find((f) => f.k === 'int2' || /ia[\s-]*2/i.test(f.label)) ||
-    bestOfFields[1] ||
-    null;
-
-  const ia1 = ia1Field
-    ? {
-        key: ia1Field.k,
-        roleKey: 'ia1',
-        label: ia1Field.label || 'IA-1',
-        ...parseMarkValue(marks[ia1Field.k], ia1Field.max),
-      }
-    : null;
-  const ia2 = ia2Field
-    ? {
-        key: ia2Field.k,
-        roleKey: 'ia2',
-        label: ia2Field.label || 'IA-2',
-        ...parseMarkValue(marks[ia2Field.k], ia2Field.max),
-      }
-    : null;
-
-  const otherComponents = fields
-    .filter((f) => f.rule !== 'best_of_input')
-    .map((f) => ({
-      key: f.k,
-      label: f.label,
-      rule: f.rule,
-      ...parseMarkValue(marks[f.k], f.max),
-    }));
-
-  return {
-    ...subject,
-    ia1,
-    ia2,
-    otherComponents,
-  };
-}
 
 function resolveAssessmentEntry(subject, assessmentKey) {
   const { ia1, ia2 } = subject;
@@ -170,14 +90,6 @@ function resolveAssessmentEntry(subject, assessmentKey) {
     winnerKey,
     tests: [ia1, ia2].filter(Boolean),
   };
-}
-
-function semOptionLabel(subjects, semNum) {
-  const sample = subjects.find((s) => Number(s.semester) === Number(semNum));
-  const parts = [`Semester ${semNum}`];
-  if (sample?.academicYearLabel) parts.push(sample.academicYearLabel);
-  if (sample?.termType) parts.push(`${sample.termType === 'ODD' ? 'Odd' : 'Even'} term`);
-  return parts.join(' · ');
 }
 
 function EmptyState({ title, body }) {
@@ -447,22 +359,16 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
               </div>
 
               {summary.single ? (
-                <>
-                  <div className="ia-stat">
-                    <dt>{assessment === 'overall' ? 'Best assessment' : 'Assessment'}</dt>
-                    <dd>
-                      <span className="erp-chip erp-chip--info">
-                        {summary.single.winner === 'Tie'
-                          ? 'IA-1 & IA-2 tied'
-                          : summary.single.winner}
-                      </span>
-                    </dd>
-                  </div>
-                  <div className="ia-stat">
-                    <dt>Course attendance</dt>
-                    <dd className="tabular-nums">{summary.single.subject.attPct}%</dd>
-                  </div>
-                </>
+                <div className="ia-stat">
+                  <dt>{assessment === 'overall' ? 'Best assessment' : 'Assessment'}</dt>
+                  <dd>
+                    <span className="erp-chip erp-chip--info">
+                      {summary.single.winner === 'Tie'
+                        ? 'IA-1 & IA-2 tied'
+                        : summary.single.winner}
+                    </span>
+                  </dd>
+                </div>
               ) : (
                 <div className="ia-stat">
                   <dt>Subjects counted</dt>
@@ -696,68 +602,12 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
                         </div>
                       </div>
 
-                      {subject.otherComponents.length > 0 && (
-                        <div className="ia-sub-block">
-                          <h3>Other CE components</h3>
-                          <div className="ia-comp-grid">
-                            {subject.otherComponents.map((comp) => {
-                              const compPct =
-                                comp.entered && comp.max > 0
-                                  ? Math.round((comp.score / comp.max) * 100)
-                                  : 0;
-                              const compBand = comp.entered ? band(compPct) : null;
-                              return (
-                                <div
-                                  key={comp.key}
-                                  className={`ia-comp-tile ${!comp.entered ? 'is-na' : ''} ${comp.absent || (comp.entered && comp.score === 0) ? 'is-zero' : ''}`}
-                                >
-                                  <div className="ia-comp-tile__top">
-                                    <span>{comp.label}</span>
-                                  </div>
-                                  <strong className="tabular-nums">
-                                    {!comp.entered ? (
-                                      'Pending'
-                                    ) : comp.absent ? (
-                                      'AB'
-                                    ) : (
-                                      <>
-                                        {fmtScore(comp.score)}
-                                        <small> / {fmtScore(comp.max)}</small>
-                                      </>
-                                    )}
-                                  </strong>
-                                  {comp.entered && (
-                                    <div className="ia-mini-track" aria-hidden="true">
-                                      <span
-                                        style={{
-                                          width: `${compPct}%`,
-                                          backgroundColor: compBand.color,
-                                        }}
-                                      />
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
                       <div className="ia-sub-meta tabular-nums">
                         {subject.calc?.bestMax > 0 && (
                           <span>
                             Best IA into CE: <strong>{fmtScore(subject.calc.best)}/{fmtScore(subject.calc.bestMax)}</strong>
                           </span>
                         )}
-                        {subject.calc && (
-                          <span>
-                            CE total: <strong>{fmtScore(subject.calc.total)}/{fmtScore(subject.ceMax)}</strong>
-                          </span>
-                        )}
-                        <span>Attendance: {subject.attPct}%</span>
-                        <span>
-                          {subject.hasPractical ? 'Practical' : 'Theory'} · {subject.courseType}
-                        </span>
                         {subject.reviewedAt && (
                           <span>Approved: {formatShortDate(subject.reviewedAt)}</span>
                         )}
@@ -769,7 +619,7 @@ export default function InternalAssessmentTab({ loadMarks = loadStudentInternalM
             </div>
 
             <p className="result-note">
-              Click any subject bar or card to expand its full marks breakdown.
+              Click any subject bar or card to compare IA-1 and IA-2 scores. Other CE components are shown under Other Assessment.
             </p>
           </section>
         </>

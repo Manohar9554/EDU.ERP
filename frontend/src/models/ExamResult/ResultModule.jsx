@@ -17,6 +17,7 @@ import SegmentedControl from '../../shared/SegmentedControl';
 import { formatShortDate } from '../../lib/formatUtils';
 import { loadStudentResults } from '../../lib/studentApi';
 import InternalAssessmentTab from './InternalAssessmentTab';
+import OtherAssessmentTab from './OtherAssessmentTab';
 import './result.css';
 
 /* ---------------- helpers ---------------- */
@@ -549,7 +550,7 @@ export default function ResultModule({
             className="w-full xl:w-auto xl:min-w-[440px]"
           />
 
-          {tab !== 0 && (
+          {tab === 2 && (
             <div className="result-filter-group" role="group" aria-label="Result filters">
               <div className="result-filter-cell">
                 <CustomSelect
@@ -588,10 +589,7 @@ export default function ResultModule({
           ) : tab === 0 ? (
             <InternalAssessmentTab />
           ) : (
-            <Empty
-              title={`${TABS[tab]} records unavailable`}
-              body="Scores for this assessment section haven't been published yet for the selected semester."
-            />
+            <OtherAssessmentTab />
           )
         ) : (
           <>
