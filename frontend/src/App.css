@@ -437,10 +437,10 @@
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border: 1px solid var(--accent-border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
-  background-color: var(--primary-bg);
-  color: var(--accent-text);
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
   font-size: 11px;
   font-weight: 700;
 }
@@ -884,10 +884,10 @@
 .erp-side-avatar {
   width: var(--space-8);
   height: var(--space-8);
-  border: 1px solid var(--accent-border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
-  background-color: var(--primary-bg);
-  color: var(--accent-text);
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
   font-size: var(--text-label);
   font-weight: 700;
   display: grid;
@@ -954,10 +954,18 @@
   }
 
   .erp-sidebar-desktop.is-collapsed .erp-sidebar__brand {
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
+    justify-content: center;
     margin-bottom: var(--space-5);
+  }
+
+  .erp-sidebar-desktop.is-collapsed .erp-sidebar__brand-btn {
+    justify-content: center;
+    border-radius: var(--radius-control);
+    transition: transform 150ms var(--ease-out);
+  }
+
+  .erp-sidebar-desktop.is-collapsed .erp-sidebar__brand-btn:hover {
+    transform: scale(1.06);
   }
 
   .erp-sidebar-desktop.is-collapsed .erp-side-item,

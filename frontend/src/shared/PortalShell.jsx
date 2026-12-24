@@ -139,10 +139,11 @@ export default function PortalShell({
             <div className="erp-sidebar__brand">
               <button
                 type="button"
-                onClick={goHome}
+                onClick={collapsed ? toggleCollapsed : goHome}
                 className="erp-sidebar__brand-btn"
-                aria-label={mobileHomeLabel}
-                title={collapsed ? `EDU.ERP · ${brandSub}` : undefined}
+                aria-label={collapsed ? 'Expand sidebar' : mobileHomeLabel}
+                aria-expanded={collapsed ? false : undefined}
+                title={collapsed ? 'Expand sidebar' : undefined}
               >
                 <BrandLogo />
                 {!collapsed && (
@@ -152,16 +153,18 @@ export default function PortalShell({
                   </span>
                 )}
               </button>
-              <button
-                type="button"
-                onClick={toggleCollapsed}
-                className="erp-sidebar__collapse"
-                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                aria-expanded={!collapsed}
-                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              >
-                <Icon name={collapsed ? 'chevRight' : 'chevLeft'} size={15} />
-              </button>
+              {!collapsed && (
+                <button
+                  type="button"
+                  onClick={toggleCollapsed}
+                  className="erp-sidebar__collapse"
+                  aria-label="Collapse sidebar"
+                  aria-expanded={true}
+                  title="Collapse sidebar"
+                >
+                  <Icon name="chevLeft" size={15} />
+                </button>
+              )}
             </div>
 
             <nav className="erp-sidebar__nav" aria-label={sidebarAriaLabel}>

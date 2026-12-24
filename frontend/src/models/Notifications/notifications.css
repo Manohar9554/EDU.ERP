@@ -315,8 +315,8 @@
   height: 20px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
-  background-color: var(--accent);
-  color: var(--accent-on);
+  background-color: var(--ink-primary);
+  color: var(--bg-card);
   font-size: var(--text-label);
   font-weight: 700;
   display: inline-grid;

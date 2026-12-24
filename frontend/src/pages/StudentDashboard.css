@@ -149,17 +149,17 @@
 .hub-tile__icon {
   width: 44px;
   height: 44px;
-  border: 1px solid var(--accent-border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  background-color: var(--primary-bg);
-  color: var(--accent-text);
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
 .hub-tile.is-indigo .hub-tile__value {
-  color: var(--accent-text);
+  color: var(--ink-primary);
 }
 
 .hub-tile.is-safe .hub-tile__icon {
@@ -191,13 +191,15 @@
   height: 30px;
   display: grid;
   place-items: center;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
-  background-color: var(--accent-soft);
-  color: var(--accent-text);
+  background-color: var(--bg-subtle);
+  color: var(--ink-muted);
   flex-shrink: 0;
   transition:
     transform 180ms var(--ease-out),
     background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
     color 180ms var(--ease-out);
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -205,7 +207,8 @@
 }
 
 .hub-tile:hover .hub-tile__arrow {
-  background-color: var(--accent);
+  background-color: var(--primary);
+  border-color: var(--primary);
   color: var(--accent-on);
   transform: translateX(2px);
 }

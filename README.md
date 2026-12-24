@@ -13,12 +13,12 @@ College ERP academic portal built with React 19, Vite, Express, and PostgreSQL. 
 
 | Area | Status | Details |
 | --- | --- | --- |
-| Public Landing (`/`) & Sign In (`/login`) | Done | Editorial landing page, back navigation, password visibility toggle, and login via institutional email **or** student enrollment number |
-| Authentication & Security | Done | In-memory JWT access tokens, rotating `HttpOnly` refresh cookies, per-IP & per-account rate limiting, security headers, transactional `audit_logs` |
-| RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN`, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Active Academic Term switcher (Odd/Even term enforcement), Admin RBAC matrix editor, bulk CSV student onboarding (dry-run preview + optional shared initial password), select-all & transactional bulk user delete, enrollment/promotion history, subject exam-pattern & `admission_batch` management (`theory-50` / `theory-100` / `practical`, `L+P` credits/hours, `MAJOR`–`VAC`), academics, users, allocations, audit logs |
-| HOD Workspace (`/hod/*`) | Done | Department KPIs, attention carousel, faculty accounts & per-term workload caps, batch-aware cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence, **Marks Verification** (`/hod/scores`: clickable rows, **Verify / Inspect** actions, return with feedback, or approve & notify students), HOD study-materials oversight |
-| Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans, **Close QR** danger action), dedicated **Recent Sessions** sidebar page (`/faculty/sessions`), Manual roll call, Scheme-derived Internal Scores (`theory-50` CE 25, `theory-100` CE 50, `practical` CE 50 profiles, unified component marks, `Pending` vs `0` & `Partial`/`Complete` gating, per-component editor audit trail, compact desktop-fit table, **Marking queue** slide-up flow, **Re-edit** showing completed students only until submitted with search by last 3 digits/roll/name, plain-language pending-marks guidance, CSV import/export, **Save Draft** / **Submit for Verification**), Assignment-scoped Study Materials (`multer` upload, unit folders, edit/delete) |
-| Student Portal (`/portal`, `/student/*`) | Done | Hub snapshot cards, batch-aware subject filtering, Attendance (live DB sync from `attendance_records` with no HOD gate, Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (**Internal Assessment** tab powered by approved backend marks with `Overall` = better of `IA-1` / `IA-2`, dynamic course summary card & empty state; University Examination SGPA/CGPA, comparison, monochrome PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect), self-service **Change password** dialog |
+| Sign In (`/`) & Forgot Password (`/forgot-password`) | Done | Direct sign-in at `/` (`/login` redirects to `/`), institutional email **or** student enrollment number login, password visibility toggle, and static Forgot Password help placeholder (email reset deferred) |
+| Authentication & Security | Done | In-memory JWT access tokens, rotating `HttpOnly` refresh cookies, per-IP & per-account rate limiting, security headers, transactional `audit_logs`, self-service **Change password** across all 4 portals |
+| RBAC & Admin Console (`/admin/*`) | Done | 5 roles (`SUPER_ADMIN` labeled **Admin**, `PRINCIPAL`, `HOD`, `FACULTY`, `STUDENT`), granular permission flags, Active Academic Term switcher (Odd/Even term enforcement), Admin RBAC matrix editor, bulk CSV student onboarding (dry-run preview + optional shared initial password), select-all & transactional bulk user delete, enrollment/promotion history, subject exam-pattern & `admission_batch` management (`theory-50` / `theory-100` / `practical`, `L+P` credits/hours, `MAJOR`–`VAC`), academics, users, allocations, audit logs |
+| HOD Workspace (`/hod/*`) | Done | Clickable Department KPIs, amber/crimson attention carousel, **Subjects & Live Allocations** (`/hod/subjects`: live faculty per subject, filterable by term/sem/status with mobile cards), faculty accounts & per-term workload caps, batch-aware cascading class assignments, draft/publish weekly timetable with clash checks, department attendance & `< 75%` defaulters monitor, campus GPS geofence, **Marks Verification** (`/hod/scores`: live amber sidebar badge, inbox-style `status=ACTION` default hiding approved sheets, server-side `termId`/`semester`/`divisionId`/`q`/`limit`/`offset` pagination, collapsed **Approved archive** accordions, return with feedback, or approve & notify students), HOD study-materials oversight |
+| Faculty Portal (`/faculty/*`) | Done | Live period-by-period QR attendance (rotating HMAC tokens + GPS geofence, no IP restriction, `2s` live roster updates, locked QR-verified `Present` scans, **Close QR** danger action), dedicated **Recent Sessions** sidebar page (`/faculty/sessions`), Manual roll call, Scheme-derived Internal Scores (`theory-50` CE 25, `theory-100` CE 50, `practical` CE 50 profiles, unified component marks, `Pending` vs `0` & `Partial`/`Complete` gating, per-component editor audit trail, sticky student column shadow, sticky bottom **Save Draft / Submit** bar, **Marking queue** slide-up flow, **Re-edit** search by last 3 digits/roll/name, CSV import/export), Assignment-scoped Study Materials (`multer` upload, unit folders, edit/delete), self-service **Change password** |
+| Student Portal (`/student/*`) | Done | **Dashboard** snapshot cards (`StudentDashboard.jsx`, real path routing), batch-aware subject filtering, Attendance (live DB sync from `attendance_records` with no HOD gate, Month/Week/Day views, 75% target guidance, camera QR scanner + GPS check-in with persistent confirmation), Exam Results (**Internal Assessment** for IA-1/IA-2 + **Other Assessment** compact marksheet tables with smooth expandable detail drawers, plus University Examination SGPA/CGPA, comparison, PDF marksheet & print), Study Materials (current + previous semesters for backlog preparation), Notification Center (Marks single-subject breakdown popup, Absent/`< 75%` alerts, direct Materials redirect), self-service **Change password** |
 | Principal Portal | Placeholder | Defined in RBAC matrix (`analytics:principal:read`, `approval:hod_requests`); renders `/portal` summary |
 
 ## How the System Works
@@ -44,7 +44,7 @@ flowchart LR
   end
 
   subgraph Storage["Persistence"]
-    PG["PostgreSQL (Migrations 001-024 + audit_logs)"]
+    PG["PostgreSQL (Migrations 001-025 + audit_logs)"]
     Disk["Local File Storage (backend/uploads)"]
   end
 
@@ -109,7 +109,7 @@ sequenceDiagram
 
 - **Frontend:** React 19, Vite 8 (`@vitejs/plugin-react`, `@tailwindcss/vite`, `@vitejs/plugin-basic-ssl`), React Router 7, Recharts, jsPDF + `jspdf-autotable`, `qrcode`, `jsqr`
 - **Backend:** Express 4, PostgreSQL (`pg`), `bcryptjs`, `jsonwebtoken`, `multer`, `cookie-parser`, `cors`, `dotenv`
-- **Brand & Design System:** Custom architectural `BrandLogo` SVG mark + `favicon.svg`, `Plus Jakarta Sans` + `JetBrains Mono`, white-first monochrome light/dark theme tokens (`--bg-subtle` table headers with `--ink-muted` labels, translucent semantic status chips, `--danger-fill` confirmations, unified `2px --accent` focus rings, WCAG 4.5:1 verified), monochrome PDF marksheet export, accessible shared `Button` / `IconButton`, `PortalShell`, `PageHeader`, `CustomSelect`, `SegmentedControl`, `TableSortHeader`, `ConfirmDialog`, and `ChangePasswordDialog` components
+- **Brand & Design System:** Custom `public/edu-erp-icon.svg` logo & favicon paired with the live weight-800 **`edu.erp`** wordmark (`#ff5a36` rounded-square dot), `Plus Jakarta Sans` + `JetBrains Mono` (reserved strictly for codes/IDs/rooms), **Creamy White Editorial** light theme (`#FCFBF7` canvas, `#F6F3EC` sidebar, `#FFFEFB` cards, `#EAE5DA` borders, `#1F1B16` ink, `#6B6258` muted, restrained `#B84A1B` terracotta accent, `#F5EFEA` soft highlight), **pure neutral carbon/graphite** dark mode (`#0A0A0A` canvas, `#0F0F0F` sidebar, `#141414` cards — zero blue/brown tint), WCAG AA verified contrast, collapsible desktop sidebar rail (`248px ↔ 72px`, click logo to expand when collapsed) and mobile slide-over sidebar drawer (no bottom tab bar), plus shared `Button` / `IconButton`, `PortalShell`, `PageHeader`, `CustomSelect`, `SegmentedControl`, `TableSortHeader`, `ConfirmDialog`, and `ChangePasswordDialog` components
 
 ## Repository Structure
 
@@ -118,7 +118,7 @@ EDU.ERP/
 ├── frontend/
 │   ├── .env.example                     # VITE_API_URL template
 │   ├── index.html                       # Document metadata & color-scheme bootstrap
-│   ├── public/favicon.svg               # SVG app icon matching BrandLogo
+│   ├── public/edu-erp-icon.svg          # App logo & browser tab favicon
 │   ├── vite.config.js                   # Dev (5173), HTTPS dev (5174), Preview (5175), /api proxy
 │   └── src/
 │       ├── main.jsx                     # BrowserRouter + AuthProvider
@@ -130,31 +130,31 @@ EDU.ERP/
 │       ├── lib/
 │       │   ├── api.js                   # Fetch wrapper, auto same-origin LAN/HTTPS resolution, refresh
 │       │   ├── formatUtils.js           # Shared abbreviated-month date formatting helpers
-│       │   ├── hodApi.js                # HOD API client
+│       │   ├── hodApi.js                # HOD API client (incl. paginated scores queue)
 │       │   ├── facultyApi.js            # Faculty attendance, scores, materials API client
 │       │   └── studentApi.js            # Student overview, attendance, QR scan, internal marks, results, materials, notifications
 │       ├── models/
 │       │   ├── Attendance/              # AttendanceDashboard, AttendanceModule, QrCheckInModal
-│       │   ├── ExamResult/              # ResultModule, InternalAssessmentTab + Recharts progression + monochrome PDF marksheet
+│       │   ├── ExamResult/              # ResultModule, InternalAssessmentTab, OtherAssessmentTab, internalMarksUtils + Recharts & PDF marksheet
 │       │   ├── Materials/               # MaterialsModule (current & previous semester revision)
 │       │   └── Notifications/           # NotificationCenter drawer & single-subject popup
 │       ├── pages/
-│       │   ├── LandingPage.jsx          # Public showcase & role preview page
-│       │   ├── LoginPage.jsx            # Email or enrollment number sign-in with password toggle
+│       │   ├── LoginPage.jsx            # Canonical `/` sign-in (email or enrollment number + Forgot password link)
+│       │   ├── ForgotPasswordPage.jsx   # Static `/forgot-password` help placeholder
 │       │   ├── RolePortalLanding.jsx    # Fallback portal view
-│       │   ├── HomeHub.jsx              # Student hub snapshot cards
+│       │   ├── StudentDashboard.jsx     # Student Dashboard snapshot cards (+ StudentDashboard.css)
 │       │   ├── admin/                   # Admin overview, academics, users/RBAC (bulk CSV import/delete), allocations, audit logs
-│       │   ├── hod/                     # HOD dashboard, faculty, assignments, timetable, attendance, marks verification
+│       │   ├── hod/                     # HOD dashboard, subjects & live allocations (/hod/subjects), faculty, assignments, timetable, attendance, marks verification
 │       │   ├── faculty/                 # Faculty QR/manual attendance, recent sessions (/faculty/sessions), scores, materials
-│       │   └── student/                 # Student portal shell & sidebar/bottom nav
-│       ├── shared/                      # BrandLogo, Button, ChangePasswordDialog, PortalShell, PageHeader, CustomSelect, SegmentedControl,
+│       │   └── student/                 # Student portal shell & real-path navigation
+│       ├── shared/                      # BrandLogo & BrandWordmark, Button, ChangePasswordDialog, PortalShell (collapsible rail + mobile drawer), PageHeader, CustomSelect, SegmentedControl,
 │       │                                # TableSortHeader, ConfirmDialog, LiveAttendanceSessionCard, icons, theme, useDialogA11y
 │       └── modules/registry.js          # Student module registry
 ├── backend/
 │   ├── config/                          # PostgreSQL Pool + startup env validation
 │   ├── controllers/                     # Auth, Admin, HOD, Faculty, Student, Materials, Notifications
 │   ├── db/
-│   │   ├── migrations/                  # 001–024 SQL migrations
+│   │   ├── migrations/                  # 001–025 SQL migrations (025 adds schema for future external SEE marks; UI pending guide review)
 │   │   └── seeds/                       # Roles, permissions, Ganpat BCA schemes & baseline users
 │   ├── middleware/                      # Auth, RBAC, uploadMaterial, uploadStudentCsv, rateLimit, securityHeaders, errorHandler
 │   ├── routes/                          # auth, admin, hod, faculty, student
@@ -229,9 +229,9 @@ Re-running `npm run seed` updates baseline credentials (printing any newly gener
 ### Backend (`backend/`)
 - `npm run dev` — start with `nodemon` on `PORT`
 - `npm start` — start Express API server
-- `npm run migrate` — apply SQL migrations (`001`–`024`)
+- `npm run migrate` — apply SQL migrations (`001`–`025`; `025_external_see_marks.sql` creates schema for upcoming external SEE marks without impacting existing features)
 - `npm run seed` — seed roles, permissions, department/academic data, Ganpat BCA curriculum schemes, timetable, scores, attendance, results
-- `npm test` — run unit test suites (`node --test`)
+- `npm test` — run unit test suites (`92` passing tests via `node --test`)
 
 ## Security & Attendance Integrity
 
@@ -247,7 +247,7 @@ Never commit `backend/.env` or `frontend/.env`.
 
 1. Create `frontend/src/models/<ModelName>/`.
 2. Register it in `frontend/src/modules/registry.js` with `status: 'ready'` and a lazy-loaded component.
-3. `StudentPortalShell` and `HomeHub` render it automatically.
+3. `StudentPortalShell` and `StudentDashboard` render it automatically.
 
 ## Production Checklist
 

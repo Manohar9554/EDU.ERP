@@ -81,52 +81,52 @@
   --dur-base: 180ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Warm Editorial Paper & Terracotta — Global Design Tokens */
+  /* Creamy White Editorial Palette — restrained Terracotta accent */
   /* Base Canvas */
-  --bg-canvas: #FAF7F0;
-  --bg-card: #FFFDF8;
-  --border-subtle: #E8E1D3;
-  --border-strong: #D6CCB8;
+  --bg-canvas: #FCFBF7;
+  --bg-card: #FFFEFB;
+  --border-subtle: #EAE5DA;
+  --border-strong: #D8D1C4;
 
   /* Typography */
   --text-primary: #1F1B16;
   --text-secondary: #6B6258;
   --text-muted: #8A8074;
 
-  /* Primary Brand (Terracotta / Burnt Orange paired with #ff5a36 logo dot) */
-  --primary: #C2410C;
-  --primary-hover: #9A3412;
-  --primary-bg: #FBEADF;
-  --primary-text: #7C2D12;
-  --primary-border: #F0C7AD;
+  /* Primary Brand (restrained Terracotta — used sparingly) */
+  --primary: #B84A1B;
+  --primary-hover: #9A3A12;
+  --primary-bg: #F5EFEA;
+  --primary-text: #7A2F0F;
+  --primary-border: #E5D7CB;
 
   /* Semantic - Emerald Green (Success, Present, Approved, Live) */
   --success: #16A34A;
   --success-dark: #15803D;
-  --success-bg: #E8F6EC;
-  --success-border: #B8E2C5;
+  --success-bg: #EBF6EE;
+  --success-border: #C4E3CC;
   --success-ring: #16A34A;
-  --success-tile-bg: #EFF9F2;
+  --success-tile-bg: #F2FAF4;
 
   /* Semantic - Warm Amber (Needs Attention, Pending, Unallocated, Manual) */
   --warning: #D97706;
   --warning-dark: #9A4E08;
-  --warning-bg: #FDF1D6;
-  --warning-border: #F0D290;
+  --warning-bg: #FBF3E0;
+  --warning-border: #EAD5A2;
 
   /* Semantic - Crimson Red (Absent, Defaulter, Low Attendance, Error) */
   --danger: #DC2626;
   --danger-dark: #991B1B;
-  --danger-bg: #FDECEC;
-  --danger-border: #F5C2C2;
-  --danger-tile-border: #EE9A9A;
+  --danger-bg: #FBEFEF;
+  --danger-border: #F0C9C9;
+  --danger-tile-border: #E9A6A6;
 
-  /* Soft surface aliases mapped to the warm paper palette */
+  /* Soft surface aliases mapped to creamy white surfaces */
   --bg-surface: var(--bg-card);
-  --bg-elevated: #FFFDF8;
-  --bg-sidebar: #F4EFE4;
-  --bg-subtle: #F4EFE4;
-  --bg-hover: #ECE5D7;
+  --bg-elevated: #FFFEFB;
+  --bg-sidebar: #F6F3EC;
+  --bg-subtle: #F6F3EC;
+  --bg-hover: #EEEAE0;
 
   --ink-primary: var(--text-primary);
   --ink-secondary: #4A433B;
@@ -135,9 +135,9 @@
   --accent: var(--primary);
   --accent-hover: var(--primary-hover);
   --accent-on: #FFFFFF;
-  --accent-text: var(--primary-hover);
-  --accent-soft: var(--primary-bg);
-  --accent-border: var(--primary-border);
+  --accent-text: #8F3711;
+  --accent-soft: #F5EFEA;
+  --accent-border: #E5D7CB;
 
   --danger-fill: var(--danger);
   --danger-on: #FFFFFF;
@@ -154,33 +154,33 @@
   --bad-bg: var(--danger-bg);
   --bad-border: var(--danger-border);
 
-  --info-fg: var(--primary-hover);
-  --info-bg: var(--primary-bg);
-  --info-border: var(--primary-border);
+  --info-fg: #5C5349;
+  --info-bg: #F4F1EA;
+  --info-border: #E2DCD0;
 
-  /* Hero gradient tokens */
-  --hero-gradient: linear-gradient(135deg, #FBEADF 0%, #F8F1E5 58%, #FFFDF8 100%);
-  --hero-border: #EAD6C3;
-  --hero-pill-bg: #F5DEC9;
-  --hero-pill-fg: #7C2D12;
+  /* Hero gradient tokens — creamy white, no orange wash */
+  --hero-gradient: linear-gradient(135deg, #FFFEFB 0%, #F7F4EC 100%);
+  --hero-border: #E7E1D5;
+  --hero-pill-bg: #F2EFE7;
+  --hero-pill-fg: #5C5349;
 
   /* Shared data table tokens */
   --table-row-h: 58px;
   --table-head-h: 44px;
-  --table-head-bg: #F4EFE4;
-  --table-head-active-bg: #ECE5D7;
+  --table-head-bg: #F6F3EC;
+  --table-head-active-bg: #EEEAE0;
   --table-head-border: var(--border-subtle);
-  --table-row-border: #EFE9DC;
-  --table-row-hover: #F7F2E8;
-  --table-row-selected: var(--primary-bg);
-  --table-row-selected-hover: #F5DEC9;
+  --table-row-border: #F0ECE2;
+  --table-row-hover: #F8F5EE;
+  --table-row-selected: #F5EFEA;
+  --table-row-selected-hover: #EFE5DC;
   --table-wrap-border: var(--border-subtle);
   --table-accent: var(--primary);
 
   --overlay: rgb(31 27 22 / 0.45);
-  --shadow-e1: 0 1px 2px rgb(31 27 22 / 0.04), 0 1px 3px rgb(31 27 22 / 0.03);
-  --shadow-e2: 0 6px 16px rgb(31 27 22 / 0.08), 0 2px 4px rgb(194 65 12 / 0.06);
-  --shadow-primary: 0 1px 2px rgb(194 65 12 / 0.28), 0 1px 1px rgb(31 27 22 / 0.08);
+  --shadow-e1: 0 1px 2px rgb(31 27 22 / 0.035), 0 1px 3px rgb(31 27 22 / 0.025);
+  --shadow-e2: 0 6px 16px rgb(31 27 22 / 0.06), 0 2px 4px rgb(31 27 22 / 0.04);
+  --shadow-primary: 0 1px 2px rgb(31 27 22 / 0.16);
 
   accent-color: var(--primary);
 }
