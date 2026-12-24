@@ -282,7 +282,7 @@ export default function QrCheckInModal({ open, onClose, onSuccess }) {
                 {result.distanceMeters != null ? ` · ${Math.round(result.distanceMeters)}m from class` : ''}
               </p>
               <p className="att-qr-success__sync">
-                Synced across your Day, Week, Month, and Hub views.
+                Synced across your Day, Week, Month, and Dashboard views.
               </p>
             </div>
             <button

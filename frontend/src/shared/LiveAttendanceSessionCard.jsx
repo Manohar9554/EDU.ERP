@@ -87,7 +87,7 @@ export default function LiveAttendanceSessionCard({
           <span className={`hod-status ${activeSession.status === 'ACTIVE' ? 'is-safe' : 'is-warn'}`}>
             {activeSession.status === 'ACTIVE' ? 'Live' : 'Closed'} · {activeSession.mode}
           </span>
-          <span className="erp-chip tabular-nums">
+          <span className={`erp-chip tabular-nums ${activeSession.presentCount > 0 ? 'erp-chip--safe' : ''}`}>
             {activeSession.presentCount}/{detail?.roster?.length || 0} Present
           </span>
           {canMark && activeSession.status === 'ACTIVE' && (

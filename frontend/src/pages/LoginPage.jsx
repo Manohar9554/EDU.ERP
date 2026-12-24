@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
-import BrandLogo from '../shared/BrandLogo';
+import BrandLogo, { BrandWordmark } from '../shared/BrandLogo';
 import Button from '../shared/Button';
 import Icon from '../shared/icons';
 import { useColorScheme } from '../shared/theme';
@@ -93,7 +93,7 @@ export default function LoginPage() {
         <div className="login-brand">
           <BrandLogo />
           <span className="login-brand__copy">
-            <span className="login-brand__name">EDU.ERP</span>
+            <BrandWordmark className="login-brand__name" />
             <span className="login-brand__sub">Academic Portal</span>
           </span>
         </div>

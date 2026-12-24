@@ -48,7 +48,7 @@ export default class ErrorBoundary extends Component {
                   }}
                   className="erp-btn erp-btn--secondary"
                 >
-                  Back to Hub
+                  Back to Dashboard
                 </button>
               )}
             </div>

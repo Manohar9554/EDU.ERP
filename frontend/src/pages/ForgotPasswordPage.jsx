@@ -1,6 +1,6 @@
 import { Link, Navigate } from 'react-router-dom';
 import { defaultRouteForRole, useAuth } from '../context/authUtils';
-import BrandLogo from '../shared/BrandLogo';
+import BrandLogo, { BrandWordmark } from '../shared/BrandLogo';
 import Icon from '../shared/icons';
 import { useColorScheme } from '../shared/theme';
 import './LoginPage.css';
@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
         <Link to="/" className="login-brand" aria-label="Back to EDU.ERP sign in">
           <BrandLogo />
           <span className="login-brand__copy">
-            <span className="login-brand__name">EDU.ERP</span>
+            <BrandWordmark className="login-brand__name" />
             <span className="login-brand__sub">Academic Portal</span>
           </span>
         </Link>

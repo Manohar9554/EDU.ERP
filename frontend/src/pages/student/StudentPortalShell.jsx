@@ -4,7 +4,7 @@ import { useAuth } from '../../context/authUtils';
 import { STUDENT_PROFILE } from '../../data/studentProfile';
 import { MODELS, getModelById } from '../../modules/registry';
 import { loadStudentProfile } from '../../lib/studentApi';
-import HomeHub from '../HomeHub';
+import StudentDashboard from '../StudentDashboard';
 import ChangePasswordDialog from '../../shared/ChangePasswordDialog';
 import ErrorBoundary from '../../shared/ErrorBoundary';
 import Icon from '../../shared/icons';
@@ -121,8 +121,8 @@ export default function StudentPortalShell() {
 
   const workspaceItems = [
     {
-      key: 'hub',
-      label: 'Hub',
+      key: 'dashboard',
+      label: 'Dashboard',
       icon: 'grid',
       active: !activeModel,
       onClick: goHome,
@@ -158,7 +158,7 @@ export default function StudentPortalShell() {
       <PortalShell
         brandSub={programLabel}
         homePath="/student"
-        mobileHomeLabel="Go to Student Workspace Hub"
+        mobileHomeLabel="Go to Student Dashboard"
         sidebarAriaLabel="Sidebar"
         bottomAriaLabel="Portal navigation"
         sidebarGroups={[
@@ -167,8 +167,8 @@ export default function StudentPortalShell() {
         ]}
         bottomItems={[
           {
-            key: 'hub',
-            label: 'Hub',
+            key: 'dashboard',
+            label: 'Dashboard',
             icon: 'grid',
             active: !activeModel,
             onClick: goHome,
@@ -176,34 +176,24 @@ export default function StudentPortalShell() {
           ...moduleItems,
         ]}
         mobileActions={
-          <>
-            <div className="ntf-mobile-wrap">
-              <button
-                type="button"
-                onClick={() => setNotifOpen(true)}
-                aria-label={`Notifications (${unreadCount} unread)`}
-                className="erp-icon-btn"
-              >
-                <Icon name="bell" size={16} />
-              </button>
-              {unreadCount > 0 && <span className="ntf-mobile-dot" aria-hidden="true" />}
-            </div>
+          <div className="ntf-mobile-wrap">
             <button
               type="button"
-              onClick={() => setPasswordOpen(true)}
-              aria-label="Change password"
+              onClick={() => setNotifOpen(true)}
+              aria-label={`Notifications (${unreadCount} unread)`}
               className="erp-icon-btn"
             >
-              <Icon name="lock" size={16} />
+              <Icon name="bell" size={16} />
             </button>
-          </>
+            {unreadCount > 0 && <span className="ntf-mobile-dot" aria-hidden="true" />}
+          </div>
         }
         footerName={displayName}
         footerMeta={academicYearLabel}
         initials={initials || STUDENT_PROFILE.initials}
       >
         {!activeModel ? (
-          <HomeHub onOpenModel={openModel} />
+          <StudentDashboard onOpenModel={openModel} />
         ) : (
           <ErrorBoundary key={activeModel.id} onBack={goHome}>
             <Suspense fallback={<ModelFallback />}>

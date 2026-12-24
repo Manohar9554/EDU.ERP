@@ -3,7 +3,6 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
 import ChangePasswordDialog from '../../shared/ChangePasswordDialog';
 import ErrorBoundary from '../../shared/ErrorBoundary';
-import Icon from '../../shared/icons';
 import PortalShell from '../../shared/PortalShell';
 import './admin.css';
 
@@ -99,16 +98,6 @@ export default function AdminLayout() {
           { label: 'Account', items: accountItems },
         ]}
         bottomItems={shellItems}
-        mobileActions={
-          <button
-            type="button"
-            onClick={() => setPasswordOpen(true)}
-            aria-label="Change password"
-            className="erp-icon-btn"
-          >
-            <Icon name="lock" size={16} />
-          </button>
-        }
         footerName={user?.name || 'Admin'}
         footerMeta={user?.roleName || user?.role || 'Admin'}
         initials={initials || 'AD'}

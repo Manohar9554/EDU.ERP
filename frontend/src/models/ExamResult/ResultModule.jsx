@@ -69,7 +69,7 @@ function SummaryStrip({ data, trend }) {
         <div className="result-strip__cell is-primary">
           <dt>CGPA</dt>
           <dd className="tabular-nums">
-            <span className="result-strip__val is-hero">{fmt(progressive.cgpa)}</span>
+            <span className="result-strip__val is-hero is-indigo">{fmt(progressive.cgpa)}</span>
             <span className={`result-strip__sub is-${st.tone}`}>{st.label}</span>
           </dd>
         </div>
@@ -401,15 +401,15 @@ async function buildPdf(data, filters) {
   const { jsPDF } = await import('jspdf');
   const autoTable = (await import('jspdf-autotable')).default;
   const doc = new jsPDF();
-  doc.setTextColor(17, 17, 19);
+  doc.setTextColor(31, 27, 22);
   doc.setFontSize(16);
   doc.text('Ganpat University – University Exam Marksheet', 14, 16);
-  doc.setTextColor(82, 82, 91);
+  doc.setTextColor(107, 98, 88);
   doc.setFontSize(10);
   doc.text(`${filters.year} · ${filters.semester} · ${filters.session}`, 14, 23);
   autoTable(doc, {
     startY: 28,
-    headStyles: { fillColor: [17, 17, 19] },
+    headStyles: { fillColor: [194, 65, 12] },
     head: [['Course Code', 'Course Title', 'Grade Point', 'Grade', 'Credits', 'Credit Points']],
     body: data.courses.map((c) => [c.code, c.title, fmt(c.gradePoint, 1), c.grade, c.credits, c.creditPoints]),
   });

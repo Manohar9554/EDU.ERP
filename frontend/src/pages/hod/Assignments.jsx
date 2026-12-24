@@ -745,7 +745,7 @@ export default function Assignments() {
                       <div>
                         {row.programName} · Sem {row.semester}
                       </div>
-                      <div className="hod-mono text-[var(--ink-muted)]">
+                      <div className="text-[12px] text-[var(--ink-muted)] whitespace-nowrap">
                         {row.termLabel || '—'}
                         {row.termAcademicYearLabel ? ` · ${row.termAcademicYearLabel}` : ''}
                       </div>
@@ -758,16 +758,16 @@ export default function Assignments() {
                         ) : null}
                       </div>
                       {row.divisionBatch ? (
-                        <div className="hod-mono text-[var(--ink-muted)]">Batch {row.divisionBatch}</div>
+                        <div className="text-[12px] text-[var(--ink-muted)]">Batch {row.divisionBatch}</div>
                       ) : row.subjectBatch ? (
-                        <div className="hod-mono text-[var(--ink-muted)]">Batch {row.subjectBatch}</div>
+                        <div className="text-[12px] text-[var(--ink-muted)]">Batch {row.subjectBatch}</div>
                       ) : null}
                     </td>
                     <td>
                       <div className="erp-primary-cell">{row.facultyName}</div>
                       <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                        <span className="hod-mono text-[var(--ink-muted)]">
-                          {row.facultyCode || '—'} · +{row.weeklyHours} hrs/wk
+                        <span className="text-[12px] text-[var(--ink-muted)] whitespace-nowrap">
+                          <span className="hod-mono">{row.facultyCode || '—'}</span> · +{row.weeklyHours} hrs/wk
                         </span>
                         <span
                           className={`hod-status ${

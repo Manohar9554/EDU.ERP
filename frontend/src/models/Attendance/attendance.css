@@ -672,9 +672,9 @@
   background-color: var(--accent);
 }
 
-.bar i.good,
-.bar i.warn,
-.bar i.bad { background-color: var(--accent); }
+.bar i.good { background-color: var(--success-ring); }
+.bar i.warn { background-color: var(--warning); }
+.bar i.bad  { background-color: var(--danger); }
 .bar i.neutral { background-color: var(--border-strong); }
 
 .bar-tick {
@@ -794,7 +794,7 @@
     inset-block-start: 0;
     z-index: 2;
     background-color: var(--table-head-bg);
-    color: var(--ink-muted);
+    color: var(--ink-primary);
     text-align: left;
     font-size: var(--text-label);
     font-weight: 600;

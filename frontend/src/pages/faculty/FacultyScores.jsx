@@ -195,7 +195,7 @@ function scoreStatusBadge(status, readOnly = false) {
     case 'RETURNED':
       return { cls: 'is-bad', label: 'Returned by HOD' };
     default:
-      return { cls: 'is-warn', label: 'Draft' };
+      return { cls: 'is-info', label: 'Draft' };
   }
 }
 
@@ -1344,35 +1344,48 @@ export default function FacultyScores() {
         </div>
       )}
 
-      <div className="hod-form-actions">
-        {isSheetReadOnly ? (
-          <span className="text-[13px] text-[var(--ink-muted)]">
-            This class assignment has ended. Historical marks remain visible as read-only.
-          </span>
-        ) : isApproved ? (
-          <span className="text-[13px] text-[var(--safe-fg)] font-medium">
-            Approved by HOD · Locked for student record integrity.
-          </span>
-        ) : isSubmitted ? (
-          <span className="text-[13px] text-[var(--ink-muted)]">
-            Awaiting HOD verification. Ask your HOD to return this record if changes are needed.
-          </span>
-        ) : (
-          <>
-            <Button type="button" variant="secondary" loading={saving} loadingLabel="Saving..." onClick={handleSaveDraft}>
-              Save Draft
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              disabled={saving || stats.pendingCells > 0}
-              title={stats.pendingCells > 0 ? 'Finish entering marks for all students before submitting' : undefined}
-              onClick={handleSubmit}
-            >
-              {isReturned ? 'Resubmit for Verification' : 'Submit for Verification'}
-            </Button>
-          </>
-        )}
+      <div className="fac-sticky-bar">
+        <span className="fac-sticky-bar__meta tabular-nums">
+          {isSheetReadOnly
+            ? 'Read-only historical record'
+            : isApproved
+              ? 'Approved by HOD · Locked'
+              : isSubmitted
+                ? 'Awaiting HOD verification'
+                : stats.pendingCells > 0
+                  ? `${stats.pendingCells} pending mark${stats.pendingCells === 1 ? '' : 's'} remaining before submission`
+                  : 'All marks entered — ready to submit for verification'}
+        </span>
+        <div className="hod-form-actions">
+          {isSheetReadOnly ? (
+            <span className="text-[13px] text-[var(--ink-muted)]">
+              This class assignment has ended. Historical marks remain visible as read-only.
+            </span>
+          ) : isApproved ? (
+            <span className="text-[13px] text-[var(--safe-fg)] font-medium">
+              Approved by HOD · Locked for student record integrity.
+            </span>
+          ) : isSubmitted ? (
+            <span className="text-[13px] text-[var(--ink-muted)]">
+              Ask your HOD to return this record if changes are needed.
+            </span>
+          ) : (
+            <>
+              <Button type="button" variant="secondary" loading={saving} loadingLabel="Saving..." onClick={handleSaveDraft}>
+                Save Draft
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={saving || stats.pendingCells > 0}
+                title={stats.pendingCells > 0 ? 'Finish entering marks for all students before submitting' : undefined}
+                onClick={handleSubmit}
+              >
+                {isReturned ? 'Resubmit for Verification' : 'Submit for Verification'}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {Array.isArray(subject.reviews) && subject.reviews.length > 0 ? (

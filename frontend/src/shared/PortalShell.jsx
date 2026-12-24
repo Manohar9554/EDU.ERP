@@ -1,8 +1,19 @@
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authUtils';
-import BrandLogo from './BrandLogo';
+import BrandLogo, { BrandWordmark } from './BrandLogo';
 import Icon from './icons';
 import { useColorScheme } from './theme';
+
+const SIDEBAR_STORAGE_KEY = 'edu_erp_sidebar_collapsed';
+
+function readInitialCollapsed() {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Shared chrome for every authenticated portal. Role shells provide their
@@ -14,9 +25,7 @@ export default function PortalShell({
   homePath,
   mobileHomeLabel,
   sidebarAriaLabel,
-  bottomAriaLabel,
   sidebarGroups = [],
-  bottomItems = [],
   mobileActions = null,
   footerName,
   footerMeta,
@@ -25,8 +34,47 @@ export default function PortalShell({
 }) {
   const { user, logout } = useAuth();
   const { resolved: theme, toggle: toggleTheme } = useColorScheme();
+  const [collapsed, setCollapsed] = useState(readInitialCollapsed);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Close mobile drawer when route changes or Escape is pressed
+  useEffect(() => {
+    Promise.resolve().then(() => setMobileMenuOpen(false));
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const totalSidebarBadges = sidebarGroups.reduce(
+    (acc, group) =>
+      acc + (group.items || []).reduce((sum, item) => sum + (Number(item.badge) || 0), 0),
+    0
+  );
+
+  const runNavClick = (fn) => {
+    setMobileMenuOpen(false);
+    if (typeof fn === 'function') fn();
+  };
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -47,43 +95,46 @@ export default function PortalShell({
       </a>
 
       <header className="erp-mobile-bar">
-        <button
-          type="button"
-          onClick={goHome}
-          className="erp-mobile-brand"
-          aria-label={mobileHomeLabel}
-        >
-          <BrandLogo />
-          <span className="erp-brand-copy">
-            <span className="erp-brand-name">EDU.ERP</span>
-            <span className="erp-brand-sub">{brandSub}</span>
-          </span>
-        </button>
+        <div className="erp-mobile-left">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={mobileMenuOpen}
+            className="erp-icon-btn erp-mobile-menu-btn"
+          >
+            <Icon name="menu" size={18} />
+            {totalSidebarBadges > 0 ? (
+              <span className="erp-mobile-menu-dot" aria-hidden="true" />
+            ) : null}
+          </button>
+          <button
+            type="button"
+            onClick={goHome}
+            className="erp-mobile-brand"
+            aria-label={mobileHomeLabel}
+          >
+            <BrandLogo />
+            <span className="erp-brand-copy">
+              <BrandWordmark className="erp-brand-name" />
+              <span className="erp-brand-sub">{brandSub}</span>
+            </span>
+          </button>
+        </div>
 
         <div className="erp-mobile-actions">
           {mobileActions}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-pressed={theme === 'dark'}
-            aria-label={nextThemeLabel}
-            className="erp-icon-btn"
-          >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            className="erp-icon-btn"
-          >
-            <Icon name="logOut" size={16} />
-          </button>
+          <span className="erp-mobile-avatar" aria-hidden="true">
+            {initials}
+          </span>
         </div>
       </header>
 
       <div className="erp-layout">
-        <aside className="erp-sidebar-desktop" aria-label={sidebarAriaLabel}>
+        <aside
+          className={`erp-sidebar-desktop ${collapsed ? 'is-collapsed' : ''}`}
+          aria-label={sidebarAriaLabel}
+        >
           <div className="erp-sidebar__inner">
             <div className="erp-sidebar__brand">
               <button
@@ -91,19 +142,32 @@ export default function PortalShell({
                 onClick={goHome}
                 className="erp-sidebar__brand-btn"
                 aria-label={mobileHomeLabel}
+                title={collapsed ? `EDU.ERP · ${brandSub}` : undefined}
               >
                 <BrandLogo />
-                <span className="erp-brand-copy">
-                  <span className="erp-brand-name">EDU.ERP</span>
-                  <span className="erp-brand-sub">{brandSub}</span>
-                </span>
+                {!collapsed && (
+                  <span className="erp-brand-copy">
+                    <BrandWordmark className="erp-brand-name" />
+                    <span className="erp-brand-sub">{brandSub}</span>
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                className="erp-sidebar__collapse"
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!collapsed}
+                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              >
+                <Icon name={collapsed ? 'chevRight' : 'chevLeft'} size={15} />
               </button>
             </div>
 
             <nav className="erp-sidebar__nav" aria-label={sidebarAriaLabel}>
               {sidebarGroups.map((group) => (
                 <div className="erp-sidebar__group" key={group.label}>
-                  <p className="erp-sidebar__label">{group.label}</p>
+                  {!collapsed && <p className="erp-sidebar__label">{group.label}</p>}
                   <ul className="erp-sidebar__list">
                     {group.items.map((item) => (
                       <li key={item.key}>
@@ -111,13 +175,22 @@ export default function PortalShell({
                           type="button"
                           onClick={item.onClick}
                           aria-current={item.active ? 'page' : undefined}
+                          title={collapsed ? item.label : undefined}
                           className={`erp-side-item ${item.active ? 'is-active' : ''}`}
                         >
                           <span className="erp-side-item__icon">
                             <Icon name={item.icon} size={18} />
                           </span>
-                          <span className="truncate">{item.label}</span>
-                          {item.badge ? <span className="ntf-nav-badge">{item.badge}</span> : null}
+                          {!collapsed && <span className="truncate">{item.label}</span>}
+                          {item.badge ? (
+                            <span
+                              className={`ntf-nav-badge ${
+                                item.badgeTone === 'warn' ? 'is-warn' : ''
+                              } ${collapsed ? 'is-compact' : ''}`.trim()}
+                            >
+                              {item.badge}
+                            </span>
+                          ) : null}
                         </button>
                       </li>
                     ))}
@@ -127,14 +200,16 @@ export default function PortalShell({
             </nav>
 
             <div className="erp-sidebar__footer">
-              <div className="erp-side-profile">
+              <div className="erp-side-profile" title={collapsed ? `${footerName} · ${footerMeta}` : undefined}>
                 <span className="erp-side-avatar" aria-hidden="true">
                   {initials}
                 </span>
-                <div className="erp-side-profile__copy">
-                  <span className="erp-side-profile__name">{footerName}</span>
-                  <span className="erp-side-profile__meta">{footerMeta}</span>
-                </div>
+                {!collapsed && (
+                  <div className="erp-side-profile__copy">
+                    <span className="erp-side-profile__name">{footerName}</span>
+                    <span className="erp-side-profile__meta">{footerMeta}</span>
+                  </div>
+                )}
               </div>
 
               <button
@@ -142,15 +217,22 @@ export default function PortalShell({
                 onClick={toggleTheme}
                 aria-pressed={theme === 'dark'}
                 aria-label={nextThemeLabel}
+                title={collapsed ? (theme === 'dark' ? 'Light mode' : 'Dark mode') : undefined}
                 className="erp-side-theme"
               >
                 <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-                <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+                {!collapsed && <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>}
               </button>
 
-              <button type="button" onClick={handleLogout} className="erp-side-theme">
+              <button
+                type="button"
+                onClick={handleLogout}
+                title={collapsed ? 'Sign out' : undefined}
+                aria-label="Sign out"
+                className="erp-side-theme"
+              >
                 <Icon name="logOut" size={16} />
-                <span>Sign out</span>
+                {!collapsed && <span>Sign out</span>}
               </button>
             </div>
           </div>
@@ -161,26 +243,108 @@ export default function PortalShell({
         </main>
       </div>
 
-      <nav className="erp-bottom-nav" aria-label={bottomAriaLabel}>
-        <ul className="erp-bottom-nav__list">
-          {bottomItems.map((item) => (
-            <li key={item.key}>
-              <button
-                type="button"
-                onClick={item.onClick}
-                aria-current={item.active ? 'page' : undefined}
-                className={`erp-bottom-tab ${item.active ? 'is-active' : ''}`}
-                aria-label={item.mobileLabel && item.mobileLabel !== item.label ? item.label : undefined}
-              >
-                <span className="erp-bottom-tab__icon">
-                  <Icon name={item.icon} size={18} />
-                </span>
-                <span className="erp-bottom-tab__label">{item.mobileLabel || item.label}</span>
-              </button>
-            </li>
+      {/* Mobile slide-over navigation drawer */}
+      <div
+        className={`erp-mobile-drawer-backdrop ${mobileMenuOpen ? 'is-open' : ''}`}
+        aria-hidden={!mobileMenuOpen}
+        onClick={() => setMobileMenuOpen(false)}
+      />
+      <aside
+        className={`erp-mobile-drawer ${mobileMenuOpen ? 'is-open' : ''}`}
+        aria-label={sidebarAriaLabel}
+        aria-hidden={!mobileMenuOpen}
+      >
+        <div className="erp-mobile-drawer__head">
+          <button
+            type="button"
+            onClick={() => runNavClick(goHome)}
+            className="erp-mobile-brand"
+            aria-label={mobileHomeLabel}
+          >
+            <BrandLogo />
+            <span className="erp-brand-copy">
+              <BrandWordmark className="erp-brand-name" />
+              <span className="erp-brand-sub">{brandSub}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation menu"
+            className="erp-icon-btn"
+          >
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+
+        <nav className="erp-sidebar__nav" aria-label={sidebarAriaLabel}>
+          {sidebarGroups.map((group) => (
+            <div className="erp-sidebar__group" key={group.label}>
+              <p className="erp-sidebar__label">{group.label}</p>
+              <ul className="erp-sidebar__list">
+                {group.items.map((item) => (
+                  <li key={item.key}>
+                    <button
+                      type="button"
+                      tabIndex={mobileMenuOpen ? 0 : -1}
+                      onClick={() => runNavClick(item.onClick)}
+                      aria-current={item.active ? 'page' : undefined}
+                      className={`erp-side-item ${item.active ? 'is-active' : ''}`}
+                    >
+                      <span className="erp-side-item__icon">
+                        <Icon name={item.icon} size={18} />
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                      {item.badge ? (
+                        <span
+                          className={`ntf-nav-badge ${
+                            item.badgeTone === 'warn' ? 'is-warn' : ''
+                          }`.trim()}
+                        >
+                          {item.badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
-      </nav>
+        </nav>
+
+        <div className="erp-sidebar__footer">
+          <div className="erp-side-profile">
+            <span className="erp-side-avatar" aria-hidden="true">
+              {initials}
+            </span>
+            <div className="erp-side-profile__copy">
+              <span className="erp-side-profile__name">{footerName}</span>
+              <span className="erp-side-profile__meta">{footerMeta}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            tabIndex={mobileMenuOpen ? 0 : -1}
+            onClick={toggleTheme}
+            aria-pressed={theme === 'dark'}
+            className="erp-side-theme"
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+            <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+
+          <button
+            type="button"
+            tabIndex={mobileMenuOpen ? 0 : -1}
+            onClick={handleLogout}
+            className="erp-side-theme"
+          >
+            <Icon name="logOut" size={16} />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </aside>
     </div>
   );
 }

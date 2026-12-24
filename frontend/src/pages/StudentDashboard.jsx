@@ -3,8 +3,7 @@ import { STUDENT_PROFILE } from '../data/studentProfile';
 import { defaultLoadHub } from '../modules/registry';
 import CustomSelect from '../shared/CustomSelect';
 import Icon from '../shared/icons';
-import PageHeader from '../shared/PageHeader';
-import './HomeHub.css';
+import './StudentDashboard.css';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
@@ -51,7 +50,7 @@ function HubSkeleton() {
   );
 }
 
-export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
+export default function StudentDashboard({ onOpenModel, loadHub = defaultLoadHub }) {
   const [state, setState] = useState({ status: 'loading', payload: null, error: '' });
   const [category, setCategory] = useState('All');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -166,13 +165,26 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
 
   return (
     <section className="erp-page" aria-labelledby="hub-heading">
-      <PageHeader
-        eyebrow="Student workspace"
-        title={`${greeting}, ${studentName}`}
-        description={studentMeta}
-        titleId="hub-heading"
-        actions={
-          showDiscoveryControls ? (
+      <div className="hub-welcome">
+        <div className="hub-welcome__copy">
+          <p className="hub-welcome__eyebrow">
+            <span className="erp-dot erp-dot--info" aria-hidden="true" />
+            Student workspace
+          </p>
+          <h1 id="hub-heading" className="hub-welcome__title">
+            {greeting}, {studentName}
+          </h1>
+          <p className="hub-welcome__meta">{studentMeta}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {student?.rollNumber && (
+            <span className="erp-chip erp-chip--accent tabular-nums">
+              <span className="erp-dot erp-dot--safe" aria-hidden="true" />
+              {student.rollNumber}
+            </span>
+          )}
+          {showDiscoveryControls ? (
             <div className="hub-controls">
               <div className="hub-search">
                 <label htmlFor={searchId} className="visually-hidden">
@@ -200,9 +212,9 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
                 className="hub-status-select"
               />
             </div>
-          ) : null
-        }
-      />
+          ) : null}
+        </div>
+      </div>
 
       {showCategoryTabs && (
         <div
@@ -258,13 +270,21 @@ export default function HomeHub({ onOpenModel, loadHub = defaultLoadHub }) {
               {readyModels.map((mod) => {
                 const hi = mod.highlight;
                 const tone = hi?.tone || mod.tone || 'safe';
+                const cardAccent =
+                  mod.id === 'exam-results'
+                    ? 'is-indigo'
+                    : mod.id === 'attendance'
+                      ? tone === 'bad'
+                        ? 'is-bad'
+                        : 'is-safe'
+                      : '';
 
                 return (
                   <button
                     key={mod.id}
                     type="button"
                     onClick={() => onOpenModel(mod.id)}
-                    className="hub-tile text-left"
+                    className={`hub-tile text-left ${cardAccent}`.trim()}
                   >
                     <div className="hub-tile__top">
                       <div className="flex items-center gap-3 min-w-0">

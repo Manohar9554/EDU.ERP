@@ -128,6 +128,12 @@
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-subtle);
+  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+.mat-item:hover {
+  border-color: var(--accent-border);
+  background-color: var(--bg-surface);
 }
 
 .mat-item__main {

@@ -768,3 +768,116 @@ test('Phase 3: invalid transitions, faculty self-reopen, missing return reason, 
     (err) => err.status === 409 && err.code === 'INVALID_STATE_TRANSITION'
   );
 });
+
+test('Phase 3: HOD queue supports server-side ACTION filter, termId, search q, pagination, and filter metadata', async (t) => {
+  const captured = [];
+  const sampleRow = {
+    id: 1,
+    department_id: 1,
+    academic_year_id: 2,
+    term_id: 3,
+    subject_id: 10,
+    division_id: 5,
+    status: 'SUBMITTED',
+    return_reason: null,
+    submitted_at: '2026-12-20T10:00:00Z',
+    reviewed_at: null,
+    updated_at: '2026-12-20T10:00:00Z',
+    subject_code: 'U33A1OOP',
+    subject_name: 'Object Oriented Concepts and Programming',
+    semester: 3,
+    course_type: 'MAJOR',
+    has_practical: true,
+    ce_max: 50,
+    see_max: 50,
+    total_marks: 100,
+    admission_batch: '2024-25',
+    program_code: 'BCA',
+    program_name: 'BCA',
+    division_name: 'III-A',
+    term_type: 'ODD',
+    term_is_active: true,
+    academic_year_label: '2026-27',
+    submitted_by_name: 'Nilesh B. Patel',
+    reviewed_by_name: null,
+    student_count: 10,
+    faculty_list: [{ id: 19, name: 'Nilesh B. Patel', shortCode: 'NBP', role: 'PRIMARY', groupCode: null }],
+  };
+
+  const qMock = t.mock.method(db, 'query', async (sql, params = []) => {
+    if (sql.includes('FROM departments d') && sql.includes('d.hod_user_id = $1')) {
+      return { rowCount: 1, rows: [{ id: 1 }] };
+    }
+    captured.push({ sql, params });
+    if (sql.includes('SELECT DISTINCT') && sql.includes('sca.term_id')) {
+      return {
+        rowCount: 2,
+        rows: [
+          {
+            term_id: 3,
+            term_type: 'ODD',
+            term_is_active: true,
+            academic_year_label: '2026-27',
+            semester: 3,
+            division_id: 5,
+            division_name: 'III-A',
+            program_code: 'BCA',
+            program_name: 'BCA',
+          },
+          {
+            term_id: 1,
+            term_type: 'EVEN',
+            term_is_active: false,
+            academic_year_label: '2025-26',
+            semester: 2,
+            division_id: 4,
+            division_name: 'II-A',
+            program_code: 'BCA',
+            program_name: 'BCA',
+          },
+        ],
+      };
+    }
+    if (sql.includes('COUNT(*) FILTER')) {
+      return { rowCount: 1, rows: [{ total: 40, submitted: 2, returned: 1, approved: 35, draft: 2 }] };
+    }
+    if (sql.includes('SELECT COUNT(*)::int AS total')) {
+      return { rowCount: 1, rows: [{ total: 35 }] };
+    }
+    return { rowCount: 1, rows: [sampleRow] };
+  });
+  t.after(() => qMock.mock.restore());
+
+  const actionRes = await hodScoreService.listApprovalQueue(17, {
+    status: 'ACTION',
+    termId: 3,
+    q: 'OOP',
+    limit: 25,
+    offset: 10,
+  });
+
+  const mainQuery = captured.find((c) => c.sql.includes('SELECT sca.id'));
+  assert.ok(mainQuery, 'expected main queue query');
+  assert.match(mainQuery.sql, /sca\.status IN \('SUBMITTED', 'RETURNED'\)/);
+  assert.match(mainQuery.sql, /sca\.term_id = \$\d+/);
+  assert.match(mainQuery.sql, /ILIKE \$\d+/);
+  assert.match(mainQuery.sql, /LIMIT \$\d+ OFFSET \$\d+/);
+  assert.deepEqual(mainQuery.params, [1, 3, '%OOP%', 25, 10]);
+
+  assert.equal(actionRes.pagination.total, 35);
+  assert.equal(actionRes.pagination.limit, 25);
+  assert.equal(actionRes.pagination.offset, 10);
+  assert.equal(actionRes.pagination.hasMore, true);
+  assert.equal(actionRes.filters.terms.length, 2);
+  assert.equal(actionRes.filters.terms[0].id, 3);
+  assert.deepEqual(actionRes.filters.semesters, [2, 3]);
+  assert.equal(actionRes.filters.divisions.length, 2);
+  assert.equal(actionRes.queue.length, 1);
+
+  // Verify APPROVED orders by reviewed_at DESC and caps limit at 100
+  captured.length = 0;
+  await hodScoreService.listApprovalQueue(17, { status: 'APPROVED', limit: 999 });
+  const approvedQuery = captured.find((c) => c.sql.includes('SELECT sca.id'));
+  assert.match(approvedQuery.sql, /sca\.reviewed_at DESC NULLS LAST/);
+  assert.ok(approvedQuery.params.includes(100));
+});

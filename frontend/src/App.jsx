@@ -9,6 +9,7 @@ import HodDashboard from './pages/hod/HodDashboard';
 import HodPortalShell from './pages/hod/HodPortalShell';
 import FacultyAccounts from './pages/hod/FacultyAccounts';
 import Assignments from './pages/hod/Assignments';
+import SubjectsOverview from './pages/hod/SubjectsOverview';
 import HodAttendance from './pages/hod/HodAttendance';
 import HodScoresVerification from './pages/hod/HodScoresVerification';
 import Timetable from './pages/hod/Timetable';
@@ -151,6 +152,14 @@ export default function App() {
           element={
             <ProtectedRoute requiredPermission="analytics:hod:read">
               <HodDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="subjects"
+          element={
+            <ProtectedRoute requiredPermission="allocation:read">
+              <SubjectsOverview />
             </ProtectedRoute>
           }
         />

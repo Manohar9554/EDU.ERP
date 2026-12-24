@@ -13,11 +13,57 @@
 .adm-kpi {
   display: grid;
   gap: var(--space-1);
+  transition:
+    transform 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.adm-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-e2);
+}
+
+.adm-kpi--primary {
+  background: linear-gradient(180deg, var(--primary-bg) 0%, var(--bg-card) 100%);
+  border-color: var(--accent-border);
+}
+
+.adm-kpi--primary .adm-kpi__label {
+  color: var(--info-fg);
+}
+
+.adm-kpi--success {
+  background: linear-gradient(180deg, var(--success-bg) 0%, var(--bg-card) 100%);
+  border-color: var(--success-border);
+}
+
+.adm-kpi--success .adm-kpi__label {
+  color: var(--safe-fg);
+}
+
+.adm-kpi--slate {
+  background: linear-gradient(180deg, var(--bg-subtle) 0%, var(--bg-card) 100%);
+  border-color: var(--border-subtle);
+}
+
+[data-theme="dark"] .adm-kpi--primary,
+[data-theme="dark"] .adm-kpi--success,
+[data-theme="dark"] .adm-kpi--slate {
+  background: var(--bg-card);
+}
+
+[data-theme="dark"] .adm-kpi--primary {
+  border-color: var(--border-strong);
+}
+
+[data-theme="dark"] .adm-kpi--success {
+  border-color: var(--safe-border);
 }
 
 .adm-kpi__label {
   font-size: var(--text-label);
-  font-weight: 500;
+  font-weight: 600;
   line-height: var(--text-label-line);
   color: var(--ink-muted);
 }
@@ -129,7 +175,7 @@
   top: 0;
   z-index: 2;
   background-color: var(--table-head-bg);
-  color: var(--ink-muted);
+  color: var(--ink-primary);
   text-align: left;
   font-size: var(--text-label);
   font-weight: 600;
@@ -229,7 +275,7 @@
 .adm-pill.is-warn    { border-color: var(--warn-border); background-color: var(--warn-bg); color: var(--warn-fg); }
 .adm-pill.is-bad     { border-color: var(--bad-border); background-color: var(--bad-bg); color: var(--bad-fg); }
 .adm-pill.is-info    { border-color: var(--info-border); background-color: var(--info-bg); color: var(--info-fg); }
-.adm-pill.is-accent  { border-color: var(--border-subtle); background-color: var(--accent-soft); color: var(--accent-text); }
+.adm-pill.is-accent  { border-color: var(--accent-border); background-color: var(--accent-soft); color: var(--info-fg); }
 .adm-pill.is-neutral { border-color: var(--border-subtle); background-color: var(--bg-subtle); color: var(--ink-secondary); }
 
 .adm-chip-list {
@@ -477,7 +523,7 @@
   height: var(--table-head-h);
   background-color: var(--table-head-bg);
   border-bottom: 1px solid var(--table-head-border);
-  color: var(--ink-muted);
+  color: var(--ink-primary);
   text-align: left;
   font-size: var(--text-label);
   font-weight: 600;

@@ -143,11 +143,11 @@ export default function AdminOverview() {
   const { counts, activeAcademicYear, activeTerm, terms = [], recentAuditLogs } = state.data;
 
   const kpis = [
-    { label: 'Departments', val: counts.departments, sub: 'Institutional units' },
-    { label: 'Programs', val: counts.programs, sub: `${counts.divisions} divisions · ${counts.teaching_groups} groups` },
-    { label: 'Subjects', val: counts.subjects, sub: 'Curriculum registry' },
-    { label: 'Active Users', val: counts.active_users, sub: `${counts.faculty_count} faculty · ${counts.student_count} students` },
-    { label: 'Class Allocations', val: counts.allocations, sub: activeAcademicYear ? `AY ${activeAcademicYear.label}` : 'No active year' },
+    { label: 'Departments', val: counts.departments, sub: 'Institutional units', tone: 'primary' },
+    { label: 'Programs', val: counts.programs, sub: `${counts.divisions} divisions · ${counts.teaching_groups} groups`, tone: 'slate' },
+    { label: 'Subjects', val: counts.subjects, sub: 'Curriculum registry', tone: 'slate' },
+    { label: 'Active Users', val: counts.active_users, sub: `${counts.faculty_count} faculty · ${counts.student_count} students`, tone: 'success' },
+    { label: 'Class Allocations', val: counts.allocations, sub: activeAcademicYear ? `AY ${activeAcademicYear.label}` : 'No active year', tone: 'primary' },
   ];
 
   return (
@@ -161,7 +161,7 @@ export default function AdminOverview() {
           <button
             type="button"
             onClick={() => navigate('/admin/allocations')}
-            className="erp-btn erp-btn--secondary"
+            className="erp-btn erp-btn--primary"
           >
             <Icon name="plus" size={16} />
             Allocate Class
@@ -220,7 +220,7 @@ export default function AdminOverview() {
 
         <div className="adm-kpi-grid">
           {kpis.map((k) => (
-            <div key={k.label} className="erp-card adm-kpi">
+            <div key={k.label} className={`erp-card adm-kpi adm-kpi--${k.tone}`}>
               <span className="adm-kpi__label">{k.label}</span>
               <span className="adm-kpi__val tabular-nums">{k.val}</span>
               <span className="adm-kpi__sub tabular-nums">{k.sub}</span>

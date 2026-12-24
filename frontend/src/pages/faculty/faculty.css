@@ -26,8 +26,8 @@
 
 .fac-sub-card:hover {
   transform: translateY(-2px);
-  box-shadow: var(--shadow-e1);
-  border-color: var(--border-strong);
+  box-shadow: var(--shadow-e2);
+  border-color: var(--accent-border);
 }
 
 .fac-sub-card__top {
@@ -50,13 +50,13 @@
   align-items: center;
   padding: 2px var(--space-2);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--accent-border);
   background-color: var(--accent-soft);
   font-family: var(--font-mono);
   font-size: var(--text-label);
   line-height: var(--text-label-line);
   font-weight: 700;
-  color: var(--accent-text);
+  color: var(--info-fg);
   letter-spacing: 0.04em;
 }
 
@@ -326,7 +326,7 @@
   line-height: var(--text-label-line);
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: var(--ink-muted);
+  color: var(--ink-primary);
   white-space: nowrap;
   background-color: var(--table-head-bg);
   border-bottom: 1px solid var(--table-head-border);
@@ -360,6 +360,11 @@
   min-width: 140px;
   max-width: 180px;
   border-inline-end: 1px solid var(--table-row-border);
+  box-shadow: 4px 0 10px -6px rgb(15 23 42 / 0.16);
+}
+
+[data-theme="dark"] .fac-score-table .is-sticky {
+  box-shadow: 4px 0 10px -4px rgb(0 0 0 / 0.5);
 }
 
 .fac-score-table thead .is-sticky {
@@ -536,7 +541,10 @@
 }
 
 .fac-score-input:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--primary-bg);
 }
 
 .fac-score-input.is-bad {
@@ -708,6 +716,34 @@
 
 .fac-row-slide-up {
   animation: fac-slide-up 240ms var(--ease-out) both;
+}
+
+/* Sticky bottom save/submit bar for tall marksheets */
+.fac-sticky-bar {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background-color: var(--bg-card);
+  box-shadow: var(--shadow-e2);
+}
+
+.fac-sticky-bar__meta {
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 959px) {
+  .fac-sticky-bar {
+    bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

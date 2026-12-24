@@ -117,16 +117,22 @@ async function loadScopeStudentsAndEvaluations(client, scopeRow) {
 
 async function listApprovalQueue(
   hodUserId,
-  { status = 'ALL', semester = null, divisionId = null } = {}
+  { status = 'ALL', termId = null, semester = null, divisionId = null, q = '', limit = null, offset = 0 } = {}
 ) {
   const deptId = await requireHodDept(hodUserId);
   const statusFilter = String(status || 'ALL').trim().toUpperCase();
   const params = [deptId];
   const conditions = ['sca.department_id = $1'];
 
-  if (['DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED'].includes(statusFilter)) {
+  if (statusFilter === 'ACTION') {
+    conditions.push(`sca.status IN ('SUBMITTED', 'RETURNED')`);
+  } else if (['DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED'].includes(statusFilter)) {
     params.push(statusFilter);
     conditions.push(`sca.status = $${params.length}`);
+  }
+  if (termId) {
+    params.push(Number(termId));
+    conditions.push(`sca.term_id = $${params.length}`);
   }
   if (semester) {
     params.push(Number(semester));
@@ -136,8 +142,64 @@ async function listApprovalQueue(
     params.push(Number(divisionId));
     conditions.push(`d.id = $${params.length}`);
   }
+  const cleanQuery = String(q || '').trim();
+  if (cleanQuery) {
+    params.push(`%${cleanQuery}%`);
+    const qParam = `$${params.length}`;
+    conditions.push(`(
+      s.code ILIKE ${qParam}
+      OR s.name ILIKE ${qParam}
+      OR d.name ILIKE ${qParam}
+      OR p.name ILIKE ${qParam}
+      OR EXISTS (
+        SELECT 1
+        FROM class_allocations ca_q
+        JOIN users fu_q ON fu_q.id = ca_q.faculty_id
+        WHERE ca_q.subject_id = sca.subject_id
+          AND ca_q.division_id = sca.division_id
+          AND (ca_q.term_id IS NULL OR ca_q.term_id = sca.term_id)
+          AND ca_q.is_active = TRUE
+          AND fu_q.name ILIKE ${qParam}
+      )
+    )`);
+  }
 
-  const [rowsRes, summaryRes] = await Promise.all([
+  const effectiveLimit =
+    limit !== null && limit !== undefined && Number.isFinite(Number(limit)) && Number(limit) > 0
+      ? Math.min(100, Math.floor(Number(limit)))
+      : null;
+  const effectiveOffset =
+    Number.isFinite(Number(offset)) && Number(offset) > 0 ? Math.floor(Number(offset)) : 0;
+
+  const listParams = [...params];
+  let paginationSql = '';
+  if (effectiveLimit !== null) {
+    listParams.push(effectiveLimit);
+    paginationSql += ` LIMIT $${listParams.length}`;
+    if (effectiveOffset > 0) {
+      listParams.push(effectiveOffset);
+      paginationSql += ` OFFSET $${listParams.length}`;
+    }
+  } else if (effectiveOffset > 0) {
+    listParams.push(effectiveOffset);
+    paginationSql += ` OFFSET $${listParams.length}`;
+  }
+
+  const orderBySql =
+    statusFilter === 'APPROVED'
+      ? `COALESCE(t.is_active, FALSE) DESC, sca.reviewed_at DESC NULLS LAST, s.semester ASC, s.code ASC, d.name ASC`
+      : `CASE sca.status
+           WHEN 'SUBMITTED' THEN 0
+           WHEN 'RETURNED' THEN 1
+           WHEN 'DRAFT' THEN 2
+           ELSE 3
+         END,
+         COALESCE(t.is_active, FALSE) DESC,
+         s.semester ASC, s.code ASC, d.name ASC`;
+
+  const whereSql = conditions.join(' AND ');
+
+  const [rowsRes, countRes, summaryRes, filtersRes] = await Promise.all([
     db.query(
       `SELECT sca.id, sca.department_id, sca.academic_year_id, sca.term_id,
               sca.subject_id, sca.division_id, sca.status, sca.return_reason,
@@ -182,16 +244,17 @@ async function listApprovalQueue(
        LEFT JOIN academic_years ay ON ay.id = COALESCE(sca.academic_year_id, t.academic_year_id)
        LEFT JOIN users subu ON subu.id = sca.submitted_by
        LEFT JOIN users revu ON revu.id = sca.reviewed_by
-       WHERE ${conditions.join(' AND ')}
-       ORDER BY
-         CASE sca.status
-           WHEN 'SUBMITTED' THEN 0
-           WHEN 'RETURNED' THEN 1
-           WHEN 'DRAFT' THEN 2
-           ELSE 3
-         END,
-         COALESCE(t.is_active, FALSE) DESC,
-         s.semester ASC, s.code ASC, d.name ASC`,
+       WHERE ${whereSql}
+       ORDER BY ${orderBySql}${paginationSql}`,
+      listParams
+    ),
+    db.query(
+      `SELECT COUNT(*)::int AS total
+       FROM subject_ce_approvals sca
+       JOIN subjects s ON s.id = sca.subject_id
+       JOIN divisions d ON d.id = sca.division_id
+       JOIN programs p ON p.id = d.program_id
+       WHERE ${whereSql}`,
       params
     ),
     db.query(
@@ -203,6 +266,26 @@ async function listApprovalQueue(
          COUNT(*) FILTER (WHERE status = 'DRAFT')::int AS draft
        FROM subject_ce_approvals
        WHERE department_id = $1`,
+      [deptId]
+    ),
+    db.query(
+      `SELECT DISTINCT
+              sca.term_id,
+              t.term_type,
+              t.is_active AS term_is_active,
+              ay.label AS academic_year_label,
+              s.semester,
+              d.id AS division_id,
+              d.name AS division_name,
+              p.code AS program_code,
+              p.name AS program_name
+       FROM subject_ce_approvals sca
+       JOIN subjects s ON s.id = sca.subject_id
+       JOIN divisions d ON d.id = sca.division_id
+       JOIN programs p ON p.id = d.program_id
+       JOIN academic_terms t ON t.id = sca.term_id
+       LEFT JOIN academic_years ay ON ay.id = COALESCE(sca.academic_year_id, t.academic_year_id)
+       WHERE sca.department_id = $1`,
       [deptId]
     ),
   ]);
@@ -240,8 +323,50 @@ async function listApprovalQueue(
     faculty: Array.isArray(r.faculty_list) ? r.faculty_list : [],
   }));
 
+  const termMap = new Map();
+  const semesterSet = new Set();
+  const divisionMap = new Map();
+  for (const r of filtersRes?.rows || []) {
+    if (r.term_id && !termMap.has(r.term_id)) {
+      termMap.set(r.term_id, {
+        id: r.term_id,
+        termType: r.term_type,
+        termLabel: r.term_type === 'ODD' ? 'Odd term' : 'Even term',
+        isActive: Boolean(r.term_is_active),
+        academicYearLabel: r.academic_year_label || null,
+      });
+    }
+    if (r.semester) semesterSet.add(Number(r.semester));
+    if (r.division_id && !divisionMap.has(r.division_id)) {
+      divisionMap.set(r.division_id, {
+        id: r.division_id,
+        name: r.division_name,
+        programCode: r.program_code,
+        programName: r.program_name,
+        semester: r.semester,
+      });
+    }
+  }
+
+  const totalFiltered = Number(countRes?.rows?.[0]?.total ?? queue.length);
+
   return {
     summary: summaryRes.rows[0] || { total: 0, submitted: 0, returned: 0, approved: 0, draft: 0 },
+    filters: {
+      terms: [...termMap.values()].sort(
+        (a, b) => Number(b.isActive) - Number(a.isActive) || Number(b.id) - Number(a.id)
+      ),
+      semesters: [...semesterSet].sort((a, b) => a - b),
+      divisions: [...divisionMap.values()].sort(
+        (a, b) => Number(a.semester || 0) - Number(b.semester || 0) || String(a.name).localeCompare(String(b.name))
+      ),
+    },
+    pagination: {
+      total: totalFiltered,
+      limit: effectiveLimit,
+      offset: effectiveOffset,
+      hasMore: effectiveLimit !== null ? effectiveOffset + queue.length < totalFiltered : false,
+    },
     queue,
   };
 }

@@ -1,19 +1,45 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/authUtils';
+import { loadHodScoresQueue } from '../../lib/hodApi';
 import ChangePasswordDialog from '../../shared/ChangePasswordDialog';
 import ErrorBoundary from '../../shared/ErrorBoundary';
-import Icon from '../../shared/icons';
 import PortalShell from '../../shared/PortalShell';
 
 export default function HodPortalShell() {
   const { user, hasPermission } = useAuth();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [pendingScoresCount, setPendingScoresCount] = useState(0);
   const navigate = useNavigate();
   const location = useLocation();
+  const canVerifyScores = hasPermission('scores:verify');
+
+  useEffect(() => {
+    if (!canVerifyScores) return undefined;
+    let cancelled = false;
+    loadHodScoresQueue({ status: 'ACTION', limit: 1 })
+      .then((payload) => {
+        if (cancelled) return;
+        const s = payload?.summary || {};
+        setPendingScoresCount(Number(s.submitted || 0) + Number(s.returned || 0));
+      })
+      .catch(() => {
+        // non-blocking badge count
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canVerifyScores, location.pathname]);
 
   const navItems = [
     { path: '/hod', label: 'Dashboard', icon: 'grid', visible: hasPermission('analytics:hod:read') },
+    {
+      path: '/hod/subjects',
+      label: 'Subjects',
+      mobileLabel: 'Subjects',
+      icon: 'book',
+      visible: hasPermission('allocation:read'),
+    },
     {
       path: '/hod/faculty',
       label: 'Faculty Accounts',
@@ -40,7 +66,7 @@ export default function HodPortalShell() {
       path: '/hod/materials',
       label: 'Materials',
       mobileLabel: 'Materials',
-      icon: 'book',
+      icon: 'folder',
       visible: hasPermission('drive:read'),
     },
     {
@@ -48,7 +74,9 @@ export default function HodPortalShell() {
       label: 'Marks Verification',
       mobileLabel: 'Scores',
       icon: 'trophy',
-      visible: hasPermission('scores:verify'),
+      badge: pendingScoresCount > 0 ? pendingScoresCount : null,
+      badgeTone: 'warn',
+      visible: canVerifyScores,
     },
   ].filter((item) => item.visible);
 
@@ -97,16 +125,6 @@ export default function HodPortalShell() {
           { label: 'Account', items: accountItems },
         ]}
         bottomItems={shellItems}
-        mobileActions={
-          <button
-            type="button"
-            onClick={() => setPasswordOpen(true)}
-            aria-label="Change password"
-            className="erp-icon-btn"
-          >
-            <Icon name="lock" size={16} />
-          </button>
-        }
         footerName={user?.name || 'Head of Department'}
         footerMeta={user?.roleName || user?.role || 'HOD'}
         initials={initials || 'HOD'}

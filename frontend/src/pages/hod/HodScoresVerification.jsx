@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   approveHodScores,
@@ -12,13 +12,40 @@ import CustomSelect from '../../shared/CustomSelect';
 import Icon from '../../shared/icons';
 import HodPageHeader from './HodPageHeader';
 
+const PAGE_SIZE = 25;
+
 const STATUS_OPTIONS = [
-  { value: 'ALL', label: 'All records' },
+  { value: 'ACTION', label: 'Needs action' },
   { value: 'SUBMITTED', label: 'Pending verification' },
   { value: 'RETURNED', label: 'Returned to faculty' },
-  { value: 'APPROVED', label: 'Approved' },
-  { value: 'DRAFT', label: 'Drafts' },
+  { value: 'DRAFT', label: 'In draft' },
+  { value: 'APPROVED', label: 'Approved archive' },
+  { value: 'ALL', label: 'All records' },
 ];
+
+function groupKeyForRow(row) {
+  const year = row.academicYearLabel || 'Academic year';
+  const term = row.termLabel || 'Term';
+  return `${row.termId || year}::${row.programName || ''}::${row.semester || ''}::${row.divisionName || ''}::${year} ${term}`;
+}
+
+function buildRowGroups(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    const key = groupKeyForRow(row);
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        title: `${row.divisionName} · ${row.programName} Sem ${row.semester}`,
+        subtitle: [row.academicYearLabel, row.termLabel].filter(Boolean).join(' · '),
+        termIsActive: Boolean(row.termIsActive),
+        rows: [],
+      });
+    }
+    map.get(key).rows.push(row);
+  }
+  return [...map.values()].sort((a, b) => Number(b.termIsActive) - Number(a.termIsActive));
+}
 
 function approvalBadge(status) {
   switch (status) {
@@ -37,11 +64,20 @@ export default function HodScoresVerification() {
   const [queueState, setQueueState] = useState({
     status: 'loading',
     summary: { total: 0, submitted: 0, returned: 0, approved: 0, draft: 0 },
+    filters: { terms: [], semesters: [], divisions: [] },
+    pagination: { total: 0, limit: PAGE_SIZE, offset: 0, hasMore: false },
     queue: [],
     error: '',
   });
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ACTION');
+  const [termFilter, setTermFilter] = useState('all');
   const [semesterFilter, setSemesterFilter] = useState('all');
+  const [divisionFilter, setDivisionFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [openArchiveGroups, setOpenArchiveGroups] = useState(() => new Set());
+  const queueReqIdRef = useRef(0);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const rawApprovalParam = searchParams.get('approval');
@@ -65,31 +101,56 @@ export default function HodScoresVerification() {
   const returnModalId = useId();
   const returnReasonId = useId();
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+      setOffset(0);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
   const loadQueue = useCallback(async () => {
+    const reqId = queueReqIdRef.current + 1;
+    queueReqIdRef.current = reqId;
     setQueueState((prev) => ({
       ...prev,
-      status: prev.queue.length ? prev.status : 'loading',
+      status: prev.status === 'ready' ? 'ready' : 'loading',
       error: '',
     }));
     try {
       const payload = await loadHodScoresQueue({
         status: statusFilter,
+        termId: termFilter !== 'all' ? termFilter : undefined,
         semester: semesterFilter !== 'all' ? semesterFilter : undefined,
+        divisionId: divisionFilter !== 'all' ? divisionFilter : undefined,
+        q: debouncedQuery || undefined,
+        limit: PAGE_SIZE,
+        offset,
       });
+      if (reqId !== queueReqIdRef.current) return;
+      const rows = payload.queue || [];
       setQueueState({
         status: 'ready',
         summary: payload.summary || { total: 0, submitted: 0, returned: 0, approved: 0, draft: 0 },
-        queue: payload.queue || [],
+        filters: payload.filters || { terms: [], semesters: [], divisions: [] },
+        pagination: payload.pagination || {
+          total: rows.length,
+          limit: PAGE_SIZE,
+          offset,
+          hasMore: false,
+        },
+        queue: rows,
         error: '',
       });
     } catch (err) {
+      if (reqId !== queueReqIdRef.current) return;
       setQueueState((prev) => ({
         ...prev,
         status: 'error',
         error: err?.message || 'Unable to load marks verification queue.',
       }));
     }
-  }, [statusFilter, semesterFilter]);
+  }, [statusFilter, termFilter, semesterFilter, divisionFilter, debouncedQuery, offset]);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -172,7 +233,7 @@ export default function HodScoresVerification() {
         type: 'safe',
         text: `Approved CE marks for ${res.approval.subjectCode} (${res.approval.divisionName})${
           res.notifiedCount ? ` and notified ${res.notifiedCount} student(s)` : ''
-        }.`,
+        }. Removed from your active queue and moved to Approved archive.`,
       });
       await loadQueue();
     } catch (err) {
@@ -508,52 +569,273 @@ export default function HodScoresVerification() {
     );
   }
 
-  const { summary, queue } = queueState;
+  const { summary, filters: serverFilters, pagination, queue } = queueState;
+
+  const termOptions = [
+    { value: 'all', label: 'All terms' },
+    ...(serverFilters?.terms || []).map((t) => {
+      const label = [t.academicYearLabel, t.termLabel].filter(Boolean).join(' · ') || 'Term';
+      return {
+        value: String(t.id),
+        label: t.isActive ? `${label} (Active)` : label,
+      };
+    }),
+  ];
+
+  const semesterOptions = [
+    { value: 'all', label: 'All semesters' },
+    ...(serverFilters?.semesters || []).map((n) => ({
+      value: String(n),
+      label: `Semester ${n}`,
+    })),
+  ];
+
+  const divisionOptions = [
+    { value: 'all', label: 'All divisions' },
+    ...(serverFilters?.divisions || [])
+      .filter((d) => semesterFilter === 'all' || String(d.semester) === semesterFilter)
+      .map((d) => ({
+        value: String(d.id),
+        label: `${d.name} · ${d.programCode || d.programName}`,
+      })),
+  ];
+
+  const isArchiveView = statusFilter === 'APPROVED';
+  const groupedArchive = isArchiveView ? buildRowGroups(queue) : [];
+
+  const handleStatusChange = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    setOffset(0);
+    setOpenArchiveGroups(new Set());
+  };
+
+  const handleKpiSelect = (target) => {
+    setStatusFilter((prev) => (prev === target ? 'ACTION' : target));
+    setOffset(0);
+    setOpenArchiveGroups(new Set());
+  };
+
+  const toggleArchiveGroup = (groupKey) => {
+    setOpenArchiveGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
+
+  const isGroupOpen = (group) => openArchiveGroups.has(group.key);
+
+  const renderQueueTable = (rows, { hideScopeCol = false } = {}) => (
+    <div className="hod-table-wrap">
+      <table className="hod-table">
+        <thead>
+          <tr>
+            <th>Subject</th>
+            {!hideScopeCol && <th>Division / Term</th>}
+            <th>Faculty</th>
+            <th className="num">Students</th>
+            <th>Status</th>
+            <th className="num">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const badge = approvalBadge(row.status);
+            return (
+              <tr
+                key={row.id}
+                className="hod-click-row"
+                onClick={() => openDetail(row.id)}
+              >
+                <td>
+                  <div className="erp-primary-cell">{row.subjectName}</div>
+                  <div className="text-[12px] text-[var(--ink-muted)] mt-0.5">
+                    <span className="hod-mono">{row.subjectCode}</span> · CE /{row.ceMax}
+                  </div>
+                </td>
+                {!hideScopeCol && (
+                  <td className="tabular-nums">
+                    <div className="whitespace-nowrap">
+                      {row.divisionName} · {row.programName} Sem {row.semester}
+                    </div>
+                    <div className="text-[12px] text-[var(--ink-muted)] whitespace-nowrap">
+                      {row.academicYearLabel || ''} {row.termLabel}
+                    </div>
+                  </td>
+                )}
+                <td>
+                  {row.faculty?.length ? (
+                    row.faculty.map((f) => (
+                      <div key={`${f.id}-${f.groupCode || 'all'}`} className="text-[13px] whitespace-nowrap">
+                        {f.name}{' '}
+                        <span className="text-[12px] text-[var(--ink-muted)]">
+                          ({f.role === 'CO_TEACHER' ? 'Co' : 'Primary'}
+                          {f.groupCode ? ` · ${f.groupCode}` : ''})
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">—</span>
+                  )}
+                </td>
+                <td className="num tabular-nums">{row.studentCount}</td>
+                <td>
+                  <span className={`hod-status ${badge.cls}`}>{badge.label}</span>
+                  {row.status === 'APPROVED' && row.reviewedAt ? (
+                    <div className="text-[11.5px] text-[var(--ink-muted)] mt-1 erp-date-cell whitespace-nowrap">
+                      {row.reviewedByName ? `${row.reviewedByName} · ` : ''}
+                      {formatShortDateTime(row.reviewedAt)}
+                    </div>
+                  ) : null}
+                  {row.returnReason ? (
+                    <div className="text-[12px] text-[var(--bad-fg)] mt-1 max-w-xs truncate">
+                      {row.returnReason}
+                    </div>
+                  ) : null}
+                </td>
+                <td className="num">
+                  <div className="erp-table-actions">
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn--secondary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDetail(row.id);
+                      }}
+                    >
+                      <Icon name={row.status === 'SUBMITTED' ? 'checkCircle' : 'eye'} size={14} />
+                      <span>{row.status === 'SUBMITTED' ? 'Verify' : 'Inspect'}</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const hasExtraFilters =
+    termFilter !== 'all' ||
+    semesterFilter !== 'all' ||
+    divisionFilter !== 'all' ||
+    debouncedQuery.length > 0;
+
+  const pageStart = pagination.total > 0 ? offset + 1 : 0;
+  const pageEnd = Math.min(offset + queue.length, pagination.total);
+
   return (
     <div className="erp-page">
       <HodPageHeader
         eyebrow="Department Quality Gate"
         title="Marks Verification"
-        description="Verify submitted subject-division CE records, return discrepancies with feedback, or approve to publish marks to students"
+        description="Pending and returned records stay in your queue until approved. Approved records automatically move to the archive."
       />
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="erp-card p-3.5">
-          <span className="text-[12px] text-[var(--ink-muted)]">Pending verification</span>
-          <div className="text-[22px] font-semibold tabular-nums">{summary.submitted}</div>
-        </div>
-        <div className="erp-card p-3.5">
-          <span className="text-[12px] text-[var(--ink-muted)]">Returned</span>
-          <div className="text-[22px] font-semibold tabular-nums">{summary.returned}</div>
-        </div>
-        <div className="erp-card p-3.5">
-          <span className="text-[12px] text-[var(--ink-muted)]">Approved</span>
-          <div className="text-[22px] font-semibold tabular-nums">{summary.approved}</div>
-        </div>
-        <div className="erp-card p-3.5">
-          <span className="text-[12px] text-[var(--ink-muted)]">In draft</span>
-          <div className="text-[22px] font-semibold tabular-nums">{summary.draft}</div>
-        </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" role="group" aria-label="Filter marks by status">
+        <button
+          type="button"
+          onClick={() => handleKpiSelect('SUBMITTED')}
+          aria-pressed={statusFilter === 'SUBMITTED'}
+          className={`erp-card hod-mv-kpi hod-mv-kpi--btn ${summary.submitted > 0 ? 'is-warn' : ''} ${
+            statusFilter === 'SUBMITTED' ? 'is-selected' : ''
+          }`}
+        >
+          <span className="hod-mv-kpi__label">Pending verification</span>
+          <div className="hod-mv-kpi__val tabular-nums">{summary.submitted}</div>
+          <span className="hod-mv-kpi__hint">Active queue</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleKpiSelect('RETURNED')}
+          aria-pressed={statusFilter === 'RETURNED'}
+          className={`erp-card hod-mv-kpi hod-mv-kpi--btn ${summary.returned > 0 ? 'is-bad' : ''} ${
+            statusFilter === 'RETURNED' ? 'is-selected' : ''
+          }`}
+        >
+          <span className="hod-mv-kpi__label">Returned</span>
+          <div className="hod-mv-kpi__val tabular-nums">{summary.returned}</div>
+          <span className="hod-mv-kpi__hint">Awaiting revision</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleKpiSelect('APPROVED')}
+          aria-pressed={statusFilter === 'APPROVED'}
+          className={`erp-card hod-mv-kpi hod-mv-kpi--btn ${summary.approved > 0 ? 'is-safe' : ''} ${
+            statusFilter === 'APPROVED' ? 'is-selected' : ''
+          }`}
+        >
+          <span className="hod-mv-kpi__label">Approved archive</span>
+          <div className="hod-mv-kpi__val tabular-nums">{summary.approved}</div>
+          <span className="hod-mv-kpi__hint">Auto-hidden from queue</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleKpiSelect('DRAFT')}
+          aria-pressed={statusFilter === 'DRAFT'}
+          className={`erp-card hod-mv-kpi hod-mv-kpi--btn ${
+            statusFilter === 'DRAFT' ? 'is-selected' : ''
+          }`}
+        >
+          <span className="hod-mv-kpi__label">In draft</span>
+          <div className="hod-mv-kpi__val tabular-nums">{summary.draft}</div>
+          <span className="hod-mv-kpi__hint">Not yet submitted</span>
+        </button>
       </div>
 
       <section className="erp-card grid gap-4" aria-label="CE marks verification queue">
-        <div className="hod-filter-bar">
+        <div className="hod-mv-filters">
+          <label className="hod-search" aria-label="Search subject or faculty">
+            <Icon name="search" size={16} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search subject, code, faculty…"
+            />
+          </label>
           <CustomSelect
-            label="Status"
+            label="View"
             inlineLabel
             value={statusFilter}
             options={STATUS_OPTIONS}
-            onChange={setStatusFilter}
+            onChange={handleStatusChange}
+          />
+          <CustomSelect
+            label="Term"
+            inlineLabel
+            value={termFilter}
+            options={termOptions}
+            onChange={(val) => {
+              setTermFilter(val);
+              setOffset(0);
+              setOpenArchiveGroups(new Set());
+            }}
           />
           <CustomSelect
             label="Semester"
             inlineLabel
             value={semesterFilter}
-            options={[
-              { value: 'all', label: 'All semesters' },
-              ...[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `Semester ${n}` })),
-            ]}
-            onChange={setSemesterFilter}
+            options={semesterOptions}
+            onChange={(val) => {
+              setSemesterFilter(val);
+              setDivisionFilter('all');
+              setOffset(0);
+              setOpenArchiveGroups(new Set());
+            }}
+          />
+          <CustomSelect
+            label="Division"
+            inlineLabel
+            value={divisionFilter}
+            options={divisionOptions}
+            onChange={(val) => {
+              setDivisionFilter(val);
+              setOffset(0);
+              setOpenArchiveGroups(new Set());
+            }}
           />
         </div>
 
@@ -567,93 +849,141 @@ export default function HodScoresVerification() {
             </button>
           </div>
         ) : queue.length === 0 ? (
-          <div className="hod-empty">
-            <p className="hod-empty__title">No score records matching filter</p>
-            <p className="hod-empty__detail">
-              Records appear here as faculty save or submit internal CE scores.
-            </p>
-          </div>
-        ) : (
-          <div className="hod-table-wrap">
-            <table className="hod-table">
-              <thead>
-                <tr>
-                  <th>Subject</th>
-                  <th>Division / Term</th>
-                  <th>Faculty</th>
-                  <th className="num">Students</th>
-                  <th>Status</th>
-                  <th className="num">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {queue.map((row) => {
-                  const badge = approvalBadge(row.status);
-                  return (
-                    <tr
-                      key={row.id}
-                      className="hod-click-row"
-                      onClick={() => openDetail(row.id)}
+          statusFilter === 'ACTION' && !hasExtraFilters ? (
+            <div className="hod-clear">
+              <span className="hod-clear__icon" aria-hidden="true">
+                <Icon name="checkCircle" size={20} />
+              </span>
+              <div className="grid gap-1">
+                <p className="hod-clear__title">All caught up — nothing pending verification</p>
+                <p className="hod-clear__detail">
+                  {summary.approved > 0
+                    ? `${summary.approved} approved record${summary.approved === 1 ? ' is' : 's are'} tucked away in the archive.`
+                    : 'Submitted and returned CE sheets will appear here as soon as faculty send them in.'}
+                  {summary.draft > 0
+                    ? ` ${summary.draft} record${summary.draft === 1 ? ' is' : 's are'} still in draft.`
+                    : ''}
+                </p>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {summary.approved > 0 ? (
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn--secondary"
+                      onClick={() => handleStatusChange('APPROVED')}
                     >
-                      <td>
-                        <div className="erp-primary-cell">{row.subjectName}</div>
-                        <div className="hod-mono text-[var(--ink-muted)]">
-                          {row.subjectCode} · CE /{row.ceMax}
-                        </div>
-                      </td>
-                      <td className="tabular-nums">
-                        <div>
-                          {row.divisionName} · {row.programName} Sem {row.semester}
-                        </div>
-                        <div className="hod-mono text-[var(--ink-muted)]">
-                          {row.academicYearLabel || ''} {row.termLabel}
-                        </div>
-                      </td>
-                      <td>
-                        {row.faculty?.length ? (
-                          row.faculty.map((f) => (
-                            <div key={`${f.id}-${f.groupCode || 'all'}`} className="text-[13px]">
-                              {f.name}{' '}
-                              <span className="hod-mono text-[var(--ink-muted)]">
-                                ({f.role === 'CO_TEACHER' ? 'Co' : 'Primary'}
-                                {f.groupCode ? ` · ${f.groupCode}` : ''})
-                              </span>
-                            </div>
-                          ))
-                        ) : (
-                          <span className="text-[var(--ink-muted)]">—</span>
-                        )}
-                      </td>
-                      <td className="num tabular-nums">{row.studentCount}</td>
-                      <td>
-                        <span className={`hod-status ${badge.cls}`}>{badge.label}</span>
-                        {row.returnReason ? (
-                          <div className="text-[12px] text-[var(--bad-fg)] mt-1 max-w-xs truncate">
-                            {row.returnReason}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="num">
-                        <div className="erp-table-actions">
-                          <button
-                            type="button"
-                            className="erp-btn erp-btn--secondary"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openDetail(row.id);
-                            }}
-                          >
-                            <Icon name={row.status === 'SUBMITTED' ? 'checkCircle' : 'eye'} size={14} />
-                            <span>{row.status === 'SUBMITTED' ? 'Verify' : 'Inspect'}</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                      <Icon name="eye" size={14} />
+                      <span>View approved archive ({summary.approved})</span>
+                    </button>
+                  ) : null}
+                  {summary.draft > 0 ? (
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn--ghost"
+                      onClick={() => handleStatusChange('DRAFT')}
+                    >
+                      <span>View drafts ({summary.draft})</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="hod-empty">
+              <p className="hod-empty__title">No score records matching filters</p>
+              <p className="hod-empty__detail">
+                Try clearing search or switching the term, semester, or status filter.
+              </p>
+              {hasExtraFilters ? (
+                <button
+                  type="button"
+                  className="erp-btn erp-btn--secondary mt-2"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setDebouncedQuery('');
+                    setTermFilter('all');
+                    setSemesterFilter('all');
+                    setDivisionFilter('all');
+                    setOffset(0);
+                  }}
+                >
+                  Reset filters
+                </button>
+              ) : null}
+            </div>
+          )
+        ) : (
+          <>
+            {isArchiveView ? (
+              <div className="grid gap-3">
+                {groupedArchive.map((group) => {
+                  const open = isGroupOpen(group);
+                  return (
+                    <div key={group.key} className="hod-archive-group">
+                      <button
+                        type="button"
+                        className="hod-archive-group__head"
+                        aria-expanded={open}
+                        onClick={() => toggleArchiveGroup(group.key)}
+                      >
+                        <span className="min-w-0 text-left">
+                          <span className="hod-archive-group__title">
+                            {group.title}
+                            {group.termIsActive ? (
+                              <span className="hod-status is-info ml-2">Active term</span>
+                            ) : null}
+                          </span>
+                          {group.subtitle ? (
+                            <span className="hod-archive-group__sub">{group.subtitle}</span>
+                          ) : null}
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="hod-status is-safe tabular-nums">
+                            {group.rows.length} approved
+                          </span>
+                          <Icon
+                            name="chevDown"
+                            size={16}
+                            className={`hod-archive-group__chev ${open ? 'is-open' : ''}`}
+                          />
+                        </span>
+                      </button>
+                      {open ? renderQueueTable(group.rows, { hideScopeCol: true }) : null}
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            ) : (
+              renderQueueTable(queue)
+            )}
+
+            {pagination.total > PAGE_SIZE ? (
+              <div className="hod-pagination" role="navigation" aria-label="Verification queue pagination">
+                <span className="hod-pagination__meta tabular-nums">
+                  Showing {pageStart}–{pageEnd} of {pagination.total}
+                </span>
+                <div className="hod-row-actions">
+                  <button
+                    type="button"
+                    className="erp-btn erp-btn--secondary"
+                    disabled={offset <= 0}
+                    onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
+                  >
+                    <Icon name="chevLeft" size={14} />
+                    <span>Previous</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="erp-btn erp-btn--secondary"
+                    disabled={!pagination.hasMore}
+                    onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+                  >
+                    <span>Next</span>
+                    <Icon name="chevRight" size={14} />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </>
         )}
       </section>
     </div>

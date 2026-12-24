@@ -147,8 +147,12 @@ export function downloadHodMaterial(id, fileName) {
 export function loadHodScoresQueue(filters = {}) {
   const params = new URLSearchParams();
   if (filters.status && filters.status !== 'ALL') params.set('status', String(filters.status).toUpperCase());
-  if (filters.semester) params.set('semester', String(filters.semester));
-  if (filters.divisionId) params.set('divisionId', String(filters.divisionId));
+  if (filters.termId && filters.termId !== 'all') params.set('termId', String(filters.termId));
+  if (filters.semester && filters.semester !== 'all') params.set('semester', String(filters.semester));
+  if (filters.divisionId && filters.divisionId !== 'all') params.set('divisionId', String(filters.divisionId));
+  if (filters.q && String(filters.q).trim()) params.set('q', String(filters.q).trim());
+  if (filters.limit != null) params.set('limit', String(filters.limit));
+  if (filters.offset != null && Number(filters.offset) > 0) params.set('offset', String(filters.offset));
   const suffix = params.toString() ? `?${params.toString()}` : '';
   return apiFetch(`/api/hod/scores/queue${suffix}`);
 }

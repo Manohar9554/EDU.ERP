@@ -21,7 +21,7 @@ export default function ModulePlaceholder({ module, onBack }) {
           className="erp-btn erp-btn--primary"
         >
           <Icon name="arrowLeft" size={16} />
-          Back to Hub
+          Back to Dashboard
         </button>
       </div>
     </section>

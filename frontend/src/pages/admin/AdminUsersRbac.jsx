@@ -648,7 +648,7 @@ export default function AdminUsersRbac() {
                     until every row passes validation.
                   </p>
                 </div>
-                <button type="button" className="erp-btn erp-btn--secondary" onClick={openImportModal}>
+                <button type="button" className="erp-btn erp-btn--primary" onClick={openImportModal}>
                   <Icon name="upload" size={15} />
                   <span>Bulk Import Students (CSV)</span>
                 </button>
@@ -782,6 +782,10 @@ export default function AdminUsersRbac() {
                             </td>
                             <td>
                               <span className={`adm-pill ${u.is_active ? 'is-safe' : 'is-bad'}`}>
+                                <span
+                                  className={`erp-dot ${u.is_active ? 'erp-dot--safe' : 'erp-dot--bad'}`}
+                                  aria-hidden="true"
+                                />
                                 {u.is_active ? 'Active' : 'Disabled'}
                               </span>
                             </td>

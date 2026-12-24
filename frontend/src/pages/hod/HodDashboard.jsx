@@ -7,10 +7,10 @@ import HodPageHeader from './HodPageHeader';
 import './hod.css';
 
 const KPI_CARDS = [
-  { key: 'students', label: 'Students', icon: 'users', meta: 'enrolled in the department' },
-  { key: 'faculty', label: 'Faculty', icon: 'users', meta: 'active this term' },
-  { key: 'subjects', label: 'Subjects', icon: 'book', meta: 'in the curriculum' },
-  { key: 'attendance', label: 'Attendance', icon: 'trendUp', meta: 'across recorded sessions' },
+  { key: 'students', label: 'Students', icon: 'users', meta: 'enrolled in the department', path: '/hod/attendance' },
+  { key: 'faculty', label: 'Faculty', icon: 'users', meta: 'active this term', path: '/hod/faculty' },
+  { key: 'subjects', label: 'Subjects', icon: 'book', meta: 'in the curriculum', path: '/hod/subjects' },
+  { key: 'attendance', label: 'Attendance', icon: 'trendUp', meta: 'across recorded sessions', path: '/hod/attendance' },
 ];
 
 const QUICK_ACTIONS = [
@@ -288,7 +288,7 @@ export default function HodDashboard() {
             : 'No department assigned to this account'
         }
         actions={
-          <span className="erp-chip">
+          <span className="erp-chip erp-chip--safe">
             <span className="erp-dot erp-dot--safe" />
             Live department data
           </span>
@@ -308,7 +308,7 @@ export default function HodDashboard() {
           <section className="hod-hero" aria-labelledby="hod-hero-title">
             <div className="hod-hero__content">
               <p className="hod-hero__eyebrow">
-                <span className="erp-dot erp-dot--safe" />
+                <span className={`erp-dot ${attendance >= 75 ? 'erp-dot--info' : 'erp-dot--bad'}`} />
                 {getGreeting()}, {firstName}
               </p>
               <h2 id="hod-hero-title" className="hod-hero__title">
@@ -343,7 +343,7 @@ export default function HodDashboard() {
 
             <div className="hod-hero__meter">
               <div
-                className="hod-gauge"
+                className={`hod-gauge ${attendance < 75 ? 'is-bad' : ''}`}
                 style={{ '--gauge': Math.max(0, Math.min(100, attendance)) }}
                 role="img"
                 aria-label={`Department attendance is ${attendance} percent`}
@@ -354,7 +354,7 @@ export default function HodDashboard() {
                 </div>
               </div>
               <p className="hod-gauge__note">
-                <span className={`erp-dot erp-dot--${attendanceTone}`} />
+                <span className={`erp-dot erp-dot--${attendance < 75 ? 'bad' : attendanceTone}`} />
                 {attendance >= 75 ? 'Above the 75% threshold' : 'Below the 75% threshold'}
               </p>
             </div>
@@ -364,15 +364,20 @@ export default function HodDashboard() {
             {KPI_CARDS.map((card) => {
               const value = stats[card.key] ?? 0;
               return (
-                <article
+                <button
                   key={card.key}
-                  className={`erp-card hod-stat ${card.key === 'attendance' ? 'is-accent' : ''}`}
+                  type="button"
+                  onClick={() => navigate(card.path)}
+                  className={`erp-card hod-stat hod-stat--btn ${
+                    card.key === 'attendance' ? (attendance < 75 ? 'is-bad' : 'is-accent') : ''
+                  }`}
                 >
                   <div className="hod-stat__head">
                     <span className="hod-stat__icon" aria-hidden="true">
                       <Icon name={card.icon} size={16} />
                     </span>
                     <span className="hod-stat__label">{card.label}</span>
+                    <Icon name="arrowRight" size={14} className="hod-stat__go" />
                   </div>
                   <div className="hod-stat__value tabular-nums">
                     {value}
@@ -384,7 +389,7 @@ export default function HodDashboard() {
                       <span style={{ inlineSize: `${Math.min(100, attendance)}%` }} />
                     </div>
                   ) : null}
-                </article>
+                </button>
               );
             })}
           </section>
@@ -472,43 +477,50 @@ export default function HodDashboard() {
                     aria-label="Department attention cards"
                     onScroll={handleCarouselScroll}
                   >
-                    {carouselCards.map((card) => (
-                      <article
-                        key={card.id}
-                        className={`hod-carousel-card ${card.severity === 'warn' ? 'is-warn' : ''}`}
-                      >
-                        <div className="hod-carousel-card__top">
-                          <span
-                            className={`hod-carousel-avatar ${card.severity === 'warn' ? 'is-warn' : ''}`}
-                            aria-hidden="true"
-                          >
-                            {card.isStudent ? <Icon name="warn" size={15} /> : card.initials}
-                          </span>
-                          <span className={`hod-status ${card.severity === 'warn' ? 'is-warn' : ''}`}>
-                            {card.badgeLabel}
-                          </span>
-                          <span className="hod-carousel-index tabular-nums">
-                            {card.index}/{carouselCards.length}
-                          </span>
-                        </div>
+                    {carouselCards.map((card) => {
+                      const cardTone = card.isStudent
+                        ? 'is-bad'
+                        : card.isFaculty || card.severity === 'warn'
+                          ? 'is-warn'
+                          : '';
+                      return (
+                        <article
+                          key={card.id}
+                          className={`hod-carousel-card ${cardTone}`}
+                        >
+                          <div className="hod-carousel-card__top">
+                            <span
+                              className={`hod-carousel-avatar ${cardTone}`}
+                              aria-hidden="true"
+                            >
+                              {card.isStudent ? <Icon name="warn" size={15} /> : card.initials}
+                            </span>
+                            <span className={`hod-status ${cardTone}`}>
+                              {card.badgeLabel}
+                            </span>
+                            <span className="hod-carousel-index tabular-nums">
+                              {card.index}/{carouselCards.length}
+                            </span>
+                          </div>
 
-                        <div className="hod-carousel-card__body">
-                          <h3 className="hod-carousel-card__title">{card.displayTitle}</h3>
-                          <p className="hod-carousel-card__detail">{card.detail}</p>
-                        </div>
+                          <div className="hod-carousel-card__body">
+                            <h3 className="hod-carousel-card__title">{card.displayTitle}</h3>
+                            <p className="hod-carousel-card__detail">{card.detail}</p>
+                          </div>
 
-                        <div className="hod-carousel-card__foot">
-                          <button
-                            type="button"
-                            className="erp-btn erp-btn--secondary"
-                            onClick={() => navigate(card.targetPath)}
-                          >
-                            <span>{card.actionLabel}</span>
-                            <Icon name="chevRight" size={14} />
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                          <div className="hod-carousel-card__foot">
+                            <button
+                              type="button"
+                              className="erp-btn erp-btn--secondary"
+                              onClick={() => navigate(card.targetPath)}
+                            >
+                              <span>{card.actionLabel}</span>
+                              <Icon name="chevRight" size={14} />
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
 
                   {carouselCards.length > 1 && (
